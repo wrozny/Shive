@@ -4,7 +4,7 @@ import sqlite3
 import time
 
 from cases_mcp import plan
-from harness import BIN, case, close_window, cpu_seconds, memory_mb
+from harness import BIN, GUI, case, close_window, cpu_seconds, memory_mb
 
 
 @case
@@ -237,3 +237,21 @@ def visible_window_close_saves(env):
     close_window(window.process)
     assert window.process.wait(timeout=5) == 0
     assert "half a thought" in agent.call("get_task", id=task)
+
+
+@case
+def window_copy_agent_command(env):
+    """desktop-app / First start: the copied command registers the MCP server next to the app.
+
+    Steps: click "Copy agent command" on the welcome screen and paste into the search field.
+    Expected: a message confirms it; the text is a complete command with the path of the server.
+    """
+    window = env.window()
+    window.click("Copy agent command")
+    window.shows("Command copied")
+    plan(env.agent(env.folder("Any")), "One")
+    window.shows("One", "Button")
+    window.click("Search", "TextInput")
+    window.shortcut("v")
+    expected = f'claude mcp add --scope user shive -- "{GUI.with_name("shive-mcp.exe")}"'
+    window.wait(lambda: window.all("Search", "TextInput")[0].get("accessibleValue") == expected)
