@@ -243,6 +243,7 @@ def mcp_upgrade(env):
     for column in ("priority", "unsure", "remember"):
         board.execute(f"ALTER TABLE task DROP COLUMN {column}")
     board.execute("DROP TABLE question")
+    board.execute("DROP TABLE area")
     board.execute("PRAGMA user_version = 2")
     board.close()
     agent = env.agent(folder)
@@ -250,6 +251,21 @@ def mcp_upgrade(env):
     agent.call("update_task", id=1, priority="low")
     agent.call("ask_owner", id=1, proposal="P", questions=[{"question": "Q", "options": ["1", "2"]}])
     assert "Q" in agent.call("get_task", id=1)
+
+
+@case
+def mcp_areas(env):
+    """agent-mcp / Known areas: an area stays known when its last task leaves it.
+
+    Steps: move the only task of an area to another one; write a digest for a third.
+    Expected: brief lists all three, each once.
+    """
+    agent = env.agent(env.folder("Areas"))
+    [task] = plan(agent, "Moves", area="ui")
+    agent.call("update_task", id=task, area=" Core  Parts ")
+    agent.call("write_digest", area="docs", text="All about docs.")
+    areas = agent.call("brief").split("full digest)\n")[1].splitlines()[:3]
+    assert areas == ["core parts (1 open, 0 finished)", "docs (0 open, 0 finished): All about docs.", "ui (0 open, 0 finished)"], areas
 
 
 @case

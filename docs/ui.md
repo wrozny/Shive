@@ -14,7 +14,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 
 | Part | File | Content |
 | --- | --- | --- |
-| Top bar, 52 px | `topbar.slint` | Logo, project menu, area chips with the number of open tasks, search, window buttons |
+| Top bar, 52 px | `topbar.slint` | Logo, project menu, area chips with the number of open tasks, *+* for a new area, a list of all areas when they do not fit, search, window buttons |
 | Start screen | `start.slint` | Takes the place of board and panel while no project is open |
 | Board | `board.slint` | Columns *To do*, *In progress*, *To review*, *Done*; the button *New task* above the first |
 | Panel, 380 px | `panel.slint` | The selected task or the project |
@@ -52,7 +52,11 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 | Move or reorder | Drag, or right-click → a column |
 | Change the priority | Panel, or right-click → *Priority*. A card dropped among others in *To do* takes a priority that fits there |
 | Answer an agent | Click an option, or type an own answer and press Ctrl+Enter |
-| Change the area | Right-click → an area, or edit it in the panel |
+| Change the area | Right-click → an area, or the list at the top of the panel |
+| Add an area | *+* behind the areas, a name, Enter |
+| Rename an area | Right-click on it → *Rename*. Its colour follows the name |
+| Remove an area | Right-click on it → *Remove area*, once it has no tasks and no digest; *Undo* in the toast |
+| Reach an area that does not fit | Turn the wheel over the areas, or the arrow behind them |
 | Open the card menu by keyboard | Menu key or `Shift+F10` |
 | Move or maximize the window | Drag or double-click an empty part of the top bar |
 | Find | `Ctrl+F`, area chips |
@@ -81,7 +85,7 @@ An area takes one of twelve hues, derived from its name. If an alphabetically ea
 | New task / Untitled | Nowe zadanie / Bez tytułu |
 | Outcome | Wynik |
 | Keep in mind, always | Zasady dla agentów |
-| Area | Obszar |
+| Area / Add area / Remove area | Obszar / Dodaj obszar / Usuń obszar |
 | Overview | Opis projektu |
 | Priority: High / Normal / Low | Priorytet: Wysoki / Zwykły / Niski |
 | I'm not sure about this / Remember this | Mam wątpliwości / Zapamiętaj to |

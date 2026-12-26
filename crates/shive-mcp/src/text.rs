@@ -12,7 +12,7 @@ const GIST: usize = 140;
 const DIGEST_DUE: usize = 8;
 
 /// The whole project at a glance.
-pub fn brief(project: &Project, notes: &[Note], cards: &[Card], digests: &[Digest]) -> String {
+pub fn brief(project: &Project, notes: &[Note], cards: &[Card], areas: &[String], digests: &[Digest]) -> String {
     let mut out = format!("# {}\n", project.name);
     if project.overview.is_empty() {
         out.push_str("(no overview yet: describe the whole app on one screen with write_digest without `area`)\n");
@@ -24,18 +24,14 @@ pub fn brief(project: &Project, notes: &[Note], cards: &[Card], digests: &[Diges
     out += &work(cards, LIST);
 
     // Areas are listed in full: they are the map that tells an agent where to look next.
-    let mut areas: Vec<&str> =
-        cards.iter().map(|c| c.area.as_str()).chain(digests.iter().map(|d| d.area.as_str())).collect();
-    areas.sort_unstable();
-    areas.dedup();
     if !areas.is_empty() {
         out += "\n## Areas (brief with `area` shows the full digest)\n";
     }
     for area in areas {
-        let open = cards.iter().filter(|c| c.area == area && !finished(c)).count();
-        let done = cards.iter().filter(|c| c.area == area && finished(c)).count();
+        let open = cards.iter().filter(|c| c.area == *area && !finished(c)).count();
+        let done = cards.iter().filter(|c| c.area == *area && finished(c)).count();
         let _ = write!(out, "{area} ({open} open, {done} finished)");
-        if let Some(digest) = digests.iter().find(|d| d.area == area) {
+        if let Some(digest) = digests.iter().find(|d| d.area == *area) {
             let _ = write!(out, ": {}", clip(digest.body.lines().next().unwrap_or_default(), GIST));
         }
         out.push('\n');

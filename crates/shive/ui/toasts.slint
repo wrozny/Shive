@@ -10,9 +10,12 @@ component Toast inherits Rectangle {
         : toast.kind == ToastKind.task-deleted ? @tr("Task deleted")
         : toast.kind == ToastKind.note-deleted ? @tr("Note deleted")
         : toast.kind == ToastKind.project-removed ? @tr("Project removed")
+        : toast.kind == ToastKind.area-removed ? @tr("Area removed")
+        : toast.kind == ToastKind.area-exists ? @tr("This area already exists")
         : @tr("Command copied");
     property <string> action: toast.kind == ToastKind.not-saved ? @tr("Try again")
-        : toast.kind == ToastKind.not-a-project || toast.kind == ToastKind.command-copied ? ""
+        : toast.kind == ToastKind.not-a-project || toast.kind == ToastKind.area-exists
+            || toast.kind == ToastKind.command-copied ? ""
         : @tr("Undo");
 
     width: 360px;

@@ -272,6 +272,8 @@ export component Field inherits Rectangle {
     in property <image> icon;
     callback saved(int, string);
     callback edited(string);
+    // The edit is over, whether something was saved or not.
+    callback ended();
 
     property <bool> editing;
     property <string> before;
@@ -297,6 +299,7 @@ export component Field inherits Rectangle {
             } else {
                 input.text = root.before;
             }
+            root.ended();
         }
     }
 
@@ -312,6 +315,7 @@ export component Field inherits Rectangle {
     function start() {
         if root.starts-edit {
             input.focus();
+            input.select-all();
             root.begin();
         }
     }
@@ -329,7 +333,10 @@ export component Field inherits Rectangle {
         root.reset();
         root.start();
     }
-    init => { root.start(); }
+    init => {
+        root.reset();
+        root.start();
+    }
     property <int> epoch: Focus.epoch;
     changed epoch => {
         if !input.has-focus {
@@ -376,7 +383,6 @@ export component Field inherits Rectangle {
             line-height-factor: root.multiline ? 1.1 : 1;
             selection-background-color: Theme.muted.with-alpha(35%);
             selection-foreground-color: Theme.text;
-            init => { root.reset(); }
             changed has-focus => {
                 if self.has-focus {
                     Focus.epoch += 1;

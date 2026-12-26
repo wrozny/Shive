@@ -7,7 +7,7 @@ use crate::language::{self, LANGUAGES};
 use crate::worker::{Event, Job, Screen, Snapshot, View, Worker};
 use crate::{App, AreaRow, CardRow, DigestRow, NoteRow, ProjectRow, QuestionRow, State, ToastKind, ToastRow};
 use shive_core::{Author, Card, Error, Note, Priority, Project, Question, Result, Spot, Status, Store};
-use shive_core::{TaskEdit, landing};
+use shive_core::{TaskEdit, area_name, landing};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
@@ -188,6 +188,53 @@ impl Board {
         self.show();
     }
 
+    // Areas
+
+    pub fn add_area(&mut self, name: String) {
+        let name = area_name(&name);
+        if self.refuse_taken(&name) {
+            return;
+        }
+        self.shown.iter_mut().for_each(|s| s.areas.push(name.clone()));
+        self.render();
+        self.in_project(move |store, project| store.add_area(project, &name));
+    }
+
+    pub fn rename_area(&mut self, old: String, new: String) {
+        let new = area_name(&new);
+        if new == old || self.refuse_taken(&new) {
+            return;
+        }
+        let Some(shown) = &mut self.shown else { return };
+        let areas = shown.areas.iter_mut();
+        let areas = areas.chain(shown.cards.iter_mut().map(|c| &mut c.area));
+        areas.chain(shown.digests.iter_mut().map(|d| &mut d.area)).chain([&mut self.area]).for_each(|area| {
+            if *area == old {
+                area.clone_from(&new);
+            }
+        });
+        self.render();
+        self.in_project(move |store, project| store.rename_area(project, &old, &new));
+    }
+
+    pub fn remove_area(&mut self, name: String) {
+        let Screen::Project(project) = self.view.screen else { return };
+        self.shown.iter_mut().for_each(|s| s.areas.retain(|a| *a != name));
+        self.render();
+        let area = name.clone();
+        self.run(move |store| store.remove_area(project, &area));
+        let area = name.clone();
+        self.toast(ToastKind::AreaRemoved, name, Some(Arc::new(move |store| store.add_area(project, &area))));
+    }
+
+    fn refuse_taken(&mut self, name: &str) -> bool {
+        let taken = self.shown.as_ref().is_some_and(|shown| area_names(shown).contains(name));
+        if taken {
+            self.toast(ToastKind::AreaExists, name.into(), None);
+        }
+        taken
+    }
+
     // Tasks
 
     pub fn open_task(&mut self, id: i64) {
@@ -296,6 +343,8 @@ impl Board {
     }
 
     pub fn edit_area(&mut self, id: i64, area: String) {
+        self.card(id).into_iter().for_each(|c| c.area.clone_from(&area));
+        self.render();
         self.edit(id, TaskEdit { area: Some(area), ..TaskEdit::default() });
     }
 
@@ -422,7 +471,7 @@ impl Board {
 
         let hues = hues(shown);
         let hue = |area: &str| hues.get(area).copied().unwrap_or_default();
-        let areas = areas(&shown.cards, hue);
+        let areas = areas(shown, hue);
         if !areas.iter().any(|a| a.name == self.area.as_str()) {
             self.area.clear();
         }
@@ -557,30 +606,36 @@ fn note_row(note: &Note) -> NoteRow {
     NoteRow { id: note.id as i32, text: note.body.as_str().into(), owner: note.author == Author::Owner }
 }
 
-/// Areas in alphabetical order with the number of tasks that are not accepted yet.
-fn areas(cards: &[Card], hue: impl Fn(&str) -> i32) -> Vec<AreaRow> {
-    let mut names: Vec<&str> = cards.iter().map(|c| c.area.as_str()).collect();
-    names.sort_unstable();
-    names.dedup();
-    let open = |name: &str| cards.iter().filter(|c| c.area == name && c.status != Status::Done).count();
-    names.into_iter().map(|name| AreaRow { name: name.into(), hue: hue(name), open: open(name) as i32 }).collect()
+/// All areas in alphabetical order, also while a change is not written yet.
+fn area_names(shown: &Snapshot) -> BTreeSet<&str> {
+    let used = shown.cards.iter().map(|c| &c.area).chain(shown.digests.iter().map(|d| &d.area));
+    shown.areas.iter().chain(used).map(String::as_str).collect()
+}
+
+/// Areas with the number of tasks that are not accepted yet.
+fn areas(shown: &Snapshot, hue: impl Fn(&str) -> i32) -> Vec<AreaRow> {
+    let row = |name: &str| AreaRow {
+        name: name.into(),
+        hue: hue(name),
+        open: shown.cards.iter().filter(|c| c.area == name && c.status != Status::Done).count() as i32,
+        empty: !shown.cards.iter().any(|c| c.area == name) && !shown.digests.iter().any(|d| d.area == name),
+    };
+    area_names(shown).into_iter().map(row).collect()
 }
 
 /// Colours of all areas. A name keeps its own hue unless an alphabetically earlier area
 /// already took it; colours only repeat when there are more areas than hues.
 fn hues(shown: &Snapshot) -> HashMap<String, i32> {
     const HUES: u32 = 12;
-    let cards = shown.cards.iter().map(|c| &c.area);
-    let names: BTreeSet<&String> = cards.chain(shown.digests.iter().map(|d| &d.area)).collect();
     let mut taken = [false; HUES as usize];
     let mut hues = HashMap::new();
-    for name in names {
+    for name in area_names(shown) {
         let hash = name.bytes().fold(2166136261u32, |h, b| (h ^ u32::from(b)).wrapping_mul(16777619));
         let own = (hash >> 8) % HUES;
         // Steps of five visit all twelve hues and keep neighbours far apart.
         let free = (0..HUES).map(|step| (own + step * 5) % HUES).find(|h| !taken[*h as usize]).unwrap_or(own);
         taken[free as usize] = true;
-        hues.insert(name.clone(), (free * 30 + 15) as i32);
+        hues.insert(name.to_owned(), (free * 30 + 15) as i32);
     }
     hues
 }

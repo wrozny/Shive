@@ -8,7 +8,7 @@ mod schema;
 mod store;
 
 pub use place::{board_path, project_root};
-pub use store::Store;
+pub use store::{Store, area_name};
 
 /// Area used when a task is created without one.
 pub const DEFAULT_AREA: &str = "general";

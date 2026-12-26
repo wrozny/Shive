@@ -1,8 +1,8 @@
 import { Theme, Focus } from "theme.slint";
-import { Label, Muted, Icon, Dot, Pressable, Field } from "controls.slint";
-import { MenuBase, MenuCard, MenuItem, MenuSeparator, OpenMenu } from "menu.slint";
+import { Label, Muted, Icon, Dot, Pressable, IconButton, Field } from "controls.slint";
+import { Menu, MenuBase, MenuCard, MenuItem, AreaItem, MenuSeparator, OpenMenu } from "menu.slint";
 import { DialogKind } from "dialog.slint";
-import { State, Actions } from "state.slint";
+import { State, Actions, AreaRow } from "state.slint";
 
 component AreaChip inherits Pressable {
     in property <int> hue;
@@ -18,8 +18,71 @@ component AreaChip inherits Pressable {
             alignment: center;
             Dot { hue: root.hue; }
         }
-        Label { text: root.label; }
+        Label {
+            text: root.label;
+            max-width: 180px;
+            overflow: elide;
+        }
         if root.count > 0: Muted { text: root.count; }
+    }
+}
+
+// An area in the bar with its menu.
+component AreaTab inherits Rectangle {
+    in property <AreaRow> area;
+    // Its name is being edited.
+    in property <bool> renamed;
+    callback rename();
+    height: Theme.control;
+
+    property <length> menu-x;
+    property <length> menu-y;
+    menu := Menu {
+        x: root.menu-x;
+        y: root.menu-y;
+        rows: root.area.empty ? 2 : 1;
+        MenuItem {
+            index: 0;
+            label: @tr("Rename");
+            icon: @image-url("icons/rename.svg");
+            chosen => { root.rename-wanted = true; }
+        }
+        if root.area.empty: MenuItem {
+            index: 1;
+            label: @tr("Remove area");
+            icon: @image-url("icons/trash.svg");
+            chosen => { Actions.remove-area(root.area.name); }
+        }
+    }
+    // The menu gives the focus back when it closes, which would take it from the field.
+    property <bool> rename-wanted;
+    property <bool> menu-open: menu.is-open;
+    changed menu-open => {
+        if !root.menu-open && root.rename-wanted {
+            root.rename-wanted = false;
+            root.rename();
+        }
+    }
+
+    property <bool> chosen: State.area == root.area.name;
+    changed chosen => {
+        if root.chosen {
+            root.ensure-visible(ScrollBehavior.smooth);
+        }
+    }
+
+    AreaChip {
+        label: root.area.name;
+        dotted: true;
+        hue: root.area.hue;
+        count: root.area.open;
+        selected: root.chosen || root.renamed || menu.is-open;
+        clicked => { Actions.show-area(root.chosen ? "" : root.area.name); }
+        menu-requested(x, y) => {
+            root.menu-x = x;
+            root.menu-y = y;
+            menu.show();
+        }
     }
 }
 
@@ -126,6 +189,10 @@ export component TopBar inherits Rectangle {
 
     property <bool> has-project: State.project-id != 0;
 
+    // While the name of an area is typed: of the renamed one, or of a new one if that is empty.
+    property <bool> naming;
+    property <string> renamed;
+
     background: Theme.panel;
     height: Theme.bar;
     Rectangle {
@@ -208,12 +275,14 @@ export component TopBar inherits Rectangle {
                 }
             }
         }
-        areas := Flickable {
+        strip := Flickable {
             horizontal-stretch: 1;
-            content-width: max(self.width, chips.preferred-width);
+            min-width: 0px;
+            preferred-width: chips.preferred-width;
+            max-width: chips.preferred-width;
+            content-width: chips.preferred-width;
             chips := HorizontalLayout {
                 spacing: 4px;
-                alignment: start;
                 if State.areas.length > 0: VerticalLayout {
                     alignment: center;
                     AreaChip {
@@ -224,17 +293,66 @@ export component TopBar inherits Rectangle {
                 }
                 for area in State.areas: VerticalLayout {
                     alignment: center;
-                    AreaChip {
-                        label: area.name;
-                        dotted: true;
-                        hue: area.hue;
-                        count: area.open;
-                        selected: State.area == area.name;
-                        clicked => { Actions.show-area(State.area == area.name ? "" : area.name); }
+                    AreaTab {
+                        area: area;
+                        renamed: root.naming && root.renamed == area.name;
+                        rename => {
+                            root.renamed = area.name;
+                            root.naming = true;
+                        }
                     }
                 }
             }
         }
+        if root.has-project: VerticalLayout {
+            alignment: center;
+            padding-left: 4px;
+            if !root.naming: IconButton {
+                label: @tr("Add area");
+                icon: @image-url("icons/plus.svg");
+                clicked => {
+                    root.renamed = "";
+                    root.naming = true;
+                }
+            }
+            if root.naming: Field {
+                width: 150px;
+                label: @tr("Name of the area");
+                placeholder: @tr("Name of the area");
+                value: root.renamed;
+                starts-edit: true;
+                saved(_, name) => {
+                    if root.renamed == "" {
+                        Actions.add-area(name);
+                    } else {
+                        Actions.rename-area(root.renamed, name);
+                    }
+                }
+                ended => { root.naming = false; }
+            }
+        }
+        // Keeps its place while all areas fit, so that it does not take the room it is about.
+        VerticalLayout {
+            alignment: center;
+            IconButton {
+                visible: strip.width < chips.preferred-width - 1px;
+                label: @tr("All areas");
+                icon: @image-url("icons/chevron.svg");
+                selected: area-list.is-open;
+                clicked => { area-list.show(); }
+                area-list := Menu {
+                    y: Theme.control + 2px;
+                    rows: State.areas.length;
+                    for area[i] in State.areas: AreaItem {
+                        index: i;
+                        area: area;
+                        checked: State.area == area.name;
+                        chosen => { Actions.show-area(area.name); }
+                    }
+                }
+            }
+        }
+        Rectangle { horizontal-stretch: 1; }
         VerticalLayout {
             alignment: center;
             horizontal-stretch: 0;

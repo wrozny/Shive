@@ -43,6 +43,7 @@ pub struct Snapshot {
     pub projects: Vec<Project>,
     /// `None` on the start screen.
     pub project: Option<Project>,
+    pub areas: Vec<String>,
     pub cards: Vec<Card>,
     /// Tasks matching the query; `None` when there is no query.
     pub hits: Option<HashSet<i64>>,
@@ -240,6 +241,7 @@ fn load(store: &Store, view: &View, request: u64) -> Result<Snapshot> {
         theme: store.window_theme()?.unwrap_or_default(),
         projects,
         project,
+        areas: Vec::new(),
         cards: Vec::new(),
         hits: None,
         notes: Vec::new(),
@@ -247,6 +249,7 @@ fn load(store: &Store, view: &View, request: u64) -> Result<Snapshot> {
         task: None,
     };
     if let Some(id) = snapshot.project.as_ref().map(|p| p.id) {
+        snapshot.areas = store.areas(id)?;
         snapshot.cards = store.cards(id, None)?;
         snapshot.notes = store.notes(id, None)?;
         snapshot.digests = store.digests(id)?;

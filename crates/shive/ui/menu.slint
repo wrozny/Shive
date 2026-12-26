@@ -1,5 +1,6 @@
 import { Theme } from "theme.slint";
 import { Label, Muted, Icon, Dot, Pressable } from "controls.slint";
+import { AreaRow } from "state.slint";
 
 // Only one menu is open at a time, so all of them share this state.
 export global OpenMenu {
@@ -200,6 +201,14 @@ export component MenuItem inherits Pressable {
             Icon { source: @image-url("icons/forward.svg"); }
         }
     }
+}
+
+// An area to choose.
+export component AreaItem inherits MenuItem {
+    in property <AreaRow> area;
+    label: root.area.name;
+    dotted: true;
+    hue: root.area.hue;
 }
 
 export component MenuHeading inherits HorizontalLayout {

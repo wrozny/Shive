@@ -196,7 +196,7 @@ fn brief(store: &mut Store, args: &Value) -> Result<String> {
     let digests = store.digests(project.id)?;
     Ok(match area {
         Some(area) => text::area_brief(&project, area, &notes, &cards, &digests),
-        None => text::brief(&project, &notes, &cards, &digests),
+        None => text::brief(&project, &notes, &cards, &store.areas(project.id)?, &digests),
     })
 }
 

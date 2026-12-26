@@ -63,6 +63,15 @@ const MIGRATIONS: &[&str] = &[
     );
     CREATE INDEX question_task ON question(task_id);
 ",
+    "
+    CREATE TABLE area (
+        project_id INTEGER NOT NULL REFERENCES project(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        PRIMARY KEY (project_id, name)
+    ) WITHOUT ROWID;
+    INSERT INTO area SELECT project_id, area FROM task WHERE deleted_at IS NULL
+        UNION SELECT project_id, area FROM digest;
+",
 ];
 
 pub fn upgrade(db: &mut Connection) -> rusqlite::Result<()> {
