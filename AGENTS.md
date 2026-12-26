@@ -34,6 +34,7 @@ Every change serves these goals, in this order. When two solutions meet the task
 
 - Before a change check the Git state, these instructions, the matching spec and open proposals in `openspec/changes/`. Settle the goal, the scope and how success will be recognised.
 - If the Shive MCP server is connected, start with `brief`, claim the task with `start_task` and end with `finish_task`.
+- If it is not connected, check `claude mcp get shive`. When it is missing, run `scripts\install.ps1` from the current `origin/main` and register it once for all projects and worktrees with the command in [`README.md`](README.md#connect-an-agent). A running conversation cannot pick up a new server, so tell the owner that the next one will.
 - Work independently within the task. Ask the owner before changing its goal or widening its scope.
 
 ## Windows
@@ -111,6 +112,7 @@ Behaviour is verified **only by automatic E2E scenarios or by manual acceptance 
 - Before opening a pull request run `git fetch` and rebase on `origin/main`. After resolving conflicts repeat the affected scenarios and push with `--force-with-lease`.
 - Merge only with green checks. Never bypass them and never use `--admin`. Report the pull request URL and the results of the checks.
 - After the merge remove your own worktree, branch and test leftovers, then update `main`.
+- Then run `scripts\install.ps1` from the updated `main`, so new conversations get the merged version. Each conversation runs its own `shive-mcp.exe` and keeps the version it started with. Never install an unmerged branch: its migrations would change the owner's board.
 - Releases are published only when the owner explicitly asks. The version in `Cargo.toml` is raised right before.
 
 ## Protecting work and data
