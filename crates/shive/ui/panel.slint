@@ -196,8 +196,11 @@ component TaskPanel inherits VerticalLayout {
 
     Field {
         label: @tr("Title");
+        placeholder: @tr("What is to be done?");
         plain: true;
         multiline: true;
+        enter-saves: true;
+        starts-edit: State.task-title == "";
         font-size: Theme.title;
         font-weight: 600;
         key: State.task-id;

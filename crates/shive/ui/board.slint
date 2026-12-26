@@ -1,6 +1,6 @@
 import { ListView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
-import { Label, Muted, Heading, Icon, Dot, Pressable, Field } from "controls.slint";
+import { Label, Muted, Heading, Icon, Dot, Pressable, TextButton } from "controls.slint";
 import { Menu, MenuItem, MenuHeading, MenuSeparator } from "menu.slint";
 import { State, Actions, CardRow } from "state.slint";
 
@@ -60,7 +60,8 @@ component CardBody inherits Rectangle {
         Label {
             // Two lines; the panel shows longer titles in full.
             height: 38px;
-            text: root.card.title;
+            text: root.card.title != "" ? root.card.title : @tr("Untitled");
+            color: root.card.title != "" ? Theme.text : Theme.muted;
             wrap: word-wrap;
             overflow: elide;
             vertical-alignment: top;
@@ -211,7 +212,7 @@ component Card inherits Rectangle {
         drag-finished(_) => { Drag.cancel(); }
 
         body := Pressable {
-            label: root.card.title;
+            label: root.card.title != "" ? root.card.title : @tr("Untitled");
             selected: State.task-id == root.card.id;
             base: Theme.card;
             outline: Theme.border;
@@ -255,6 +256,14 @@ component Column inherits Rectangle {
         Drag.gap-y = area.absolute-position.y + list.content-y + Drag.slot * root.pitch;
     }
 
+    // Brings the card the owner has just added into view.
+    property <int> draft-row: root.index == 0 ? State.draft-row : -1;
+    changed draft-row => {
+        if root.draft-row >= 0 {
+            list.ensure-row-visible(root.draft-row, ScrollBehavior.smooth);
+        }
+    }
+
     accessible-role: AccessibleRole.list;
     accessible-label: root.name;
 
@@ -286,24 +295,37 @@ component Column inherits Rectangle {
                 // row a taller list would scroll.
                 property <bool> hidden-row: root.count * root.pitch + self.content-y >= parent.height + root.pitch;
                 height: parent.height + (Drag.held && Drag.column == root.index && self.hidden-row ? root.pitch : 0px);
-                for card[row] in root.cards: Rectangle {
+                for card[row] in root.cards: slot := Rectangle {
                     // Moves up behind the card that was taken out, and down to make room.
                     property <int> taken: Drag.held && Drag.column == root.index && Drag.row < row ? 1 : 0;
                     property <int> room: Drag.over == root.index && Drag.slot <= row - self.taken ? 1 : 0;
                     height: root.pitch;
-                    Card {
-                        x: 0;
-                        y: (parent.room - parent.taken) * root.pitch;
-                        animate y {
-                            duration: Drag.settled ? 0ms : Theme.glide;
+                    // New cards rise into their places, and the ones below glide down from where
+                    // they were. Only the cards move: the list needs rows of a fixed height.
+                    Rectangle {
+                        property <float> arrived: card.fresh || card.pushed > 0 ? 0 : 1;
+                        animate arrived {
+                            duration: Theme.glide;
                             easing: ease-out;
                         }
-                        // Room for the scroll bar, reserved so that cards never change width.
-                        width: parent.width - 14px;
-                        height: root.pitch - 8px;
-                        card: card;
-                        column: root.index;
-                        place: row;
+                        init => { self.arrived = 1; }
+                        y: (1 - self.arrived) * (card.fresh ? 24px : -card.pushed * root.pitch);
+                        height: parent.height;
+                        opacity: card.fresh ? self.arrived : 1;
+                        Card {
+                            x: 0;
+                            y: (slot.room - slot.taken) * root.pitch;
+                            animate y {
+                                duration: Drag.settled ? 0ms : Theme.glide;
+                                easing: ease-out;
+                            }
+                            // Room for the scroll bar, reserved so that cards never change width.
+                            width: parent.width - 14px;
+                            height: root.pitch - 8px;
+                            card: card;
+                            column: root.index;
+                            place: row;
+                        }
                     }
                 }
             }
@@ -329,10 +351,6 @@ component Column inherits Rectangle {
 }
 
 export component BoardView inherits Rectangle {
-    public function add() {
-        quick-add.focus();
-    }
-
     HorizontalLayout {
         padding: 16px;
         padding-bottom: 0px;
@@ -344,12 +362,11 @@ export component BoardView inherits Rectangle {
             cards: State.todo;
             HorizontalLayout {
                 padding-right: 14px;
-                quick-add := Field {
+                TextButton {
+                    horizontal-stretch: 1;
                     label: @tr("New task");
-                    placeholder: @tr("Add a task…");
                     icon: @image-url("icons/plus.svg");
-                    draft: true;
-                    saved(_, text) => { Actions.add-task(text); }
+                    clicked => { Actions.add-task(); }
                 }
             }
         }

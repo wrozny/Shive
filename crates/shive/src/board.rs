@@ -6,11 +6,11 @@
 use crate::language::{self, LANGUAGES};
 use crate::worker::{Event, Job, Screen, Snapshot, View, Worker};
 use crate::{App, AreaRow, CardRow, DigestRow, NoteRow, ProjectRow, QuestionRow, State, ToastKind, ToastRow};
-use shive_core::{Author, Card, Error, NewTask, Note, Priority, Project, Question, Result, Spot, Status, Store};
+use shive_core::{Author, Card, Error, Note, Priority, Project, Question, Result, Spot, Status, Store};
 use shive_core::{TaskEdit, landing};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 use std::{
-    collections::{BTreeSet, HashMap},
+    collections::{BTreeSet, HashMap, HashSet},
     path::PathBuf,
     rc::Rc,
     sync::Arc,
@@ -53,6 +53,8 @@ pub struct Board {
     /// Empty shows all areas.
     area: String,
     shown: Option<Box<Snapshot>>,
+    /// Cards that appear with the snapshot being drawn.
+    fresh: HashSet<i64>,
     rows: Rows,
     toasts: Vec<Toast>,
     last_toast: i32,
@@ -82,6 +84,7 @@ impl Board {
             view: View::default(),
             area: String::new(),
             shown: None,
+            fresh: HashSet::new(),
             rows,
             toasts: Vec::new(),
             last_toast: 0,
@@ -98,11 +101,11 @@ impl Board {
                 if let Some(project) = &snapshot.project {
                     self.view.screen = Screen::Project(project.id);
                 }
-                if snapshot.task.is_none() {
-                    self.view.task = None;
-                }
+                self.view.task = snapshot.task.as_ref().map(|(task, _)| task.card.id);
+                self.fresh = self.shown.as_ref().map_or_else(HashSet::new, |old| added(old, &snapshot));
                 self.shown = Some(snapshot);
                 self.render();
+                self.fresh.clear();
             }
             Event::Loaded(_) => {}
             Event::Failed(job, error) => self.toast(ToastKind::NotSaved, error.to_string(), Some(job)),
@@ -193,9 +196,11 @@ impl Board {
         self.render();
     }
 
-    pub fn add_task(&mut self, title: String) {
-        let task = NewTask { title, area: self.area.clone(), ..NewTask::default() };
-        self.in_project(move |store, project| store.add_tasks(project, std::slice::from_ref(&task)).map(drop));
+    /// Adds an empty task to the shown area and opens it.
+    pub fn add_task(&mut self) {
+        if let Screen::Project(project) = self.view.screen {
+            self.worker.add_draft(project, self.area.clone());
+        }
     }
 
     /// Drops a task at a place among the other cards of a column that the window shows.
@@ -401,8 +406,9 @@ impl Board {
     }
 
     fn passes(&self, shown: &Snapshot, card: &Card) -> bool {
+        // A search cannot find a draft, but the owner has just added it.
         (self.area.is_empty() || card.area == self.area)
-            && shown.hits.as_ref().is_none_or(|hits| hits.contains(&card.id))
+            && (card.draft() || shown.hits.as_ref().is_none_or(|hits| hits.contains(&card.id)))
     }
 
     fn render(&mut self) {
@@ -427,8 +433,18 @@ impl Board {
 
         for (rows, status) in self.rows.columns.iter().zip(Status::ALL) {
             let cards = shown.cards.iter().filter(|c| c.status == status && self.passes(shown, c));
-            update(rows, cards.map(|c| card_row(c, hue(&c.area))).collect());
+            let mut pushed = 0;
+            let cards = cards.map(|c| {
+                let fresh = self.fresh.contains(&c.id);
+                let row = CardRow { fresh, pushed: if fresh { 0 } else { pushed }, ..card_row(c, hue(&c.area)) };
+                pushed += i32::from(fresh);
+                row
+            });
+            update(rows, cards.collect());
         }
+        let queue = shown.cards.iter().filter(|c| c.status == Status::Todo && self.passes(shown, c));
+        let draft = queue.enumerate().find(|(_, c)| c.draft() && Some(c.id) == self.view.task);
+        state.set_draft_row(draft.map_or(-1, |(row, _)| row as i32));
 
         let project = shown.project.as_ref();
         state.set_project_id(project.map_or(0, |p| p.id as i32));
@@ -514,6 +530,15 @@ fn project_row(project: &Project) -> ProjectRow {
     }
 }
 
+/// Cards that are new since an older snapshot of the same project.
+fn added(old: &Snapshot, new: &Snapshot) -> HashSet<i64> {
+    if old.project.as_ref().map(|p| p.id) != new.project.as_ref().map(|p| p.id) {
+        return HashSet::new();
+    }
+    let known: HashSet<i64> = old.cards.iter().map(|c| c.id).collect();
+    new.cards.iter().map(|c| c.id).filter(|id| !known.contains(id)).collect()
+}
+
 fn card_row(card: &Card, hue: i32) -> CardRow {
     CardRow {
         id: card.id as i32,
@@ -524,6 +549,7 @@ fn card_row(card: &Card, hue: i32) -> CardRow {
         returned: card.returned(),
         priority: place_of(card.priority),
         needs_owner: card.needs_owner(),
+        ..CardRow::default()
     }
 }
 

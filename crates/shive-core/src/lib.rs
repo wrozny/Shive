@@ -188,6 +188,11 @@ pub struct Card {
 }
 
 impl Card {
+    /// The owner has not given it a title yet, so it is not ready for agents.
+    pub fn draft(&self) -> bool {
+        self.title.is_empty()
+    }
+
     /// The owner sent a finished task back for changes.
     pub fn returned(&self) -> bool {
         self.status == Status::Todo && !self.gist.is_empty()

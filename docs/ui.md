@@ -16,7 +16,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 | --- | --- | --- |
 | Top bar, 52 px | `topbar.slint` | Logo, project menu, area chips with the number of open tasks, search, window buttons |
 | Start screen | `start.slint` | Takes the place of board and panel while no project is open |
-| Board | `board.slint` | Columns *To do*, *In progress*, *To review*, *Done*; quick-add above the first |
+| Board | `board.slint` | Columns *To do*, *In progress*, *To review*, *Done*; the button *New task* above the first |
 | Panel, 380 px | `panel.slint` | The selected task or the project |
 | Toasts | `toasts.slint` | Bottom right corner |
 | Menus | `menu.slint` | 260 px wide, moved to stay inside the window, scrolling when taller than it |
@@ -38,6 +38,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 - **Card menu** – *Move to* with the four columns, *Priority*, *Area* with all areas, *Delete task*.
 - **Project panel** – name and folder, standing notes for agents, overview, one digest per area.
 - **Task panel** – area, number, delete, close; title; *Accept* and *Send back* for finished tasks; priority and the marks *I'm not sure about this* and *Remember this*, each with an explanation; questions with their answers; outcome and files written by the agent; description; notes.
+- **Draft** – a task without a title: *Untitled* in muted text, unseen by agents. Without any text it disappears when it is left.
 - **Waiting for an answer** – the notes with the proposal move above the questions, *Accept* and *Send back* are gone. The last answer sends the task to the top of its priority in *To do*, where the answers can still be changed. Once an agent works on it they are plain text.
 - **Card** – title in at most two lines, area with its dot, double arrow up for high and arrow down for low priority, red triangle in *To review* and while a question is open, orange arrow when sent back, number of notes, task number.
 
@@ -45,7 +46,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 
 | Action | How |
 | --- | --- |
-| Add a task | Type above *To do*, Enter. It joins the selected area. `Ctrl+N` focuses the field |
+| Add a task | *New task* above *To do*, or `Ctrl+N`. An empty task opens in the panel with the cursor in the title; Enter saves it. It joins the selected area |
 | Open or change the project | Project menu → *Open project…* or *Recent projects*, or the list on the start screen |
 | Close the project | Project menu → *Close project*. The next start shows the start screen as well |
 | Move or reorder | Drag, or right-click → a column |
@@ -67,7 +68,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 
 ## Tokens
 
-All in `theme.slint`. Surfaces from back to front: `board`, `panel`, `card`, and `field` for text input. Behind a dialog: `scrim`, black with 50 %. Text: `text`, `muted`. Overlays: `hover` 7 %, `selected` 12 %, `pressed` 18 %. Signals: `error`, `warning`, `info`. Durations: `quick` 120 ms for states, `glide` 160 ms for cards that change their place. Sizes: text 13 px, small 12 px, title 18 px, control 32 px, menu row 28 px, radius 8 px. Font: the Windows system font.
+All in `theme.slint`. Surfaces from back to front: `board`, `panel`, `card`, and `field` for text input. Behind a dialog: `scrim`, black with 50 %. Text: `text`, `muted`. Overlays: `hover` 7 %, `selected` 12 %, `pressed` 18 %. Signals: `error`, `warning`, `info`. Durations: `quick` 120 ms for states, `glide` 160 ms for cards that appear or change their place. Sizes: text 13 px, small 12 px, title 18 px, control 32 px, menu row 28 px, radius 8 px. Font: the Windows system font.
 
 An area takes one of twelve hues, derived from its name. If an alphabetically earlier area already has that hue, the next free one is used.
 
@@ -77,6 +78,7 @@ An area takes one of twelve hues, derived from its name. If an alphabetically ea
 | --- | --- |
 | To do / In progress / To review / Done | Do zrobienia / W toku / Do sprawdzenia / Gotowe |
 | Accept / Send back | Zatwierdź / Zwróć do poprawy |
+| New task / Untitled | Nowe zadanie / Bez tytułu |
 | Outcome | Wynik |
 | Keep in mind, always | Zasady dla agentów |
 | Area | Obszar |

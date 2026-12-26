@@ -61,6 +61,8 @@ pub enum Event {
 enum Message {
     Show(u64, View),
     OpenFolder(u64, PathBuf),
+    /// Adds a draft to an area of a project and opens it.
+    AddDraft(u64, i64, String),
     Do(Job),
 }
 
@@ -95,6 +97,11 @@ impl Worker {
         self.send(Message::OpenFolder(self.request, folder));
     }
 
+    pub fn add_draft(&mut self, project: i64, area: String) {
+        self.request += 1;
+        self.send(Message::AddDraft(self.request, project, area));
+    }
+
     pub fn run(&self, job: Job) {
         self.send(Message::Do(job));
     }
@@ -119,7 +126,10 @@ fn run(inbox: mpsc::Receiver<Message>, report: impl Fn(Event)) {
         let message = match inbox.recv_timeout(POLL) {
             Ok(message) => Some(message),
             Err(mpsc::RecvTimeoutError::Timeout) => None,
-            Err(mpsc::RecvTimeoutError::Disconnected) => return,
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                store.iter().for_each(|board| leave_task(board, &view));
+                return;
+            }
         };
         let idle = message.is_none();
         let board = match open(&mut store) {
@@ -133,6 +143,10 @@ fn run(inbox: mpsc::Receiver<Message>, report: impl Fn(Event)) {
                         report(Event::Failed(Arc::new(|_| Ok(())), error));
                     }
                     Some(Message::OpenFolder(..)) => report(Event::FolderRefused(error)),
+                    Some(Message::AddDraft(number, project, area)) => {
+                        request = number;
+                        report(Event::Failed(adding(project, area), error));
+                    }
                     None => {}
                 }
                 continue;
@@ -145,6 +159,9 @@ fn run(inbox: mpsc::Receiver<Message>, report: impl Fn(Event)) {
                     Screen::Start if wanted.screen != view.screen => board.set_shown_project(None),
                     _ => Ok(()),
                 };
+                if wanted.task != view.task {
+                    leave_task(board, &view);
+                }
                 (request, view) = (number, wanted);
             }
             Some(Message::OpenFolder(number, folder)) => {
@@ -152,10 +169,21 @@ fn run(inbox: mpsc::Receiver<Message>, report: impl Fn(Event)) {
                 match board.open_project(&folder) {
                     Ok(project) => {
                         let _ = board.set_shown_project(Some(project.id));
+                        leave_task(board, &view);
                         let query = std::mem::take(&mut view.query);
                         view = View { screen: Screen::Project(project.id), query, task: None };
                     }
                     Err(error) => report(Event::FolderRefused(error)),
+                }
+            }
+            Some(Message::AddDraft(number, project, area)) => {
+                request = number;
+                match board.add_draft(project, &area) {
+                    Ok(task) => {
+                        leave_task(board, &view);
+                        view.task = Some(task);
+                    }
+                    Err(error) => report(Event::Failed(adding(project, area), error)),
                 }
             }
             Some(Message::Do(job)) => {
@@ -179,6 +207,16 @@ fn run(inbox: mpsc::Receiver<Message>, report: impl Fn(Event)) {
             Err(error) => report(Event::Failed(Arc::new(|_| Ok(())), error)),
         }
     }
+}
+
+/// Every way of leaving a task passes here, after its last edit was written.
+fn leave_task(board: &Store, view: &View) {
+    let _ = view.task.map_or(Ok(()), |task| board.discard_empty(task));
+}
+
+/// Repeats a failed [`Message::AddDraft`], without opening the task.
+fn adding(project: i64, area: String) -> Job {
+    Arc::new(move |board| board.add_draft(project, &area).map(drop))
 }
 
 fn open(store: &mut Option<Store>) -> Result<&mut Store> {

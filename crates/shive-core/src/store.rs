@@ -224,24 +224,25 @@ impl Store {
         let tx = self.write()?;
         let mut ids = Vec::with_capacity(tasks.len());
         for task in tasks {
-            tx.execute(
-                "INSERT INTO task (project_id, title, body, area, priority, unsure, remember, position) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, \
-                 (SELECT ifnull(max(position), 0) + 1 FROM task WHERE project_id = ?1 AND status = 'todo'))",
-                params![
-                    project,
-                    clean_title(&task.title)?,
-                    task.body.trim(),
-                    clean_area(&task.area),
-                    task.priority.number(),
-                    task.unsure,
-                    task.remember
-                ],
-            )?;
-            ids.push(tx.last_insert_rowid());
+            ids.push(insert_task(&tx, project, &clean_title(&task.title)?, task)?);
         }
         tx.commit()?;
         Ok(ids)
+    }
+
+    /// Adds an empty task for the owner to fill in.
+    pub fn add_draft(&self, project: i64, area: &str) -> Result<i64> {
+        insert_task(&self.db, project, "", &NewTask { area: area.into(), ..NewTask::default() })
+    }
+
+    /// Removes a draft in which nothing was written. Any other task stays.
+    pub fn discard_empty(&self, id: i64) -> Result<()> {
+        self.db.execute(
+            "UPDATE task SET deleted_at = unixepoch() WHERE id = ? AND title = '' AND body = '' AND deleted_at IS NULL \
+             AND NOT EXISTS (SELECT 1 FROM note n WHERE n.task_id = task.id AND n.deleted_at IS NULL)",
+            [id],
+        )?;
+        Ok(())
     }
 
     /// A new priority also moves a queued task to its natural place.
@@ -284,6 +285,9 @@ impl Store {
         let card = load_task(&tx, id)?.card;
         if card.asks() {
             return waits(id);
+        }
+        if card.draft() {
+            return rule(format!("The owner is still writing #{id}. Pick another task until it has a title."));
         }
         match card.status {
             Status::Todo => place(&tx, id, Status::Doing, Spot::Natural)?,
@@ -455,6 +459,25 @@ fn set_deleted(db: &Connection, table: &str, id: i64, deleted: bool) -> Result<(
     let sql = format!("UPDATE {table} SET deleted_at = iif(?, unixepoch(), NULL) WHERE id = ?");
     db.execute(&sql, params![deleted, id])?;
     Ok(())
+}
+
+/// Adds a task to the end of its priority in `Todo`.
+fn insert_task(db: &Connection, project: i64, title: &str, task: &NewTask) -> Result<i64> {
+    db.execute(
+        "INSERT INTO task (project_id, title, body, area, priority, unsure, remember, position) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, \
+         (SELECT ifnull(max(position), 0) + 1 FROM task WHERE project_id = ?1 AND status = 'todo'))",
+        params![
+            project,
+            title,
+            task.body.trim(),
+            clean_area(&task.area),
+            task.priority.number(),
+            task.unsure,
+            task.remember
+        ],
+    )?;
+    Ok(db.last_insert_rowid())
 }
 
 fn insert_note(db: &Connection, project: i64, task: Option<i64>, author: Author, body: &str) -> Result<()> {

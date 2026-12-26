@@ -75,8 +75,11 @@ msgstr "Wczytywanie…"
 msgid "New task"
 msgstr "Nowe zadanie"
 
-msgid "Add a task…"
-msgstr "Dodaj zadanie…"
+msgid "Untitled"
+msgstr "Bez tytułu"
+
+msgid "What is to be done?"
+msgstr "Co jest do zrobienia?"
 
 msgid "Agent"
 msgstr "Agent"
