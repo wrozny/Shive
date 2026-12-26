@@ -14,7 +14,9 @@ Every change serves these goals, in this order. When two solutions meet the task
 ## Language
 
 - Code, comments, documentation, commits and pull requests are in English.
-- Prompts are in Polish: the templates in [`prompts.rs`](crates/shive-mcp/src/prompts.rs), and the conversation with the owner. Tasks and notes on the board use the language of the owner.
+- The MCP server is an API, so everything it defines is in English: tools, prompts, answers and errors.
+- What agents write on a board (tasks, notes, summaries, digests) uses the language of that repository, so everyone working on it reads the same. For Shive that is English.
+- Talk with the owner in the language they write in, usually Polish. This does not change the language of the board.
 - The interface is English and Polish. Every `@tr` text has a translation in [`shive.po`](crates/shive/lang/pl/LC_MESSAGES/shive.po).
 
 ## Map

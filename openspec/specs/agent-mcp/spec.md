@@ -6,6 +6,17 @@ How agents read and change the board, with as few tokens and as little memory as
 
 ## Requirements
 
+### Requirement: Language
+Everything the server defines SHALL be in English. The server SHALL ask agents to write board content in the language of the repository, independent of the conversation, and SHALL return that content unchanged.
+
+#### Scenario: English repository, Polish conversation
+- **WHEN** an owner speaks Polish with an agent in a repository documented in English
+- **THEN** the instructions of the server tell the agent to write the tasks in English
+
+#### Scenario: Polish repository
+- **WHEN** an agent adds a task with a Polish title
+- **THEN** `brief` shows that title unchanged between English headings
+
 ### Requirement: Handoff through brief
 `brief` SHALL give an agent without prior knowledge enough to start working: overview, all owner notes in full, tasks in progress, returned tasks, next tasks, all areas with the first line of their digest, and the first line of every outcome that is not in a digest yet. It SHALL NOT contain task descriptions.
 
@@ -53,7 +64,7 @@ On a board with 300 tasks the server SHALL use less than 5 MB of private memory,
 - **THEN** all budgets hold
 
 ### Requirement: Protocol
-The server SHALL speak MCP over stdio, both the stateless revision 2026-07-28 and older revisions that begin with `initialize`. It SHALL offer the prompts `plan`, `next` and `digest` in Polish.
+The server SHALL speak MCP over stdio, both the stateless revision 2026-07-28 and older revisions that begin with `initialize`. It SHALL offer the prompts `plan`, `next` and `digest`.
 
 #### Scenario: Older client
 - **WHEN** a client opens with `initialize` and version 2025-06-18

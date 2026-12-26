@@ -55,7 +55,7 @@ The project is the Git repository the agent works in. It appears on the board wi
 | `start_task`, `finish_task` | Claim a task, hand it over for review |
 | `add_note`, `write_digest` | Leave findings, fold finished work together |
 
-The prompts `plan`, `next` and `digest` are in Polish.
+The prompts `plan`, `next` and `digest` cover the recurring steps. The API is in English; agents write tasks and summaries in the language of the repository, whatever language you speak with them.
 
 ## Development
 

@@ -25,8 +25,7 @@ if ($Part -in 'All', 'Lint') {
         ($ui | Where-Object Name -ne 'theme.slint')
     # Character codes keep this script plain ASCII, which Windows PowerShell 5.1 reads reliably.
     $polish = '[' + (-join (261, 263, 281, 322, 324, 347, 378, 380 | ForEach-Object { [char]$_ })) + ']'
-    $english = Get-ChildItem crates, scripts, openspec -Recurse -File -Include *.rs, *.slint, *.ps1, *.md |
-        Where-Object Name -ne 'prompts.rs'
+    $english = Get-ChildItem crates, scripts, openspec -Recurse -File -Include *.rs, *.slint, *.ps1, *.md
     Test-Text 'code and documentation are in English' $polish ($english | Where-Object Name -ne 'spec.md')
     Invoke-Step 'format' { cargo fmt --all --check }
     Invoke-Step 'clippy' { cargo clippy --release --all-targets --locked -- -D warnings }

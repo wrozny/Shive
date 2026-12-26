@@ -133,6 +133,14 @@ def mcp_search(env):
 
 
 @case
+def mcp_language(env):
+    """agent-mcp / Language: Polish board content comes back unchanged between English headings."""
+    agent = env.agent(env.folder("Lang"))
+    [task] = plan(agent, "Dodać eksport żółtych zadań")
+    assert f"## Next\n#{task} [core] Dodać eksport żółtych zadań" in agent.call("brief")
+
+
+@case
 def mcp_worktree(env):
     """agent-mcp / Project identity: a linked worktree and a subfolder share the main board."""
     main = env.path / "Main"
@@ -164,7 +172,7 @@ def mcp_system_folder(env):
 
 @case
 def mcp_protocol(env):
-    """agent-mcp / Protocol: both protocol eras, prompts in Polish, and clean errors."""
+    """agent-mcp / Protocol: both protocol eras, prompts, and clean errors."""
     modern = env.agent(env.folder("P"))
     discover = modern.send("server/discover")["result"]
     assert discover["supportedVersions"] == ["2026-07-28"] and discover["resultType"] == "complete"
@@ -173,12 +181,12 @@ def mcp_protocol(env):
     assert modern.send("tools/list", version="1900-01-01")["error"]["code"] == -32022
     assert modern.send("nope")["error"]["code"] == -32601
     assert modern.send("tools/call", {"name": "nope"})["error"]["code"] == -32602
-    prompt = modern.send("prompts/get", {"name": "plan", "arguments": {"goal": "Eksport"}})["result"]
-    assert "drogę do celu: Eksport" in prompt["messages"][0]["content"]["text"]
+    prompt = modern.send("prompts/get", {"name": "plan", "arguments": {"goal": "Export"}})["result"]
+    assert "on the Shive board: Export" in prompt["messages"][0]["content"]["text"]
 
     legacy = env.agent(env.path / "P", modern=False)
     hello = legacy.send("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}})["result"]
-    assert hello["protocolVersion"] == "2025-06-18" and "brief" in hello["instructions"]
+    assert hello["protocolVersion"] == "2025-06-18" and "language of the repository" in hello["instructions"]
     legacy.raw('{"jsonrpc":"2.0","method":"notifications/initialized"}')
     assert "resultType" not in legacy.send("tools/list")["result"]
     legacy.raw("not json")
