@@ -154,6 +154,17 @@ impl Board {
         }
     }
 
+    /// Takes a project off the lists without changing it.
+    pub fn hide_project(&mut self, id: i64) {
+        let Some(shown) = &mut self.shown else { return };
+        let Some(project) = shown.projects.iter_mut().find(|p| p.id == id) else { return };
+        project.hidden = true;
+        let name = project.name.clone();
+        self.render();
+        self.run(move |store| store.set_project_hidden(id, true));
+        self.toast(ToastKind::ProjectHidden, name, Some(Arc::new(move |store| store.set_project_hidden(id, false))));
+    }
+
     pub fn edit_overview(&mut self, text: String) {
         self.in_project(move |store, project| store.set_overview(project, &text));
     }
@@ -477,8 +488,9 @@ impl Board {
         }
         state.set_area(self.area.as_str().into());
         update(&self.rows.areas, areas);
-        update(&self.rows.projects, shown.projects.iter().map(project_row).collect());
-        update(&self.rows.recent_projects, shown.projects.iter().take(RECENT).map(project_row).collect());
+        let projects = || shown.projects.iter().filter(|p| !p.hidden).map(project_row);
+        update(&self.rows.projects, projects().collect());
+        update(&self.rows.recent_projects, projects().take(RECENT).collect());
 
         for (rows, status) in self.rows.columns.iter().zip(Status::ALL) {
             let cards = shown.cards.iter().filter(|c| c.status == status && self.passes(shown, c));

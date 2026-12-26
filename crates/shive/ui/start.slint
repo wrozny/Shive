@@ -50,10 +50,7 @@ export component StartScreen inherits Rectangle {
         if State.projects.length > 0: VerticalLayout {
             spacing: 8px;
             Muted { text: @tr("Recent projects"); }
-            ProjectList {
-                limit: root.height - 260px;
-                removable: true;
-            }
+            ProjectList { limit: root.height - 260px; }
         }
         HorizontalLayout {
             alignment: start;

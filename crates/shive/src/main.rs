@@ -68,6 +68,7 @@ fn connect(app: &App) {
     actions.on_choose_folder(choose_folder);
     actions.on_close_project(|| with_board(Board::close_project));
     actions.on_remove_project(|id| with_board(|b| b.remove_project(id.into())));
+    actions.on_hide_project(|id| with_board(|b| b.hide_project(id.into())));
     actions.on_agent_command(agent_command);
     actions.on_command_copied(|| with_board(|b| b.toast(ToastKind::CommandCopied, String::new(), None)));
 

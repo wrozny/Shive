@@ -62,7 +62,8 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 | Find | `Ctrl+F`, area chips |
 | Close the task | `Esc` or × |
 | Delete | Right-click or panel; *Undo* in the toast. Removed for good after a week |
-| Remove a project | Project menu, or the bin on the start screen; *Undo* in the toast |
+| Take a project off the lists | × beside it, wherever projects are listed; *Undo* in the toast. Nothing is deleted, and opening its folder brings it back |
+| Remove a project with its data | Project menu; *Undo* in the toast |
 | Change the language | *Settings*, the last row of the project menu and a button on the start screen |
 | Change the theme | *Settings* → *Theme* |
 | Close a dialog | `Esc`, ×, or a click beside it |

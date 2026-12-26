@@ -72,6 +72,9 @@ const MIGRATIONS: &[&str] = &[
     INSERT INTO area SELECT project_id, area FROM task WHERE deleted_at IS NULL
         UNION SELECT project_id, area FROM digest;
 ",
+    "
+    ALTER TABLE project ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;
+",
 ];
 
 pub fn upgrade(db: &mut Connection) -> rusqlite::Result<()> {

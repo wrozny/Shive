@@ -164,6 +164,8 @@ pub struct Project {
     pub root: String,
     /// What the project is and where things live, written by agents.
     pub overview: String,
+    /// The owner took it off the lists of the window.
+    pub hidden: bool,
 }
 
 /// A task as a list shows it: everything except the long texts.

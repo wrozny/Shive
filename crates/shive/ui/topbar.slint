@@ -164,6 +164,8 @@ component ProjectMenu inherits MenuBase {
             index: root.rows + i;
             label: project.name;
             checked: project.id == State.project-id;
+            removable: project.id != State.project-id;
+            removed => { Actions.hide-project(project.id); }
             chosen => { Actions.open-project(project.id); }
         }
         if root.more: MenuItem {
