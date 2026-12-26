@@ -77,6 +77,23 @@ component CardBody inherits Rectangle {
                 text: root.card.area;
                 overflow: elide;
             }
+            if root.card.priority == 0: Icon {
+                source: @image-url("icons/high.svg");
+                colorize: Theme.text;
+                accessible-role: image;
+                accessible-label: @tr("High priority");
+            }
+            if root.card.priority == 2: Icon {
+                source: @image-url("icons/low.svg");
+                accessible-role: image;
+                accessible-label: @tr("Low priority");
+            }
+            if root.card.needs-owner: Icon {
+                source: @image-url("icons/attention.svg");
+                colorize: Theme.error;
+                accessible-role: image;
+                accessible-label: @tr("Waiting for you");
+            }
             if root.card.returned: Icon {
                 source: @image-url("icons/returned.svg");
                 colorize: Theme.warning;
@@ -92,7 +109,9 @@ component CardMenu inherits Menu {
     in property <CardRow> card;
     in property <int> column;
     property <[string]> columns: [@tr("To do"), @tr("In progress"), @tr("To review"), @tr("Done")];
-    rows: root.columns.length + State.areas.length + 1;
+    property <[string]> priorities: [@tr("High"), @tr("Normal"), @tr("Low")];
+    property <int> first-area: root.columns.length + root.priorities.length;
+    rows: root.first-area + State.areas.length + 1;
 
     MenuHeading { text: @tr("Move to"); }
     for name[i] in root.columns: MenuItem {
@@ -106,9 +125,17 @@ component CardMenu inherits Menu {
         }
     }
     MenuSeparator { }
+    MenuHeading { text: @tr("Priority"); }
+    for name[i] in root.priorities: MenuItem {
+        index: root.columns.length + i;
+        label: name;
+        checked: i == root.card.priority;
+        chosen => { Actions.set-priority(root.card.id, i); }
+    }
+    MenuSeparator { }
     MenuHeading { text: @tr("Area"); }
     for area[i] in State.areas: MenuItem {
-        index: root.columns.length + i;
+        index: root.first-area + i;
         label: area.name;
         dotted: true;
         hue: area.hue;

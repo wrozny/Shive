@@ -156,6 +156,81 @@ export component IconButton inherits Pressable {
     }
 }
 
+// A mark that is on or off.
+export component Check inherits Pressable {
+    height: Theme.control;
+    horizontal-stretch: 0;
+    accessible-role: checkbox;
+    accessible-checkable: true;
+    in property <bool> checked;
+    accessible-checked: root.checked;
+
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 8px;
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 16px;
+                height: 16px;
+                border-radius: 4px;
+                background: root.checked ? Theme.text : Theme.field;
+                border-width: root.checked ? 0px : 1px;
+                border-color: Theme.muted;
+                if root.checked: Icon {
+                    source: @image-url("icons/check.svg");
+                    colorize: Theme.board;
+                }
+            }
+        }
+        Label {
+            text: root.label;
+            overflow: elide;
+        }
+    }
+}
+
+component Explanation inherits Rectangle {
+    in property <string> text;
+    width: 260px;
+    background: Theme.card;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: Theme.border;
+    VerticalLayout {
+        padding: 10px;
+        Label {
+            text: root.text;
+            wrap: word-wrap;
+        }
+    }
+}
+
+// Explains the control beside it, by pointing at it as well as by pressing it.
+export component InfoButton inherits Pressable {
+    in property <string> text;
+
+    width: 28px;
+    height: 28px;
+    accessible-description: root.text;
+    clicked => { popup.show(); }
+
+    Icon { source: @image-url("icons/info.svg"); }
+    Rectangle {
+        Tooltip {
+            Explanation { text: root.text; }
+        }
+    }
+    popup := PopupWindow {
+        x: (root.width - self.width) / 2;
+        y: root.height + 4px;
+        width: 260px;
+        close-policy: close-on-click-outside;
+        Explanation { text: root.text; }
+    }
+}
+
 // Read-only text that can be selected and copied.
 export component Prose inherits TextInput {
     read-only: true;

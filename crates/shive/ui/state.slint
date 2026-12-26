@@ -2,7 +2,15 @@
 
 export struct ProjectRow { id: int, name: string, root: string, initial: string }
 export struct AreaRow { name: string, hue: int, open: int }
-export struct CardRow { id: int, title: string, area: string, hue: int, notes: int, returned: bool }
+export struct CardRow {
+    id: int, title: string, area: string, hue: int, notes: int, returned: bool,
+    // Its place among the priorities, the most important one first.
+    priority: int,
+    // Nothing happens to the task until the owner looks at it.
+    needs-owner: bool,
+}
+// `chosen` is the place of the answer among the options, -1 when it is not one of them.
+export struct QuestionRow { id: int, text: string, options: [string], answer: string, chosen: int }
 export struct NoteRow { id: int, text: string, owner: bool }
 export struct DigestRow { area: string, hue: int, text: string }
 
@@ -45,10 +53,16 @@ export global State {
     in property <int> task-column;
     in property <string> task-area;
     in property <int> task-hue;
+    in property <int> task-priority;
+    in property <bool> task-unsure;
+    in property <bool> task-remember;
+    // Whether the task waits for an answer of the owner.
+    in property <bool> task-asks;
     in property <string> task-body;
     in property <string> task-summary;
     in property <string> task-files;
     in property <[NoteRow]> task-notes;
+    in property <[QuestionRow]> task-questions;
 
     in property <[ToastRow]> toasts;
 }
@@ -77,6 +91,11 @@ export global Actions {
     callback edit-title(int, string);
     callback edit-area(int, string);
     callback edit-body(int, string);
+    callback set-priority(int, int);
+    callback set-unsure(int, bool);
+    callback set-remember(int, bool);
+    // A question of the open task.
+    callback answer(int, string);
     callback delete-task(int);
 
     // The first argument is the task, or 0 for the whole project.

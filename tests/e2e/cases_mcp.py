@@ -1,5 +1,6 @@
 """Scenarios played by agents over MCP."""
 
+import sqlite3
 import subprocess
 import threading
 
@@ -122,6 +123,136 @@ def mcp_digest(env):
 
 
 @case
+def mcp_direction(env):
+    """agent-mcp / Tasks are a direction: every way to a task tells the agent how to take it.
+
+    Steps: read the instructions; start a task without calling brief.
+    Expected: the instructions fit into what clients keep and cover gaps, neighbouring work, open
+    questions and context; start_task repeats that the task is a direction and names ask_owner.
+    """
+    agent = env.agent(env.folder("Way"))
+    rules = agent.send("server/discover")["result"]["instructions"]
+    assert len(rules) < 2000, len(rules)
+    for part in ("direction, not a specification", "Fill such gaps", "add_tasks", "ask_owner", "Overview", "`routine`"):
+        assert part in rules, part
+    [task] = plan(agent, "Export")
+    text = agent.call("start_task", id=task)
+    assert "A direction, not a specification" in text and "ask_owner" in text, text
+    assert "direction" not in agent.call("get_task", id=task)
+    return f"instructions {len(rules)} chars"
+
+
+@case
+def mcp_context(env):
+    """agent-mcp / Context where it is needed: a routine fix stays out of brief, the overview stays short.
+
+    Steps: finish a feature, a fix as routine, and a task the owner wants remembered as routine;
+    write an overview that is too long.
+    Expected: brief lists the feature and the remembered task only, the fix is still found; the
+    long overview is refused and the old one stays.
+    """
+    agent = env.agent(env.folder("Context"))
+    feature, fix = plan(agent, "Export", "Typo")
+    agent.call("add_tasks", tasks=[{"title": "Format", "body": "", "area": "core", "remember": True}])
+    kept = fix + 1
+    assert "wants this remembered" in agent.call("start_task", id=kept)
+    agent.call("finish_task", id=feature, summary="Export writes CSV.")
+    assert "remember" not in agent.call("finish_task", id=fix, summary="Typo is gone.", routine=True)
+    assert f"covers [{kept}]" in agent.call("finish_task", id=kept, summary="Dates are ISO.", routine=True)
+    brief = agent.call("brief")
+    assert "Export writes CSV." in brief and "Dates are ISO." in brief and "Typo is gone." not in brief, brief
+    assert "(0 open, 3 finished)" in brief
+    assert "Typo is gone." in agent.call("get_task", id=fix) and f"#{fix}" in agent.call("search", query="typo")
+
+    agent.call("write_digest", text="ó" * 2000)
+    assert "digests of areas" in agent.refused("write_digest", text="x" * 2001)
+    assert "ó" * 2000 in agent.call("brief")
+
+
+@case
+def mcp_priority(env):
+    """board / Priority: the queue is sorted by priority, and a moved task takes one that fits.
+
+    Steps: add low, normal and high tasks; raise the last normal one; put the low one first;
+    send a made-up priority.
+    Expected: brief lists high before normal before low; a raised task goes to the end of the high
+    ones; the low one stays first and is high now; the made-up one is refused.
+    """
+    agent = env.agent(env.folder("Prio"))
+    levels = [("L", "low"), ("A", "normal"), ("B", "normal"), ("H", "high")]
+    agent.call("add_tasks", tasks=[{"title": t, "body": "", "area": "x", "priority": p} for t, p in levels])
+    low, a, b, high = range(1, 5)
+
+    def queue():
+        lines = agent.call("brief").split("## Next\n")[1].split("\n\n")[0].splitlines()
+        return [line.replace(" [x] ", " ") for line in lines]
+
+    assert queue() == [f"#{high} H (high)", f"#{a} A", f"#{b} B", f"#{low} L (low)"], queue()
+    agent.call("update_task", id=b, priority="high")
+    assert queue() == [f"#{high} H (high)", f"#{b} B (high)", f"#{a} A", f"#{low} L (low)"], queue()
+    agent.call("update_task", id=low, before=high)
+    assert queue() == [f"#{low} L (high)", f"#{high} H (high)", f"#{b} B (high)", f"#{a} A"], queue()
+    assert "high, normal or low" in agent.refused("update_task", id=a, priority="urgent")
+    assert "(todo, high priority)" in agent.call("get_task", id=low)
+
+
+@case
+def mcp_ask_owner(env):
+    """board / Questions and Doubt: an unsure task is proposed, waits, and cannot be worked on.
+
+    Steps: start an unsure task, try to finish it, ask badly, ask well; then start, finish, ask
+    again and digest it.
+    Expected: finishing names ask_owner; bad questions change nothing; the waiting task is listed
+    as waiting, not as next or finished, and everything else is refused.
+    """
+    agent = env.agent(env.folder("Ask"))
+    agent.call("add_tasks", tasks=[{"title": "Sync", "body": "", "area": "core", "unsure": True}])
+    assert "#1 [core] Sync (unsure, only propose)" in agent.call("brief")
+    text = agent.call("start_task", id=1)
+    assert "Do not build it" in text and "A direction" not in text, text
+    assert "ask_owner" in agent.refused("finish_task", id=1, summary="Built it anyway")
+    good = {"question": "Which way?", "options": ["Files", "Server"]}
+    assert "two to four options" in agent.refused("ask_owner", id=1, proposal="Hm", questions=[good, {"question": "?", "options": ["One"]}])
+    assert "one to four" in agent.refused("ask_owner", id=1, proposal="Hm", questions=[])
+    assert "proposal" in agent.refused("ask_owner", id=1, proposal=" ", questions=[good])
+    assert "Hm" not in agent.call("get_task", id=1)
+
+    agent.call("ask_owner", id=1, proposal="Files are simpler.", questions=[good])
+    brief = agent.call("brief")
+    assert "do not start\n#1 [core] Sync (notes: 1)" in brief and "## Next" not in brief, brief
+    assert "(1 open, 0 finished)" in brief
+    text = agent.call("get_task", id=1)
+    assert "agent: Files are simpler." in text and "- Which way?\n  not answered yet, offered: Files | Server" in text, text
+    for tool, more in [
+        ("start_task", {}), ("finish_task", {"summary": "x"}), ("ask_owner", {"proposal": "x", "questions": [good]}),
+    ]:
+        assert "waiting for the owner's answer" in agent.refused(tool, id=1, **more), tool
+    assert "not a finished task" in agent.refused("write_digest", area="core", text="x", covers=[1])
+
+
+@case
+def mcp_upgrade(env):
+    """board / Open to newer versions: a board of the previous version is upgraded with its tasks.
+
+    Steps: turn a board back into the previous version by removing what this one added; open it.
+    Expected: its task is there with a normal priority, and all new features work on it.
+    """
+    folder = env.folder("Old")
+    plan(env.agent(folder), "Kept")
+    board = sqlite3.connect(env.home / "shive.db", isolation_level=None)
+    for column in ("priority", "unsure", "remember"):
+        board.execute(f"ALTER TABLE task DROP COLUMN {column}")
+    board.execute("DROP TABLE question")
+    board.execute("PRAGMA user_version = 2")
+    board.close()
+    agent = env.agent(folder)
+    assert "## Next\n#1 [core] Kept\n" in agent.call("brief")
+    agent.call("update_task", id=1, priority="low")
+    agent.call("ask_owner", id=1, proposal="P", questions=[{"question": "Q", "options": ["1", "2"]}])
+    assert "Q" in agent.call("get_task", id=1)
+
+
+@case
 def mcp_search(env):
     """agent-mcp / Search: finds words anywhere in a task, ignoring the case of Polish letters."""
     agent = env.agent(env.folder("Find"))
@@ -182,7 +313,7 @@ def mcp_protocol(env):
     discover = modern.send("server/discover")["result"]
     assert discover["supportedVersions"] == ["2026-07-28"] and discover["resultType"] == "complete"
     listed = modern.send("tools/list")["result"]
-    assert len(listed["tools"]) == 9 and listed["cacheScope"] == "public"
+    assert len(listed["tools"]) == 10 and listed["cacheScope"] == "public"
     assert modern.send("tools/list", version="1900-01-01")["error"]["code"] == -32022
     assert modern.send("nope")["error"]["code"] == -32601
     assert modern.send("tools/call", {"name": "nope"})["error"]["code"] == -32602

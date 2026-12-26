@@ -79,12 +79,16 @@ fn connect(app: &App) {
 
     actions.on_add_task(|title| with_board(|b| b.add_task(title.into())));
     actions.on_open_task(|id| with_board(|b| b.open_task(id.into())));
-    actions.on_move(|id, column| with_board(|b| b.move_task(id.into(), column as usize, None)));
+    actions.on_move(|id, column| with_board(|b| b.move_task(id.into(), column as usize)));
     actions.on_drag_data(|id| DataTransfer::from(SharedString::from(id.to_string())));
     actions.on_drop(|id, column, slot| with_board(|b| b.drop_task(id.into(), column as usize, slot as usize)));
     actions.on_edit_title(|id, text| with_board(|b| b.edit_title(id.into(), text.into())));
     actions.on_edit_area(|id, text| with_board(|b| b.edit_area(id.into(), text.into())));
     actions.on_edit_body(|id, text| with_board(|b| b.edit_body(id.into(), text.into())));
+    actions.on_set_priority(|id, place| with_board(|b| b.set_priority(id.into(), place as usize)));
+    actions.on_set_unsure(|id, unsure| with_board(|b| b.set_unsure(id.into(), unsure)));
+    actions.on_set_remember(|id, remember| with_board(|b| b.set_remember(id.into(), remember)));
+    actions.on_answer(|question, text| with_board(|b| b.answer(question.into(), text.into())));
     actions.on_delete_task(|id| with_board(|b| b.delete_task(id.into())));
 
     actions.on_add_note(|task, text| with_board(|b| b.add_note(task.into(), text.into())));

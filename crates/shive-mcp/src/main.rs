@@ -14,11 +14,28 @@ const MODERN: &str = "2026-07-28";
 /// Newest first; an unknown request is answered with the first one.
 const LEGACY: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
+/// Clients cut instructions after about 2 000 characters, so they have to stay below that.
 const INSTRUCTIONS: &str = "Shive is the shared task board of this project. Start every session with `brief`: \
-it replaces reading old tasks and most of the code. Then start_task, do the work, finish_task with a summary \
-written for an agent that will not read your diff. Notes marked `owner` are binding. The owner reviews \
-finished tasks; you cannot accept them yourself. Write tasks, notes, summaries and digests in the language the \
-owner speaks with you, whatever the repository uses; without a conversation match the existing tasks.";
+it replaces reading old tasks and most of the code. Then start_task, do the work, finish_task. Without other \
+orders take the first task under Next. Notes and answers of the `owner` are binding. Only the owner accepts tasks.
+
+A task is a direction, not a specification. You are responsible for a result that is good to use:
+- See the task within the whole app: what comes before and after it, and what happens with nothing, with too much \
+and on errors. Fill such gaps yourself, in the spirit of the task.
+- If the literal wording would make the app worse, serve its purpose instead and say so in the summary. Keep what works.
+- Neighbouring work goes on the board with add_tasks, not into this task.
+- If the direction itself is open, or a wrong guess would be costly, propose a solution with ask_owner.
+- Check the result by using it as the owner will. What cannot be used is not finished, even if every point is met.
+
+Keep context where it is needed, and short:
+- Overview (write_digest without area): the whole app on one screen. What it is for, what works, where things are. \
+Update it when that picture changes.
+- Digest of an area: its current state, decisions and pitfalls that the code does not show.
+- Summary of a task: for an agent that will not read your diff.
+- A fix or chore that teaches the next agent nothing needs none of this: one line and `routine`.
+
+Write tasks, notes, summaries and digests in the language the owner speaks with you, whatever the repository uses; \
+without a conversation match the existing tasks.";
 
 /// JSON-RPC error: code, message, optional data.
 type Failure = (i64, String, Option<Value>);

@@ -1,7 +1,7 @@
 //! How the board reads to an agent. Every line costs tokens in every session, so lists are
 //! capped and long texts are cut to one line unless the caller asked for that very item.
 
-use shive_core::{Author, Card, Digest, Note, Project, Status, Task};
+use shive_core::{Author, Card, Digest, Note, Priority, Project, Status, Task};
 use std::fmt::Write;
 
 /// Longest list in the project brief; an area brief shows more of its own part.
@@ -15,7 +15,7 @@ const DIGEST_DUE: usize = 8;
 pub fn brief(project: &Project, notes: &[Note], cards: &[Card], digests: &[Digest]) -> String {
     let mut out = format!("# {}\n", project.name);
     if project.overview.is_empty() {
-        out.push_str("(no overview yet: describe the project with write_digest without `area`)\n");
+        out.push_str("(no overview yet: describe the whole app on one screen with write_digest without `area`)\n");
     } else {
         let _ = writeln!(out, "{}", project.overview);
     }
@@ -63,7 +63,11 @@ pub fn area_brief(project: &Project, area: &str, notes: &[Note], cards: &[Card],
 /// Everything about one task.
 pub fn task(task: &Task, notes: &[Note]) -> String {
     let card = &task.card;
-    let mut out = format!("#{} [{}] {} ({})\n", card.id, card.area, card.title, card.status.as_str());
+    let mut out = format!("#{} [{}] {} ({}", card.id, card.area, card.title, card.status.as_str());
+    if card.priority != Priority::Normal {
+        let _ = write!(out, ", {} priority", card.priority.as_str());
+    }
+    out += ")\n";
     section(&mut out, "", &task.body);
     if card.returned() {
         out += "\nThe owner sent this back for changes. Check the owner notes and the previous outcome.\n";
@@ -75,8 +79,50 @@ pub fn task(task: &Task, notes: &[Note]) -> String {
             let _ = writeln!(out, "- {who}: {}", note.body);
         }
     }
+    if !task.questions.is_empty() {
+        out += "\n## Questions to the owner (answers are binding)\n";
+        for question in &task.questions {
+            let _ = writeln!(out, "- {}", question.body);
+            if question.answer.is_empty() {
+                let _ = writeln!(out, "  not answered yet, offered: {}", question.options.join(" | "));
+            } else {
+                let _ = writeln!(out, "  owner: {}", question.answer);
+            }
+        }
+    }
     section(&mut out, "\n## Outcome\n", &task.summary);
     section(&mut out, "\n## Files\n", &task.files);
+    out
+}
+
+/// How to take a task that is being started. Agents are often sent straight to one, so this
+/// repeats the core of the server instructions.
+pub fn approach(card: &Card) -> String {
+    let mut out = String::from("\n## How to take it\n");
+    out += if card.unsure {
+        "The owner is not sure about this one. Do not build it: work out the best solution and propose it with ask_owner, \
+         then stop.\n"
+    } else {
+        "A direction, not a specification: fill its gaps so that the result is good to use, keep what works, and turn \
+         to ask_owner if the direction itself is open.\n"
+    };
+    if card.remember {
+        out += "The owner wants this remembered: note decisions and pitfalls that later agents need.\n";
+    }
+    out
+}
+
+/// The answer to a finished task, with what is left to do for later agents.
+pub fn finished_task(card: &Card) -> String {
+    let mut out = format!("#{} is waiting for the owner's review.", card.id);
+    if card.remember {
+        let _ = write!(
+            out,
+            " The owner wants it remembered: if later agents need something from it, add that to the digest of \"{0}\" \
+             now (brief with that area, then write_digest with covers [{1}]).",
+            card.area, card.id
+        );
+    }
     out
 }
 
@@ -101,12 +147,12 @@ pub fn hits(cards: &[Card]) -> String {
     out
 }
 
-/// Tasks that still need somebody: in progress, returned, queued.
+/// Tasks that still need somebody: in progress, waiting for an answer, queued in board order.
 fn work(cards: &[Card], limit: usize) -> String {
     let pick = |wanted: fn(&Card) -> bool| cards.iter().filter(|c| wanted(c)).collect::<Vec<_>>();
-    list("In progress", &pick(|c| c.status == Status::Doing), limit, false)
-        + &list("Returned by the owner, do these first", &pick(Card::returned), limit, false)
-        + &list("Next", &pick(|c| c.status == Status::Todo && !c.returned()), limit, false)
+    list("In progress", &pick(|c| c.status == Status::Doing && !c.asks()), limit, false)
+        + &list("Waiting for the owner's answer, do not start", &pick(Card::asks), limit, false)
+        + &list("Next", &pick(|c| c.status == Status::Todo && !c.asks()), limit, false)
 }
 
 /// Results that no digest contains yet, newest first.
@@ -121,7 +167,7 @@ fn outcomes(cards: &[Card], limit: usize) -> String {
 }
 
 fn finished(card: &Card) -> bool {
-    matches!(card.status, Status::Review | Status::Done)
+    matches!(card.status, Status::Review | Status::Done) && !card.asks()
 }
 
 fn notes_of(notes: &[Note], author: Author, heading: &str, limit: usize) -> String {
@@ -150,8 +196,18 @@ fn list(heading: &str, cards: &[&Card], limit: usize, with_gist: bool) -> String
 
 fn line(card: &Card, with_gist: bool) -> String {
     let mut out = format!("#{} [{}] {}", card.id, card.area, card.title);
-    if card.notes > 0 && !finished(card) {
-        let _ = write!(out, " (notes: {})", card.notes);
+    if !finished(card) {
+        let notes = format!("notes: {}", card.notes);
+        let marks = [
+            (card.priority != Priority::Normal, card.priority.as_str()),
+            (card.returned(), "sent back"),
+            (card.unsure, "unsure, only propose"),
+            (card.notes > 0, notes.as_str()),
+        ];
+        let marks: Vec<&str> = marks.iter().filter(|(shown, _)| *shown).map(|(_, text)| *text).collect();
+        if !marks.is_empty() {
+            let _ = write!(out, " ({})", marks.join(", "));
+        }
     }
     if with_gist && !card.gist.is_empty() {
         let _ = write!(out, ": {}", clip(&card.gist, GIST));

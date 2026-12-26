@@ -49,6 +49,20 @@ const MIGRATIONS: &[&str] = &[
     "
     CREATE TABLE setting (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
 ",
+    "
+    ALTER TABLE task ADD COLUMN priority INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE task ADD COLUMN unsure INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE task ADD COLUMN remember INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE question (
+        id INTEGER PRIMARY KEY,
+        task_id INTEGER NOT NULL REFERENCES task(id) ON DELETE CASCADE,
+        body TEXT NOT NULL,
+        options TEXT NOT NULL,
+        answer TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL DEFAULT (unixepoch())
+    );
+    CREATE INDEX question_task ON question(task_id);
+",
 ];
 
 pub fn upgrade(db: &mut Connection) -> rusqlite::Result<()> {

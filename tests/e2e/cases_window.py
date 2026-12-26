@@ -62,7 +62,7 @@ def window_send_back_with_note(env):
     window.type("New note", "Use the old format")
     window.click("Send back")
     window.shows("Fix me", "Button", within="To do")
-    window.wait(lambda: "Returned by the owner" in agent.call("brief"))
+    window.wait(lambda: f"## Next\n#{task} [core] Fix me (sent back, notes: 1)" in agent.call("brief"))
     text = agent.call("start_task", id=task)
     assert "owner: Use the old format" in text and "Attempt one." in text, text
 
@@ -592,6 +592,163 @@ def window_remove_open_project(env):
     window.hides("Only", "Button")
     window.click("Undo")
     window.shows("Kept", "Button", within="To do")
+
+
+@case
+def window_priority(env):
+    """desktop-app / Task options: the priority orders the column, and a dropped card stays in place.
+
+    Steps: choose High for the last card in the panel, then Low for the first normal one in the card
+    menu; drag the low card to the top.
+    Expected: each time the card moves within "To do", carries its mark, and agents see the same
+    order; the dragged card stays on top and has a high priority there.
+    """
+    agent = env.agent(env.folder("Prio"))
+    plan(agent, "One", "Two", "Three")
+    window = env.window()
+    window.shows("Three", "Button")
+
+    def ordered(*titles):
+        def same():
+            tops = [window.top(title) for title in titles]
+            queue = agent.call("brief").split("## Next\n")[1].split("\n\n")[0].splitlines()
+            return None not in tops and tops == sorted(tops) and [line.split()[2] for line in queue] == list(titles)
+        window.wait(same)
+
+    window.click("Three")
+    window.click("Priority", "Combobox")
+    window.click("High")
+    ordered("Three", "One", "Two")
+    window.shows("High priority", within="To do")
+    window.click("One", button="Right")
+    window.click("Low")
+    ordered("Three", "Two", "One")
+    window.shows("Low priority", within="To do")
+
+    top = window.all("Three", "Button")[0]["absolutePosition"]
+    window.drag("One", top["x"] + 40, top["y"] + 5)
+    ordered("One", "Three", "Two")
+    window.hides("Low priority")
+    assert "high priority" in agent.call("get_task", id=1)
+
+
+@case
+def window_marks(env):
+    """desktop-app / Task options: both marks reach the agent, and each one is explained.
+
+    Steps: point at and press the button beside "Remember this"; close the text with Esc; set both
+    marks; let an agent start the task; clear "I'm not sure about this" and finish it.
+    Expected: the text appears both ways; the agent is told to propose and to remember; the mark
+    comes off again, so the task can be finished.
+    """
+    agent = env.agent(env.folder("Marks"))
+    [task] = plan(agent, "Idea")
+    window = env.window()
+    window.click("Idea")
+    explanation = (
+        "This task matters for later ones. The agent takes care to write down what other agents "
+        "will need to know about it."
+    )
+    info = "What is “Remember this” for?"
+    window.hides(explanation)
+    window.hover(info)
+    window.shows(explanation)
+    window.hover("Delete task")
+    window.hides(explanation)
+    window.click(info)
+    window.shows(explanation)
+    window.key(window.ESCAPE)
+    window.hover("Delete task")
+    window.hides(explanation)
+
+    remembered = lambda: board.execute("SELECT remember FROM task").fetchone()[0]
+    board = sqlite3.connect(env.home / "shive.db")
+    checked = lambda label: window.all(label, "Checkbox")[0].get("accessibleChecked", False)
+    for label in ("I'm not sure about this", "Remember this"):
+        assert not checked(label)
+        window.click(label, "Checkbox")
+        window.wait(lambda: checked(label))
+    window.wait(lambda: "unsure" in agent.call("brief"))
+    window.wait(remembered)
+    board.close()
+    text = agent.call("start_task", id=task)
+    assert "Do not build it" in text and "wants this remembered" in text, text
+    window.click("I'm not sure about this", "Checkbox")
+    window.wait(lambda: "digest" in agent.call("finish_task", id=task, summary="Built."))
+    window.shows("Waiting for you", within="To review")
+
+
+@case
+def window_answer(env):
+    """desktop-app / Answering: the owner answers by click and in own words, and the task goes on.
+
+    Steps: an agent asks two questions; choose an option; type an answer while another agent adds a
+    task, save it with Ctrl+Enter; change the first answer; let an agent start the task.
+    Expected: the card waits in "To review" with a triangle and without "Accept"; one answer is not
+    enough; the typed text survives the update; then the card is on top of "To do" without the
+    triangle; the agent reads the last answers, and they can no longer be changed.
+    """
+    agent = env.agent(env.folder("Answer"))
+    task, _ = plan(agent, "Sync", "Other")
+    window = env.window()
+    window.click("Sync")
+    window.shows("Description", "TextInput")
+    agent.call("ask_owner", id=task, proposal="A synced folder is simpler.", questions=[
+        {"question": "Which way?", "options": ["Folder", "Server"]},
+        {"question": "Which format?", "options": ["JSON", "CSV"]},
+    ])
+    window.shows("Waiting for you", within="To review")
+    window.shows("JSON", "Button")
+    window.hides("Accept")
+    window.hides("Send back")
+    window.click("Folder")
+    window.wait(lambda: "owner: Folder" in agent.call("get_task", id=task))
+    assert "waiting for the owner" in agent.refused("start_task", id=task)
+
+    second = max(window.all("Your own answer", "TextInput"), key=lambda e: e["absolutePosition"]["y"])
+    window.tool("click_element", elementHandle=second["handle"])
+    for character in "TOML ":
+        window.key(character)
+    plan(agent, "From outside")
+    window.shows("From outside", "Button")
+    for character in "please":
+        window.key(character)
+    window.shortcut(window.RETURN)
+    window.shows("Sync", "Button", within="To do")
+    window.hides("Waiting for you")
+    assert window.top("Sync") < window.top("Other")
+
+    window.click("Server")
+    window.wait(lambda: "owner: Server" in agent.call("get_task", id=task))
+    text = agent.call("start_task", id=task)
+    assert "- Which way?\n  owner: Server" in text and "- Which format?\n  owner: TOML please" in text, text
+    assert "Folder" not in text
+    window.shows("Sync", "Button", within="In progress")
+    window.hides("Your own answer")
+    window.hides("Folder", "Button")
+
+
+@case
+def window_unanswered(env):
+    """board / Questions: moving a waiting task is no answer.
+
+    Steps: an agent asks; move the card to "To do" with its menu; answer there.
+    Expected: the triangle stays and starting is refused until the answer.
+    """
+    agent = env.agent(env.folder("Moved"))
+    [task] = plan(agent, "Sync")
+    agent.call("ask_owner", id=task, proposal="P", questions=[{"question": "Sure?", "options": ["Yes", "No"]}])
+    window = env.window()
+    window.click("Sync", button="Right")
+    window.click("To do", "Button")
+    window.shows("Waiting for you", within="To do")
+    window.wait(lambda: "(todo)" in agent.call("get_task", id=task))
+    assert "waiting for the owner" in agent.refused("start_task", id=task)
+    window.click("Sync")
+    window.click("Yes")
+    window.hides("Waiting for you")
+    window.wait(lambda: "owner: Yes" in agent.call("get_task", id=task))
+    assert "owner: Yes" in agent.call("start_task", id=task)
 
 
 @case
