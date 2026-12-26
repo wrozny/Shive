@@ -1,0 +1,47 @@
+import { Theme } from "theme.slint";
+import { Label, Icon, Pressable } from "controls.slint";
+import { Menu, MenuItem } from "menu.slint";
+
+// Shows the current one of several options and opens a list to choose another.
+export component Select inherits Pressable {
+    in property <[string]> options;
+    // Its place among the options, -1 when it is none of them.
+    in property <int> current;
+    callback chosen(int);
+
+    accessible-role: combobox;
+    accessible-value: root.options[root.current];
+    accessible-expandable: true;
+    accessible-expanded: list.is-open;
+
+    height: Theme.control;
+    base: Theme.field;
+    outline: Theme.border;
+    clicked => { list.show(); }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 8px;
+        spacing: 6px;
+        Label {
+            horizontal-stretch: 1;
+            text: root.options[root.current];
+            overflow: elide;
+        }
+        VerticalLayout {
+            alignment: center;
+            Icon { source: @image-url("icons/chevron.svg"); }
+        }
+    }
+    list := Menu {
+        y: root.height + 4px;
+        width: root.width;
+        rows: root.options.length;
+        for option[i] in root.options: MenuItem {
+            index: i;
+            label: option;
+            checked: i == root.current;
+            chosen => { root.chosen(i); }
+        }
+    }
+}

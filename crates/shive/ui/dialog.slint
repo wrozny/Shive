@@ -1,0 +1,63 @@
+import { Theme, Focus } from "theme.slint";
+import { Heading, IconButton } from "controls.slint";
+
+export enum DialogKind { none, settings, projects }
+
+// A card with any content above the dimmed board, inside the window. Opens with `show()`.
+// Give it the area it may cover; the top bar stays free. The toolkit keeps the keyboard
+// within it, closes it with Esc and gives the focus back.
+export component Dialog inherits PopupWindow {
+    in property <string> title;
+    in property <length> card-width: 520px;
+    in property <length> card-height: card.preferred-height;
+
+    close-policy: close-on-click-outside;
+    init => { keys.focus(); }
+    property <int> focus-sent: Focus.to-dialog;
+    changed focus-sent => { keys.focus(); }
+
+    Rectangle {
+        background: Theme.scrim;
+        TouchArea {
+            clicked => { root.close(); }
+        }
+    }
+    Rectangle {
+        width: root.card-width;
+        height: root.card-height;
+        border-radius: Theme.radius;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.border;
+        accessible-role: groupbox;
+        accessible-label: root.title;
+
+        // Clicks on the card stay on the card.
+        TouchArea { }
+        // Holds the focus until Tab moves it to the first control.
+        keys := FocusScope {
+            focus-on-click: false;
+            focus-on-tab-navigation: false;
+            focus-gained => { Focus.epoch += 1; }
+        }
+        card := VerticalLayout {
+            padding: 20px;
+            padding-top: 14px;
+            spacing: 14px;
+            HorizontalLayout {
+                Heading {
+                    horizontal-stretch: 1;
+                    font-size: Theme.title;
+                    text: root.title;
+                }
+                IconButton {
+                    label: @tr("Close");
+                    icon: @image-url("icons/close.svg");
+                    explain: false;
+                    clicked => { root.close(); }
+                }
+            }
+            @children
+        }
+    }
+}

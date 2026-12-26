@@ -8,7 +8,7 @@ Every change serves these goals, in this order. When two solutions meet the task
 2. **Handing over context is the core feature.** An agent that knows nothing about a project reads one `brief` and can start working. It learns what exists, where it is and what to watch out for without reading old tasks or piecing the code together.
 3. **Every token counts.** MCP answers are plain text, lists are capped, finished work is folded into digests. Details are fetched only for the one task at hand.
 4. **Trace memory use.** Budgets checked by tests: idle MCP server under 5 MB, desktop app under 20 MB of private memory, no CPU use while idle. No web view, no GPU context, no async runtime.
-5. **Simple before powerful.** One board, four columns, one panel, no settings screen. Defining a task and sorting it into an area takes seconds. Shive is not Jira: a feature that needs an explanation is probably the wrong one.
+5. **Simple before powerful.** One board, four columns, one panel, one settings dialog. Defining a task and sorting it into an area takes seconds. Shive is not Jira: a feature that needs an explanation is probably the wrong one.
 6. **Pleasant to look at and to use.** [`DESIGN.md`](DESIGN.md) applies to every change of the interface.
 
 ## Language

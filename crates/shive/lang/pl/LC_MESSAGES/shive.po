@@ -158,3 +158,24 @@ msgstr "Wklej je w terminalu, aby połączyć Claude Code."
 
 msgid "Language"
 msgstr "Język"
+
+msgid "Settings"
+msgstr "Ustawienia"
+
+msgid "More projects…"
+msgstr "Więcej projektów…"
+
+msgid "Personalization"
+msgstr "Personalizacja"
+
+msgid "Theme"
+msgstr "Motyw"
+
+msgid "Same as Windows"
+msgstr "Jak w systemie Windows"
+
+msgid "Light"
+msgstr "Jasny"
+
+msgid "Dark"
+msgstr "Ciemny"

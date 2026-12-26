@@ -5,6 +5,9 @@ import { TopBar } from "topbar.slint";
 import { BoardView, DragLayer, DragTracker } from "board.slint";
 import { Panel } from "panel.slint";
 import { StartScreen } from "start.slint";
+import { DialogKind } from "dialog.slint";
+import { ProjectsDialog } from "projects.slint";
+import { SettingsDialog } from "settings.slint";
 import { Toasts } from "toasts.slint";
 
 export { State, Actions, Focus }
@@ -22,19 +25,38 @@ export component App inherits Window {
     no-frame: true;
     resize-border-width: root.maximized ? 0px : 5px;
 
+    property <int> theme: State.theme;
+    changed theme => { Theme.choose(root.theme); }
+
     init => { OpenMenu.max-height = root.height - 16px; }
     changed height => { OpenMenu.max-height = root.height - 16px; }
 
     // Saves whatever is being typed.
     public function end-edit() {
-        keys.focus();
+        if settings.is-open || projects.is-open {
+            Focus.to-dialog += 1;
+        } else {
+            keys.focus();
+        }
     }
+
+    // Handled in Rust: setting `minimized` here is lost while a button fades, because Slint
+    // applies it later and by then has taken the state of the window from Windows again.
+    callback minimize();
 
     function copy-command() {
         clipboard.text = Actions.agent-command();
         clipboard.select-all();
         clipboard.copy();
         Actions.command-copied();
+    }
+
+    function open-dialog(kind: DialogKind) {
+        if kind == DialogKind.settings {
+            settings.show();
+        } else if kind == DialogKind.projects {
+            projects.show();
+        }
     }
 
     clipboard := TextInput {
@@ -82,7 +104,8 @@ export component App inherits Window {
             bar := TopBar {
                 maximized: root.maximized;
                 copy-command => { root.copy-command(); }
-                minimize => { root.minimized = true; }
+                open-dialog(kind) => { root.open-dialog(kind); }
+                minimize => { root.minimize(); }
                 toggle-maximized => { root.maximized = !root.maximized; }
                 close => { root.close(); }
             }
@@ -98,6 +121,7 @@ export component App inherits Window {
             y: Theme.bar;
             height: parent.height - Theme.bar;
             copy-command => { root.copy-command(); }
+            open-dialog(kind) => { root.open-dialog(kind); }
         }
     }
 
@@ -108,6 +132,17 @@ export component App inherits Window {
         y: parent.height - self.height - 16px;
         width: 360px;
         height: self.preferred-height;
+    }
+
+    settings := SettingsDialog {
+        y: Theme.bar;
+        width: root.width;
+        height: root.height - Theme.bar;
+    }
+    projects := ProjectsDialog {
+        y: Theme.bar;
+        width: root.width;
+        height: root.height - Theme.bar;
     }
 
     if !root.maximized: Rectangle {

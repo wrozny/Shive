@@ -1,7 +1,6 @@
 // The boundary between the interface and Rust: `State` flows in, `Actions` flow out.
 
 export struct ProjectRow { id: int, name: string, root: string, initial: string }
-export struct LanguageRow { code: string, name: string }
 export struct AreaRow { name: string, hue: int, open: int }
 export struct CardRow { id: int, title: string, area: string, hue: int, notes: int, returned: bool }
 export struct NoteRow { id: int, text: string, owner: bool }
@@ -13,10 +12,15 @@ export struct ToastRow { id: int, kind: ToastKind, detail: string, count: int }
 export global State {
     // False until the board has been read for the first time.
     in property <bool> loaded;
-    in property <[LanguageRow]> languages;
-    in property <string> language;
+    in property <[string]> languages;
+    // The place in that list, -1 when only a newer Shive knows the language.
+    in property <int> language;
+    // 0 follows Windows, 1 is light, 2 is dark.
+    in property <int> theme;
     // The project used last comes first.
     in property <[ProjectRow]> projects;
+    // The first of them, as many as a menu should offer.
+    in property <[ProjectRow]> recent-projects;
     // 0 on the start screen.
     in property <int> project-id;
     in property <string> project-name;
@@ -56,7 +60,9 @@ export global Actions {
     callback remove-project(int);
     pure callback agent-command() -> string;
     callback command-copied();
-    callback choose-language(string);
+    // Their places in the lists of the settings.
+    callback choose-language(int);
+    callback choose-theme(int);
 
     callback show-area(string);
     callback search(string);
