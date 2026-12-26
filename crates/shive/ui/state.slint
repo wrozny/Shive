@@ -1,7 +1,8 @@
 // The boundary between the interface and Rust: `State` flows in, `Actions` flow out.
 
 export struct ProjectRow { id: int, name: string, root: string, initial: string }
-export struct AreaRow { name: string, hue: int, open: int }
+// Nothing belongs to an `empty` area, so it can be removed.
+export struct AreaRow { name: string, hue: int, open: int, empty: bool }
 export struct CardRow {
     id: int, title: string, area: string, hue: int, notes: int, returned: bool,
     // Its place among the priorities, the most important one first.
@@ -18,7 +19,7 @@ export struct QuestionRow { id: int, text: string, options: [string], answer: st
 export struct NoteRow { id: int, text: string, owner: bool }
 export struct DigestRow { area: string, hue: int, text: string }
 
-export enum ToastKind { not-saved, task-deleted, note-deleted, project-removed, command-copied, not-a-project }
+export enum ToastKind { not-saved, task-deleted, note-deleted, project-removed, area-removed, area-exists, command-copied, not-a-project }
 export struct ToastRow { id: int, kind: ToastKind, detail: string, count: int }
 
 export global State {
@@ -85,6 +86,10 @@ export global Actions {
     callback choose-theme(int);
 
     callback show-area(string);
+    callback add-area(string);
+    // The old name and the new one.
+    callback rename-area(string, string);
+    callback remove-area(string);
     callback search(string);
 
     // Adds an empty task and opens it.

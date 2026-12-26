@@ -75,6 +75,27 @@ msgstr "Wczytywanie…"
 msgid "New task"
 msgstr "Nowe zadanie"
 
+msgid "Rename"
+msgstr "Zmień nazwę"
+
+msgid "Remove area"
+msgstr "Usuń obszar"
+
+msgid "Add area"
+msgstr "Dodaj obszar"
+
+msgid "Name of the area"
+msgstr "Nazwa obszaru"
+
+msgid "All areas"
+msgstr "Wszystkie obszary"
+
+msgid "Area removed"
+msgstr "Usunięto obszar"
+
+msgid "This area already exists"
+msgstr "Taki obszar już istnieje"
+
 msgid "Untitled"
 msgstr "Bez tytułu"
 

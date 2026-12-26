@@ -75,6 +75,9 @@ fn connect(app: &App) {
     actions.on_choose_theme(|place| with_board(|b| b.choose_theme(place as usize)));
 
     actions.on_show_area(|area| with_board(|b| b.show_area(area.into())));
+    actions.on_add_area(|name| with_board(|b| b.add_area(name.into())));
+    actions.on_rename_area(|old, new| with_board(|b| b.rename_area(old.into(), new.into())));
+    actions.on_remove_area(|name| with_board(|b| b.remove_area(name.into())));
     actions.on_search(|query| with_board(|b| b.search(query.into())));
 
     actions.on_add_task(|| with_board(Board::add_task));

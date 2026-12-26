@@ -339,6 +339,102 @@ def window_new_card(env):
     window.shows("Task 12", "Button")
 
 
+def type_name(window, name):
+    """Types into the field for the name of an area, which has the cursor and its text selected."""
+    window.shows("Name of the area", "TextInput")
+    for character in name + window.RETURN:
+        window.key(character)
+    window.hides("Name of the area", "TextInput")
+
+
+@case
+def window_areas(env):
+    """desktop-app / Managing areas, Choosing an area: areas are added, chosen, renamed and removed.
+
+    Steps: add an area, cancel another one with Esc; give it to a task in the panel; add a digest;
+    choose the area, rename it while an agent adds a task in a new one; try the name of another
+    area; empty the old one, remove it and undo.
+    Expected: agents know the area at once; the task, its digest and the filter follow the new name;
+    the taken name is refused with a message; only the empty area offers to be removed.
+    """
+    agent = env.agent(env.folder("Areas"))
+    [task] = plan(agent, "Card")
+    window = env.window()
+    window.click("Add area")
+    type_name(window, "Mobile App")
+    window.shows("mobile app", "Button")
+    window.wait(lambda: "mobile app (0 open, 0 finished)" in agent.call("brief"))
+    window.click("Add area")
+    for character in "x" + window.ESCAPE:
+        window.key(character)
+    window.shows("Add area")
+    window.hides("x", "Button")
+
+    window.click("Card")
+    window.click("Area", "Combobox")
+    window.wait(lambda: len(window.all("mobile app", "Button")) == 2)
+    window.tool("click_element", elementHandle=window.all("mobile app", "Button")[-1]["handle"])
+    window.wait(lambda: "[mobile app] Card" in agent.call("get_task", id=task))
+    window.wait(lambda: window.all("Area", "Combobox")[0]["accessibleValue"] == "mobile app")
+    agent.call("write_digest", area="mobile app", text="All about it.")
+
+    window.key(window.ESCAPE)
+    window.click("mobile app")
+    window.click("mobile app", button="Right")
+    window.shows("Rename")
+    window.hides("Remove area")
+    window.click("Rename")
+    window.shows("Name of the area", "TextInput")
+    window.key("P")
+    plan(agent, "Elsewhere", area="aaa")
+    window.shows("aaa", "Button")
+    for character in "hone" + window.RETURN:
+        window.key(character)
+    window.shows("phone", "Button")
+    window.hides("mobile app", "Button")
+    window.shows("Card", "Button")
+    window.hides("Elsewhere", "Button")
+    window.wait(lambda: "phone (1 open, 0 finished): All about it." in agent.call("brief"))
+
+    window.click("phone", button="Right")
+    window.click("Rename")
+    type_name(window, "CORE")
+    window.shows("This area already exists")
+    window.shows("phone", "Button")
+
+    window.click("core", button="Right")
+    window.click("Remove area")
+    window.hides("core", "Button")
+    window.wait(lambda: "core" not in agent.call("brief"))
+    window.click("Undo")
+    window.shows("core", "Button")
+    window.wait(lambda: "core (0 open" in agent.call("brief"))
+
+
+@case
+def window_many_areas(env):
+    """desktop-app / Many areas: areas that do not fit are reached by a list, and the chosen one is in view.
+
+    Steps: with two areas look for the list; with 30 areas open it and choose the last one.
+    Expected: the list is offered only when it is needed; the area is chosen and between the menu
+    of the project and the search.
+    """
+    agent = env.agent(env.folder("Many"))
+    plan(agent, "First", area="area 00")
+    plan(agent, "Last", area="zone")
+    window = env.window()
+    window.shows("zone", "Button")
+    window.hides("All areas")
+    agent.call("add_tasks", tasks=[{"title": f"T{n}", "body": "B", "area": f"area {n:02}"} for n in range(1, 29)])
+    window.click("All areas")
+    window.key(window.UP)
+    window.key(window.RETURN)
+    window.hides("First", "Button")
+    window.shows("Last", "Button", within="To do")
+    search = window.all("Search", "TextInput")[0]["absolutePosition"]["x"]
+    window.wait(lambda: any(100 < window.span(chip)[0] and window.span(chip)[1] < search for chip in window.all("zone", "Button")))
+
+
 @case
 def window_storage_failure(env):
     """desktop-app / Failures: a write that fails is reported and can be repeated.

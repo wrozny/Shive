@@ -1,7 +1,7 @@
 import { ListView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { Label, Muted, Heading, Icon, Dot, Pressable, TextButton } from "controls.slint";
-import { Menu, MenuItem, MenuHeading, MenuSeparator } from "menu.slint";
+import { Menu, MenuItem, AreaItem, MenuHeading, MenuSeparator } from "menu.slint";
 import { State, Actions, CardRow } from "state.slint";
 
 // The card in the owner's hand. Its row stays in the model, unseen, until it is dropped; the
@@ -135,11 +135,9 @@ component CardMenu inherits Menu {
     }
     MenuSeparator { }
     MenuHeading { text: @tr("Area"); }
-    for area[i] in State.areas: MenuItem {
+    for area[i] in State.areas: AreaItem {
         index: root.first-area + i;
-        label: area.name;
-        dotted: true;
-        hue: area.hue;
+        area: area;
         checked: area.name == root.card.area;
         chosen => {
             if area.name != root.card.area {

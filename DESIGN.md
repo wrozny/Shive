@@ -85,6 +85,7 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 ### Menus
 
 - Choices and context menus are a `Menu` from `menu.slint` with rows built on `Pressable`. The menu of the toolkit is not used, because it does not follow the theme.
+- What exists already is chosen from a list, never typed again.
 - Choices stand in sections with a heading. The current choice has a check mark.
 - A list that grows with use opens beside the menu, from a row with an arrow. It offers the ten most useful entries and, if there are more, a last row that opens all of them in a dialog. There is one such level, never a second.
 - Every menu works with the keyboard: the menu key opens it, arrows move, right and left enter and leave the list beside it, Enter chooses, Esc closes. Opening a menu does not change the selection.

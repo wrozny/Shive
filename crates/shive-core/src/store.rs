@@ -38,8 +38,9 @@ fn rule<T>(text: impl Into<String>) -> Result<T> {
     Err(Error::Rule(text.into()))
 }
 
-fn clean_area(area: &str) -> String {
-    let area = area.trim().to_lowercase();
+/// The form in which an area is stored, so that every spelling of a name means the same one.
+pub fn area_name(area: &str) -> String {
+    let area = one_line(area).to_lowercase();
     if area.is_empty() { DEFAULT_AREA.to_owned() } else { area }
 }
 
@@ -191,7 +192,7 @@ impl Store {
             "SELECT {CARD} FROM task t WHERE t.project_id = ?1 AND t.deleted_at IS NULL \
              AND (?2 IS NULL OR t.area = ?2) ORDER BY {ORDER}"
         ))?;
-        Ok(q.query_map(params![project, area.map(clean_area)], card)?.collect::<rusqlite::Result<_>>()?)
+        Ok(q.query_map(params![project, area.map(area_name)], card)?.collect::<rusqlite::Result<_>>()?)
     }
 
     pub fn task(&self, id: i64) -> Result<Task> {
@@ -249,7 +250,7 @@ impl Store {
     pub fn edit_task(&mut self, id: i64, edit: &TaskEdit) -> Result<()> {
         let title = edit.title.as_deref().map(clean_title).transpose()?;
         let tx = self.write()?;
-        let old = load_task(&tx, id)?.card;
+        let Task { card: old, project_id: project, .. } = load_task(&tx, id)?;
         // A digest describes one area, so an outcome that changes area is no longer covered.
         tx.execute(
             "UPDATE task SET title = ifnull(?2, title), body = ifnull(?3, body), \
@@ -260,12 +261,15 @@ impl Store {
                 id,
                 title,
                 edit.body.as_deref().map(str::trim),
-                edit.area.as_deref().map(clean_area),
+                edit.area.as_deref().map(area_name),
                 edit.priority.map(Priority::number),
                 edit.unsure,
                 edit.remember
             ],
         )?;
+        if let Some(area) = &edit.area {
+            remember_area(&tx, project, &area_name(area))?;
+        }
         if old.status == Status::Todo && edit.priority.is_some_and(|p| p != old.priority) {
             place(&tx, id, Status::Todo, Spot::Natural)?;
         }
@@ -392,6 +396,50 @@ impl Store {
         set_deleted(&self.db, "task", id, deleted)
     }
 
+    // Areas
+
+    /// All areas of a project in alphabetical order. An older Shive remembers none, so those
+    /// of tasks and digests are added.
+    pub fn areas(&self, project: i64) -> Result<Vec<String>> {
+        let mut q = self.db.prepare_cached(
+            "SELECT name FROM area WHERE project_id = ?1 \
+             UNION SELECT area FROM task WHERE project_id = ?1 AND deleted_at IS NULL \
+             UNION SELECT area FROM digest WHERE project_id = ?1 ORDER BY 1",
+        )?;
+        Ok(q.query_map([project], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn add_area(&self, project: i64, name: &str) -> Result<()> {
+        remember_area(&self.db, project, &area_name(name))
+    }
+
+    /// Takes the tasks and the digest of the area along. A name that is in use is refused,
+    /// because nothing could separate the two areas again.
+    pub fn rename_area(&mut self, project: i64, old: &str, new: &str) -> Result<()> {
+        let (old, new) = (area_name(old), area_name(new));
+        if old == new {
+            return Ok(());
+        }
+        if self.areas(project)?.contains(&new) {
+            return rule(format!("There is already an area \"{new}\"."));
+        }
+        let tx = self.write()?;
+        for sql in [
+            "UPDATE task SET area = ?3 WHERE project_id = ?1 AND area = ?2",
+            "UPDATE digest SET area = ?3 WHERE project_id = ?1 AND area = ?2",
+            "UPDATE area SET name = ?3 WHERE project_id = ?1 AND name = ?2",
+        ] {
+            tx.execute(sql, params![project, old, new])?;
+        }
+        Ok(tx.commit()?)
+    }
+
+    /// Forgets an area. It stays as long as a task or a digest belongs to it.
+    pub fn remove_area(&self, project: i64, name: &str) -> Result<()> {
+        self.db.execute("DELETE FROM area WHERE project_id = ? AND name = ?", params![project, area_name(name)])?;
+        Ok(())
+    }
+
     // Notes
 
     /// Notes of one task, or the standing notes of the whole project. Oldest first.
@@ -429,7 +477,7 @@ impl Store {
     /// Replaces the digest of an area. `covers` are the finished tasks whose outcomes it
     /// now contains; naming them keeps a task finished in the meantime from being lost.
     pub fn write_digest(&mut self, project: i64, area: &str, body: &str, covers: &[i64]) -> Result<()> {
-        let area = clean_area(area);
+        let area = area_name(area);
         if body.trim().is_empty() {
             return rule("A digest needs text.");
         }
@@ -450,6 +498,7 @@ impl Store {
              ON CONFLICT DO UPDATE SET body = excluded.body",
             params![project, area, body.trim()],
         )?;
+        remember_area(&tx, project, &area)?;
         Ok(tx.commit()?)
     }
 }
@@ -463,21 +512,21 @@ fn set_deleted(db: &Connection, table: &str, id: i64, deleted: bool) -> Result<(
 
 /// Adds a task to the end of its priority in `Todo`.
 fn insert_task(db: &Connection, project: i64, title: &str, task: &NewTask) -> Result<i64> {
+    let area = area_name(&task.area);
+    remember_area(db, project, &area)?;
     db.execute(
         "INSERT INTO task (project_id, title, body, area, priority, unsure, remember, position) \
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, \
          (SELECT ifnull(max(position), 0) + 1 FROM task WHERE project_id = ?1 AND status = 'todo'))",
-        params![
-            project,
-            title,
-            task.body.trim(),
-            clean_area(&task.area),
-            task.priority.number(),
-            task.unsure,
-            task.remember
-        ],
+        params![project, title, task.body.trim(), area, task.priority.number(), task.unsure, task.remember],
     )?;
     Ok(db.last_insert_rowid())
+}
+
+/// Areas outlive their last task, so that the owner can go on choosing them.
+fn remember_area(db: &Connection, project: i64, area: &str) -> Result<()> {
+    db.execute("INSERT OR IGNORE INTO area (project_id, name) VALUES (?, ?)", params![project, area])?;
+    Ok(())
 }
 
 fn insert_note(db: &Connection, project: i64, task: Option<i64>, author: Author, body: &str) -> Result<()> {

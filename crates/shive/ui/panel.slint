@@ -2,6 +2,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { Label, Muted, Heading, Icon, Dot, Pressable, IconButton, InfoButton, TextButton, Check, Prose, Field } from "controls.slint";
 import { Select } from "select.slint";
+import { Menu, AreaItem } from "menu.slint";
 import { State, Actions, NoteRow, QuestionRow } from "state.slint";
 
 component Section inherits VerticalLayout {
@@ -156,24 +157,56 @@ component Question inherits VerticalLayout {
     if !root.changeable: Prose { text: root.question.answer; }
 }
 
+component AreaSelect inherits Pressable {
+    label: @tr("Area");
+    accessible-role: combobox;
+    accessible-value: State.task-area;
+    accessible-expandable: true;
+    accessible-expanded: list.is-open;
+    height: Theme.control;
+    horizontal-stretch: 0;
+    selected: list.is-open;
+    clicked => { list.show(); }
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 6px;
+        VerticalLayout {
+            alignment: center;
+            Dot { hue: State.task-hue; }
+        }
+        Label {
+            text: State.task-area;
+            overflow: elide;
+        }
+        VerticalLayout {
+            alignment: center;
+            Icon { source: @image-url("icons/chevron.svg"); }
+        }
+    }
+    list := Menu {
+        y: root.height + 4px;
+        rows: State.areas.length;
+        for area[i] in State.areas: AreaItem {
+            index: i;
+            area: area;
+            checked: area.name == State.task-area;
+            chosen => { Actions.edit-area(State.task-id, area.name); }
+        }
+    }
+}
+
 component TaskPanel inherits VerticalLayout {
     spacing: 14px;
 
     HorizontalLayout {
         spacing: 6px;
         height: Theme.control;
-        VerticalLayout {
-            alignment: center;
-            Dot { hue: State.task-hue; }
-        }
-        Field {
-            horizontal-stretch: 1;
-            label: @tr("Area");
-            plain: true;
-            key: State.task-id;
-            value: State.task-area;
-            saved(task, text) => { Actions.edit-area(task, text); }
-        }
+        // The dot lines up with the texts below.
+        padding-left: -8px;
+        AreaSelect { }
+        Rectangle { horizontal-stretch: 1; }
         Muted { text: "#" + State.task-id; }
         VerticalLayout {
             alignment: center;
