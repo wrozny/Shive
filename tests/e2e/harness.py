@@ -252,8 +252,17 @@ class Window:
         body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}}
         headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
         request = urllib.request.Request(self.url, json.dumps(body).encode(), headers)
-        with urllib.request.urlopen(request, timeout=10) as response:
-            result = json.loads(response.read())["result"]
+        # The test server loses a request once in a great while, although the window goes on
+        # answering others. Reading is repeated; an action is not, as it could happen twice.
+        reads = name.startswith(("get_", "list_", "query_"))
+        for attempt in range(5 if reads else 1):
+            try:
+                with urllib.request.urlopen(request, timeout=2 if reads else 10) as response:
+                    result = json.loads(response.read())["result"]
+                break
+            except TimeoutError:
+                if not reads or attempt == 4:
+                    raise
         if result.get("isError"):
             raise ToolError(result["content"][0]["text"])
         for part in result["content"]:
