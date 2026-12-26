@@ -25,14 +25,15 @@ def window_starts_empty(env):
 def window_plan_and_accept(env):
     """desktop-app / Review: the owner adds tasks, an agent does one, the owner accepts it.
 
-    Steps: type two tasks in a row; an agent finishes the first; open it and accept.
+    Steps: add two tasks in a row with the keyboard; an agent finishes the first; open it and accept.
     Expected: the agent sees both in order; the card moves to review and then to done by itself;
     afterwards the agent can no longer change the outcome.
     """
     agent = env.agent(env.folder("Plan"))
     agent.call("add_note", text="hello")
     window = env.window()
-    window.type("New task", "First" + window.RETURN + "Second" + window.RETURN)
+    window.write_task("First")
+    window.write_task("Second")
     window.shows("Second", "Button", within="To do")
     queue = agent.call("brief").split("## Next\n")[1]
     assert queue.startswith("#1 [general] First\n#2 [general] Second"), queue
@@ -241,7 +242,10 @@ def window_filter_search(env):
     window = env.window()
     window.click("ui")
     window.hides("Engine", "Button")
-    window.type("New task", "Menu" + window.RETURN)
+    window.click("New task")
+    window.shows("Untitled", "Button", within="To do")
+    for character in "Menu" + window.RETURN:
+        window.key(character)
     window.wait(lambda: "[ui] Menu" in agent.call("brief"))
     window.click("All")
     window.shows("Engine", "Button")
@@ -253,24 +257,112 @@ def window_filter_search(env):
 
 
 @case
+def window_draft(env):
+    """desktop-app / Adding a task, board / Drafts: an empty task opens at once and is the owner's until it has a title.
+
+    Steps: with a task open and a search that matches nothing click "New task"; type a note, then a
+    title in two parts around Esc; press "New task" and leave the empty draft by another card, by
+    Esc, and by closing the window.
+    Expected: the cursor is in the title; agents neither see nor start the draft, although it has a
+    note, until Enter saves the title; the empty drafts are gone, the other tasks stay.
+    """
+    agent = env.agent(env.folder("Draft"))
+    plan(agent, "Old")
+    window = env.window()
+    window.click("Old")
+    window.type("Search", "zzz")
+    window.hides("Old", "Button")
+    window.click("New task")
+    window.shows("Untitled", "Button", within="To do")
+    window.type("New note", "Think of the budget")
+    window.shortcut(window.RETURN)
+    window.wait(lambda: "Think of the budget" in agent.call("get_task", id=2))
+    assert "#2" not in agent.call("brief") and agent.call("search", query="budget") == "Nothing found."
+    assert "still writing" in agent.refused("start_task", id=2)
+    window.type("Title", "Wrong")
+    window.key(window.ESCAPE)
+    window.type("Title", "Right" + window.RETURN)
+    window.wait(lambda: "#2 [general] Right" in agent.call("brief"))
+    window.click("Search", "TextInput")
+    for _ in "zzz":
+        window.key("\b")
+    window.shows("Old", "Button")
+
+    def deleted(task):
+        return "no task" in agent.refused("get_task", id=task)
+
+    window.click("New task")
+    window.shows("Untitled", "Button")
+    window.click("Old")
+    window.hides("Untitled", "Button")
+    window.wait(lambda: deleted(3))
+    window.shortcut("n")
+    window.shows("Untitled", "Button")
+    window.key(window.ESCAPE)
+    window.key(window.ESCAPE)
+    window.hides("Untitled", "Button")
+    window.wait(lambda: deleted(4))
+    window.click("New task")
+    window.shows("Untitled", "Button")
+    try:
+        window.click("Close window")
+    except OSError:
+        pass  # The process may end before it answers.
+    assert window.process.wait(timeout=5) == 0
+    assert deleted(5)
+    queue = agent.call("brief").split("## Next\n")[1]
+    assert "Old" in queue and "Right" in queue, queue
+
+
+@case
+def window_new_card(env):
+    """desktop-app / New cards are animated: a new card moves into the column, and the owner sees it.
+
+    Steps: an agent adds an important task above others; then the owner adds one to a column that is
+    longer than the window.
+    Expected: the cards below glide down by one place; the column scrolls to the card of the owner.
+    """
+    agent = env.agent(env.folder("Grow"))
+    plan(agent, *[f"Task {number}" for number in range(1, 13)])
+    window = env.window(SLINT_SLOW_ANIMATIONS="8")
+    before = window.wait(lambda: window.top("Task 1"))
+    agent.call("add_tasks", tasks=[{"title": "Urgent", "body": "Now", "area": "core", "priority": "high"}])
+    seen, deadline = [], time.time() + 6
+    while time.time() < deadline and before + 88 not in seen:
+        seen.append(window.top("Task 1"))
+    assert any(top and before < top < before + 88 for top in seen), f"the card glides: {seen}"
+    assert seen[-1] == before + 88 and window.top("Urgent") == before, seen
+
+    assert window.top("Task 12") is None
+    window.click("New task")
+    window.wait(lambda: (window.top("Untitled") or 9999) + 80 <= 780)
+    window.shows("Task 12", "Button")
+
+
+@case
 def window_storage_failure(env):
     """desktop-app / Failures: a write that fails is reported and can be repeated.
 
     Steps: lock the board file from outside, add a task, wait for the message, unlock, try again.
-    Expected: a message with "Try again" appears; afterwards the task is on the board.
+    Expected: a message with "Try again" appears; afterwards one empty task is on the board, and the
+    window goes on showing changes.
     """
     agent = env.agent(env.folder("Lock"))
     plan(agent, "Existing")
     window = env.window()
     lock = sqlite3.connect(env.home / "shive.db", isolation_level=None)
     lock.execute("BEGIN IMMEDIATE")
-    window.type("New task", "Late" + window.RETURN)
+    window.click("New task")
     window.shows("Problem with the board file")
     lock.execute("ROLLBACK")
     lock.close()
     window.click("Try again")
-    window.shows("Late", "Button", within="To do")
-    assert "Late" in agent.call("brief")
+    window.shows("Untitled", "Button", within="To do")
+    assert len(window.all("Untitled", "Button")) == 1
+    window.click("Untitled")
+    for character in "Late" + window.RETURN:
+        window.key(character)
+    window.wait(lambda: "Late" in agent.call("brief"))
 
 
 @case
@@ -776,9 +868,9 @@ def window_card_menu(env):
     window.hides("Delete task")
 
     def by_keyboard(*keys):
-        # The card is the only one behind the field and "Other".
-        window.click("New task", "TextInput")
-        for key in (window.TAB, window.TAB, window.MENU):
+        # Behind the search come three window buttons, "New task" and "Other".
+        window.click("Search", "TextInput")
+        for key in [window.TAB] * 6 + [window.MENU]:
             window.key(key)
         window.shows("Delete task")
         for key in keys:

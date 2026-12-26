@@ -388,6 +388,14 @@ class Window:
         for character in text:
             self.key(character)
 
+    def write_task(self, title):
+        """Adds a task with the keyboard alone."""
+        self.shortcut("n")
+        self.wait(lambda: self.all("Title", "TextInput")[0].get("accessibleValue", "") == "")
+        for character in title + self.RETURN:
+            self.key(character)
+        self.shows(title, "Button")
+
     def screenshot(self, path):
         pathlib.Path(path).write_bytes(self.tool("take_screenshot", windowHandle=self.handle))
 

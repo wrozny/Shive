@@ -8,6 +8,10 @@ export struct CardRow {
     priority: int,
     // Nothing happens to the task until the owner looks at it.
     needs-owner: bool,
+    // Appears for the first time.
+    fresh: bool,
+    // How many new cards above have just moved it down.
+    pushed: int,
 }
 // `chosen` is the place of the answer among the options, -1 when it is not one of them.
 export struct QuestionRow { id: int, text: string, options: [string], answer: string, chosen: int }
@@ -44,6 +48,8 @@ export global State {
     in property <[CardRow]> doing;
     in property <[CardRow]> review;
     in property <[CardRow]> done;
+    // The row in `todo` of the open task while it has no title, else -1.
+    in property <int> draft-row: -1;
 
     // 0 when the panel shows the project instead of a task.
     in property <int> task-id;
@@ -81,7 +87,8 @@ export global Actions {
     callback show-area(string);
     callback search(string);
 
-    callback add-task(string);
+    // Adds an empty task and opens it.
+    callback add-task();
     // 0 closes the task.
     callback open-task(int);
     callback move(int, int);

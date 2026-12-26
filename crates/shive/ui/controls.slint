@@ -257,6 +257,10 @@ export component Field inherits Rectangle {
     // What the text belongs to. A save always carries the key the edit began with.
     in property <int> key;
     in property <bool> multiline;
+    // For a text that wraps but has no line breaks of its own.
+    in property <bool> enter-saves;
+    // Puts the cursor here when the field is shown for something new.
+    in property <bool> starts-edit;
     // Drafts start empty and are cleared once saved.
     in property <bool> draft;
     // Live fields report every change instead of saving, and keep their text.
@@ -296,6 +300,22 @@ export component Field inherits Rectangle {
         }
     }
 
+    function begin() {
+        if !root.editing {
+            root.before = input.text;
+            root.before-key = root.key;
+            root.editing = true;
+        }
+    }
+
+    // A field that is just being created does not notice that it gets the focus.
+    function start() {
+        if root.starts-edit {
+            input.focus();
+            root.begin();
+        }
+    }
+
     min-height: Theme.control;
     vertical-stretch: 0;
 
@@ -307,7 +327,9 @@ export component Field inherits Rectangle {
     changed key => {
         root.finish();
         root.reset();
+        root.start();
     }
+    init => { root.start(); }
     property <int> epoch: Focus.epoch;
     changed epoch => {
         if !input.has-focus {
@@ -358,25 +380,11 @@ export component Field inherits Rectangle {
             changed has-focus => {
                 if self.has-focus {
                     Focus.epoch += 1;
-                    if !root.editing {
-                        root.before = self.text;
-                        root.before-key = root.key;
-                        root.editing = true;
-                    }
+                    root.begin();
                 }
             }
             edited => { root.edited(self.text); }
-            accepted => {
-                if root.draft {
-                    // Stay in the field, so several items can be typed in a row.
-                    root.finish();
-                    root.before = "";
-                    root.before-key = root.key;
-                    root.editing = true;
-                } else {
-                    Focus.release();
-                }
-            }
+            accepted => { Focus.release(); }
             key-pressed(event) => {
                 if event.text == Key.Escape {
                     self.text = root.before;
@@ -384,7 +392,7 @@ export component Field inherits Rectangle {
                     Focus.release();
                     return accept;
                 }
-                if event.text == Key.Return && event.modifiers.control {
+                if event.text == Key.Return && (event.modifiers.control || root.enter-saves) {
                     Focus.release();
                     return accept;
                 }

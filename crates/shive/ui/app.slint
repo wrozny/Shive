@@ -72,7 +72,8 @@ export component App inherits Window {
         focus-gained => { Focus.epoch += 1; }
         capture-key-pressed(event) => {
             if event.modifiers.control && event.text == "n" && State.project-id != 0 {
-                board.add();
+                root.end-edit();
+                Actions.add-task();
                 return accept;
             }
             if event.modifiers.control && event.text == "f" && State.project-id != 0 {

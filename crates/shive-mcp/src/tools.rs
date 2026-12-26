@@ -3,7 +3,8 @@
 
 use crate::text;
 use serde_json::{Value, json};
-use shive_core::{Author, Error, NewQuestion, NewTask, Priority, Project, Result, Spot, Store, TaskEdit, board_path};
+use shive_core::board_path;
+use shive_core::{Author, Card, Error, NewQuestion, NewTask, Priority, Project, Result, Spot, Store, TaskEdit};
 use std::path::Path;
 
 /// The overview is part of every session, so agents have to keep it short.
@@ -190,13 +191,19 @@ fn brief(store: &mut Store, args: &Value) -> Result<String> {
         return Ok("This project has no board yet. add_tasks creates it.".into());
     };
     let area = optional(args, "area").filter(|a| !a.trim().is_empty());
-    let cards = store.cards(project.id, area)?;
+    let cards = ready(store.cards(project.id, area)?);
     let notes = store.notes(project.id, None)?;
     let digests = store.digests(project.id)?;
     Ok(match area {
         Some(area) => text::area_brief(&project, area, &notes, &cards, &digests),
         None => text::brief(&project, &notes, &cards, &digests),
     })
+}
+
+/// Leaves out what the owner is still writing.
+fn ready(mut cards: Vec<Card>) -> Vec<Card> {
+    cards.retain(|c| !c.draft());
+    cards
 }
 
 fn get_task(store: &mut Store, args: &Value) -> Result<String> {
@@ -207,7 +214,7 @@ fn get_task(store: &mut Store, args: &Value) -> Result<String> {
 fn search(store: &mut Store, args: &Value) -> Result<String> {
     let query = required(args, "query")?;
     Ok(match find_project(store, args)? {
-        Some(project) => text::hits(&store.search(project.id, query)?),
+        Some(project) => text::hits(&ready(store.search(project.id, query)?)),
         None => text::hits(&[]),
     })
 }

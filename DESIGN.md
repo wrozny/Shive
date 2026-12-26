@@ -8,7 +8,7 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 - What is needed rarely, such as the settings, is out of the way: the last row of a menu and a dialog. A new setting needs a reason why Shive cannot decide by itself.
 - The panel always shows context: the selected task, or the project when nothing is selected.
 - Layout and hierarchy explain the screen. No secondary labels or descriptions where position and contrast are enough. An option that other apps do not have gets an `InfoButton` beside it instead of a description.
-- The most frequent actions need the fewest steps: adding a task is typing and Enter, accepting one is a single click.
+- The most frequent actions need the fewest steps: adding a task is one click or `Ctrl+N`, a title and Enter; accepting one is a single click.
 - Prefer Undo over asking. Nothing the owner can do needs a confirmation, because everything can be reversed.
 
 ## Optimistic UI
@@ -98,6 +98,11 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 - A dialog has a title and a close button. Esc and a click beside the card close it as well. There is no *OK*: every choice applies at once.
 - The keyboard stays within an open dialog. Afterwards the board is as it was.
 
+### New cards
+
+- A card that is new on the board fades in while it rises into its place, whoever added it. The cards below glide down.
+- What the owner has added is on the screen: the column scrolls to it.
+
 ### Dragging
 
 - A dragged card is the card itself, held where the owner took it. Its place closes, the cards around the pointer make room, and near the gap the card snaps into it.
@@ -138,7 +143,8 @@ Every editable text is a `Field`. All of them end an edit in the same way:
 
 - Saving an empty field restores the old text.
 - The click that ends an edit also does what it was meant for: *Send back* first saves the note being typed.
-- The quick-add field keeps the focus after Enter, so several tasks can be typed in a row.
+- A title is a single line, even where it wraps: Enter saves it.
+- Something new opens empty with the cursor in its first field. If it is left empty, it disappears without a message.
 - Search filters while typing, keeps its text and has nothing to save.
 - Switching to another window does not end an edit.
 
