@@ -7,7 +7,7 @@ use std::{
     path::PathBuf,
     sync::{Arc, mpsc},
     thread::JoinHandle,
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 
 /// How often to look for changes made by agents.
@@ -123,6 +123,8 @@ fn run(inbox: mpsc::Receiver<Message>, report: impl Fn(Event)) {
     let mut view = View::default();
     let mut request = 0;
     let mut seen = 0;
+    // When the next task goes to the archive.
+    let mut due = None;
     loop {
         let message = match inbox.recv_timeout(POLL) {
             Ok(message) => Some(message),
@@ -199,15 +201,20 @@ fn run(inbox: mpsc::Receiver<Message>, report: impl Fn(Event)) {
             view.screen = Screen::Project(id);
         }
         let version = board.version().unwrap_or(seen);
-        if idle && version == seen {
+        if idle && version == seen && due.is_none_or(|due| now() < due) {
             continue;
         }
         seen = version;
+        due = board.archive_old().unwrap_or(due);
         match load(board, &view, request) {
             Ok(snapshot) => report(Event::Loaded(Box::new(snapshot))),
             Err(error) => report(Event::Failed(Arc::new(|_| Ok(())), error)),
         }
     }
+}
+
+fn now() -> i64 {
+    SystemTime::UNIX_EPOCH.elapsed().map_or(0, |time| time.as_secs() as i64)
 }
 
 /// Every way of leaving a task passes here, after its last edit was written.

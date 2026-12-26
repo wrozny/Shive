@@ -187,6 +187,8 @@ pub struct Card {
     pub remember: bool,
     pub questions: i64,
     pub open_questions: i64,
+    /// When the task left the board for the archive.
+    pub archived_at: Option<i64>,
 }
 
 impl Card {

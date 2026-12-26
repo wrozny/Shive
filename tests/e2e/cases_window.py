@@ -436,6 +436,71 @@ def window_many_areas(env):
 
 
 @case
+def window_archive(env):
+    """desktop-app / Archived tasks, board / Archive: accepted tasks leave the board by click and after a day.
+
+    Steps: archive one of three accepted tasks in the panel, undo, archive it with its menu; make the
+    second one almost 24 hours old; open it from the archive and bring it back; send the first one
+    back from the archive.
+    Expected: the board does not show archived tasks, agents still read their outcomes; the second
+    task goes by itself while the window is idle, the third stays; what is brought back stays.
+    """
+    agent = env.agent(env.folder("Old"))
+    tasks = plan(agent, "One", "Two", "Three")
+    for task in tasks:
+        agent.call("finish_task", id=task, summary=f"Result {task}.")
+    window = env.window()
+    for title in ("One", "Two", "Three"):
+        window.click(title)
+        window.hides("Archive")
+        window.click("Accept")
+        window.shows(title, "Button", within="Done")
+    before = agent.call("brief")
+
+    window.click("One")
+    window.click("Archive")
+    window.hides("One", "Button")
+    window.hides("Outcome")
+    window.click("Undo")
+    window.shows("One", "Button", within="Done")
+    window.click("One", button="Right")
+    window.click("Archive")
+    window.hides("One", "Button")
+
+    board = sqlite3.connect(env.home / "shive.db")
+    board.execute("UPDATE task SET done_at = unixepoch() - 86397 WHERE id = ?", [tasks[1]])
+    board.commit()
+    board.close()
+    window.hides("Two", "Button")
+    window.shows("Three", "Button", within="Done")
+    assert agent.call("brief") == before
+
+    def open_archive():
+        window.click("Project: Old")
+        window.click("Archived tasks")
+        window.shows("Archived tasks", "Groupbox")
+
+    open_archive()
+    tops = [window.wait(lambda: window.top(title)) for title in ("Two", "One")]
+    assert tops == sorted(tops), "the latest comes first"
+    window.click("Two")
+    window.hides("Archived tasks", "Groupbox")
+    window.shows("Outcome")
+    window.hides("Two", "Button")
+    window.click("Bring back")
+    window.shows("Two", "Button", within="Done")
+    time.sleep(1.5)
+    window.shows("Two", "Button", within="Done")
+    open_archive()
+    window.wait(lambda: len(window.all("Two", "Button")) == 1)  # The card on the board behind it.
+    window.click("One")
+    window.click("Send back")
+    window.shows("One", "Button", within="To do")
+    open_archive()
+    window.shows("Nothing here yet. Accepted tasks move here after 24 hours.")
+
+
+@case
 def window_storage_failure(env):
     """desktop-app / Failures: a write that fails is reported and can be repeated.
 
