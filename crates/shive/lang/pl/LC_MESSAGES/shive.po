@@ -179,3 +179,48 @@ msgstr "Jasny"
 
 msgid "Dark"
 msgstr "Ciemny"
+
+msgid "Priority"
+msgstr "Priorytet"
+
+msgid "High"
+msgstr "Wysoki"
+
+msgid "Normal"
+msgstr "Zwykły"
+
+msgid "Low"
+msgstr "Niski"
+
+msgid "High priority"
+msgstr "Wysoki priorytet"
+
+msgid "Low priority"
+msgstr "Niski priorytet"
+
+msgid "Waiting for you"
+msgstr "Czeka na Ciebie"
+
+msgid "I'm not sure about this"
+msgstr "Mam wątpliwości"
+
+msgid "Remember this"
+msgstr "Zapamiętaj to"
+
+msgid "What is “{}” for?"
+msgstr "Do czego służy „{}”?"
+
+msgid "The agent builds nothing yet. It works out a solution, proposes it in a note and asks you. The task continues after your answer."
+msgstr "Agent nic jeszcze nie wdraża. Wymyśla rozwiązanie, proponuje je w notatce i pyta Cię o zdanie. Zadanie rusza dalej po Twojej odpowiedzi."
+
+msgid "This task matters for later ones. The agent takes care to write down what other agents will need to know about it."
+msgstr "To zadanie ma znaczenie dla następnych. Agent zadba o zapisanie tego, co inni agenci będą musieli o nim wiedzieć."
+
+msgid "Questions for you"
+msgstr "Pytania do Ciebie"
+
+msgid "Your own answer"
+msgstr "Własna odpowiedź"
+
+msgid "Something else…"
+msgstr "Coś innego…"

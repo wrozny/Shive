@@ -7,7 +7,7 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 - The board is the app. One window with a top bar, four columns and one panel. Without an open project a start screen takes the place of the board. No wizards, no message boxes.
 - What is needed rarely, such as the settings, is out of the way: the last row of a menu and a dialog. A new setting needs a reason why Shive cannot decide by itself.
 - The panel always shows context: the selected task, or the project when nothing is selected.
-- Layout and hierarchy explain the screen. No secondary labels or descriptions where position and contrast are enough.
+- Layout and hierarchy explain the screen. No secondary labels or descriptions where position and contrast are enough. An option that other apps do not have gets an `InfoButton` beside it instead of a description.
 - The most frequent actions need the fewest steps: adding a task is typing and Enter, accepting one is a single click.
 - Prefer Undo over asking. Nothing the owner can do needs a confirmation, because everything can be reversed.
 
@@ -58,17 +58,19 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 
 - Only an icon that does not explain itself has a tooltip, and the text is its name. Close, plain text buttons and fields have none.
 - The tooltip text is the accessible name.
+- An `InfoButton` explains the option beside it in one to three short sentences: when pointed at, and when pressed, so that it works with the keyboard as well.
 
 ### Colour
 
 - The app follows the light or dark mode of Windows unless the owner chooses one in the settings.
-- The chrome is monochrome. Colours come only from `Theme`: red for errors, orange for work that was sent back, blue for information. The Windows accent colour is not used.
+- The chrome is monochrome. Colours come only from `Theme`: red for errors and for tasks that wait for the owner, orange for work that was sent back, blue for information. The Windows accent colour is not used.
 - Areas are content and may be colourful. The colour is never the only carrier of information: the name stands next to the dot.
 - Text has a contrast of at least 4.5:1 on its surface.
 
 ### Controls
 
 - Controls come from `controls.slint`. Of the standard widgets only `ScrollView` and `ListView` are used, with the thin Fluent scroll bar.
+- Something that is on or off is a `Check`. It applies at once.
 - Buttons are plain or main. At most one main button is visible in an area.
 - Controls are 32 px high, rows of a menu 28 px, the top bar 52 px. Spacing uses multiples of 2 px, corners have a radius of 6 or 8 px.
 - Keyboard focus is a clear ring in the text colour. Everything can be reached with Tab and used with Enter or Space.
@@ -99,13 +101,13 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 ### Dragging
 
 - A dragged card is the card itself, held where the owner took it. Its place closes, the cards around the pointer make room, and near the gap the card snaps into it.
-- What is on the screen before the drop is what stays after it. A card dropped outside the columns goes back.
+- What is on the screen before the drop is what stays after it. In an ordered column the card adapts to its new neighbours, not the other way round. A card dropped outside the columns goes back.
 
 ## Where messages go
 
 1. **Empty state** – nothing is wrong, there is just nothing to show. Says what to do next and offers it.
 2. **Skeleton** – content is being loaded.
-3. **Neutral mark on the element** – a state of one element without an error, such as *sent back*.
+3. **Mark on the element** – a state of one element without an error, such as *sent back*. The red triangle means that nothing goes on without the owner, and is used for nothing else.
 4. **Toast** – every error and every result that needs words.
 
 The text of an error never stands next to an element or in a field, a message never appears in two places, and there are no message boxes or system notifications.
@@ -116,6 +118,12 @@ The text of an error never stands next to an element or in a field, a message ne
 - The title names the event, the text gives the cause, at most one button offers the next step.
 - Events disappear after 10 seconds; hovering pauses that. A failed write stays until it is repeated or closed.
 - The same message is not repeated but counted (×N).
+
+## Questions to the owner
+
+- A question is answered where the task is: options as buttons below each other, the recommended one first, and below them a field for an answer in one's own words.
+- One click answers. The chosen option stays marked and can be changed until an agent works with it.
+- What the owner needs to know for the answer stands above the question. Buttons that would bypass it are not offered.
 
 ## Editing text
 

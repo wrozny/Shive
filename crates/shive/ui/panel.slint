@@ -1,7 +1,8 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
-import { Label, Muted, Heading, Icon, Dot, IconButton, TextButton, Prose, Field } from "controls.slint";
-import { State, Actions, NoteRow } from "state.slint";
+import { Label, Muted, Heading, Icon, Dot, Pressable, IconButton, InfoButton, TextButton, Check, Prose, Field } from "controls.slint";
+import { Select } from "select.slint";
+import { State, Actions, NoteRow, QuestionRow } from "state.slint";
 
 component Section inherits VerticalLayout {
     in property <string> title;
@@ -10,10 +11,8 @@ component Section inherits VerticalLayout {
     @children
 }
 
-component Notes inherits VerticalLayout {
+component NoteList inherits VerticalLayout {
     in property <[NoteRow]> notes;
-    in property <int> task;
-    in property <string> placeholder;
     spacing: 6px;
 
     for note in root.notes: Rectangle {
@@ -43,14 +42,118 @@ component Notes inherits VerticalLayout {
             }
         }
     }
-    Field {
-        label: @tr("New note");
-        placeholder: root.placeholder;
-        key: root.task;
-        multiline: true;
-        draft: true;
-        saved(task, text) => { Actions.add-note(task, text); }
+}
+
+component NewNote inherits Field {
+    label: @tr("New note");
+    multiline: true;
+    draft: true;
+    saved(task, text) => { Actions.add-note(task, text); }
+}
+
+// One mark of a task with its explanation.
+component Mark inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> explanation;
+    in property <bool> checked;
+    callback toggled();
+    // The box lines up with the texts around it.
+    padding-left: -6px;
+    Check {
+        label: root.label;
+        checked: root.checked;
+        clicked => { root.toggled(); }
     }
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 0;
+        InfoButton {
+            label: @tr("What is “{}” for?", root.label);
+            text: root.explanation;
+        }
+    }
+    Rectangle { horizontal-stretch: 1; }
+}
+
+component Options inherits VerticalLayout {
+    spacing: 2px;
+    HorizontalLayout {
+        Label {
+            horizontal-stretch: 1;
+            text: @tr("Priority");
+        }
+        Select {
+            width: 150px;
+            label: @tr("Priority");
+            options: [@tr("High"), @tr("Normal"), @tr("Low")];
+            current: State.task-priority;
+            chosen(i) => { Actions.set-priority(State.task-id, i); }
+        }
+    }
+    Mark {
+        label: @tr("I'm not sure about this");
+        explanation: @tr("The agent builds nothing yet. It works out a solution, proposes it in a note and asks you. The task continues after your answer.");
+        checked: State.task-unsure;
+        toggled => { Actions.set-unsure(State.task-id, !State.task-unsure); }
+    }
+    Mark {
+        label: @tr("Remember this");
+        explanation: @tr("This task matters for later ones. The agent takes care to write down what other agents will need to know about it.");
+        checked: State.task-remember;
+        toggled => { Actions.set-remember(State.task-id, !State.task-remember); }
+    }
+}
+
+component Option inherits Pressable {
+    base: Theme.card;
+    outline: Theme.border;
+    HorizontalLayout {
+        padding: 8px;
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 8px;
+        Label {
+            horizontal-stretch: 1;
+            text: root.label;
+            wrap: word-wrap;
+        }
+        if root.selected: VerticalLayout {
+            alignment: center;
+            Icon {
+                source: @image-url("icons/check.svg");
+                colorize: Theme.text;
+            }
+        }
+    }
+}
+
+component Question inherits VerticalLayout {
+    in property <QuestionRow> question;
+    // The answer can change until an agent works with it.
+    in property <bool> changeable;
+    spacing: 6px;
+
+    Prose {
+        text: root.question.text;
+        font-weight: 600;
+    }
+    if root.changeable: VerticalLayout {
+        spacing: 6px;
+        for option[i] in root.question.options: Option {
+            label: option;
+            selected: i == root.question.chosen;
+            clicked => { Actions.answer(root.question.id, option); }
+        }
+        Field {
+            label: @tr("Your own answer");
+            placeholder: @tr("Something else…");
+            multiline: true;
+            key: root.question.id;
+            value: root.question.chosen < 0 ? root.question.answer : "";
+            saved(question, text) => { Actions.answer(question, text); }
+        }
+    }
+    if !root.changeable: Prose { text: root.question.answer; }
 }
 
 component TaskPanel inherits VerticalLayout {
@@ -102,7 +205,7 @@ component TaskPanel inherits VerticalLayout {
         saved(task, text) => { Actions.edit-title(task, text); }
     }
 
-    if State.task-column >= 2: HorizontalLayout {
+    if State.task-column >= 2 && !State.task-asks: HorizontalLayout {
         spacing: 8px;
         alignment: start;
         if State.task-column == 2: TextButton {
@@ -117,8 +220,25 @@ component TaskPanel inherits VerticalLayout {
         }
     }
 
+    Options { }
+
     if State.task-loaded: VerticalLayout {
         spacing: 18px;
+        // The proposal comes before the questions about it.
+        if State.task-asks: Section {
+            title: @tr("Notes");
+            NoteList { notes: State.task-notes; }
+        }
+        if State.task-questions.length > 0: Section {
+            title: @tr("Questions for you");
+            VerticalLayout {
+                spacing: 14px;
+                for question in State.task-questions: Question {
+                    question: question;
+                    changeable: State.task-asks || State.task-column == 0;
+                }
+            }
+        }
         if State.task-summary != "": Section {
             title: @tr("Outcome");
             Prose { text: State.task-summary; }
@@ -139,10 +259,10 @@ component TaskPanel inherits VerticalLayout {
             }
         }
         Section {
-            title: @tr("Notes");
-            Notes {
-                notes: State.task-notes;
-                task: State.task-id;
+            title: State.task-asks ? @tr("New note") : @tr("Notes");
+            if !State.task-asks: NoteList { notes: State.task-notes; }
+            NewNote {
+                key: State.task-id;
                 placeholder: @tr("Hint or correction for the agent…");
             }
         }
@@ -166,11 +286,8 @@ component ProjectPanel inherits VerticalLayout {
     }
     Section {
         title: @tr("Keep in mind, always");
-        Notes {
-            notes: State.project-notes;
-            task: 0;
-            placeholder: @tr("A rule every agent has to follow…");
-        }
+        NoteList { notes: State.project-notes; }
+        NewNote { placeholder: @tr("A rule every agent has to follow…"); }
     }
     Section {
         title: @tr("Overview");

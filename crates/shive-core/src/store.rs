@@ -1,12 +1,17 @@
-use crate::{Author, Card, DEFAULT_AREA, Digest, Error, NewTask, Note, Project, Result, Status, Task, TaskEdit};
-use crate::{place::is_workspace, project_root, schema};
+use crate::{Author, Card, DEFAULT_AREA, Digest, Error, NewQuestion, NewTask, Note, Priority, Project, Question};
+use crate::{Result, Spot, Status, Task, TaskEdit, landing, place::is_workspace, project_root, schema};
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
 use std::{path::Path, time::Duration};
 
 /// Columns read by [`card`], in order.
 const CARD: &str = "t.id, t.title, t.area, t.status, \
     substr(t.summary, 1, instr(t.summary || char(10), char(10)) - 1), \
-    (SELECT count(*) FROM note n WHERE n.task_id = t.id AND n.deleted_at IS NULL), t.digested";
+    (SELECT count(*) FROM note n WHERE n.task_id = t.id AND n.deleted_at IS NULL), t.digested, \
+    t.priority, t.unsure, t.remember, (SELECT count(*) FROM question q WHERE q.task_id = t.id), \
+    (SELECT count(*) FROM question q WHERE q.task_id = t.id AND q.answer = '')";
+
+/// Board order. Only the queue is sorted by priority; unknown states are shown there as well.
+const ORDER: &str = "iif(t.status IN ('doing', 'review', 'done'), 0, -t.priority), t.position, t.id";
 
 fn card(r: &Row) -> rusqlite::Result<Card> {
     Ok(Card {
@@ -17,6 +22,11 @@ fn card(r: &Row) -> rusqlite::Result<Card> {
         gist: r.get::<_, String>(4)?.trim_end().to_owned(),
         notes: r.get(5)?,
         digested: r.get(6)?,
+        priority: Priority::from_number(r.get(7)?),
+        unsure: r.get(8)?,
+        remember: r.get(9)?,
+        questions: r.get(10)?,
+        open_questions: r.get(11)?,
     })
 }
 
@@ -33,8 +43,12 @@ fn clean_area(area: &str) -> String {
     if area.is_empty() { DEFAULT_AREA.to_owned() } else { area }
 }
 
+fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 fn clean_title(title: &str) -> Result<String> {
-    let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+    let title = one_line(title);
     if title.is_empty() { rule("A task needs a title.") } else { Ok(title) }
 }
 
@@ -175,7 +189,7 @@ impl Store {
     pub fn cards(&self, project: i64, area: Option<&str>) -> Result<Vec<Card>> {
         let mut q = self.db.prepare_cached(&format!(
             "SELECT {CARD} FROM task t WHERE t.project_id = ?1 AND t.deleted_at IS NULL \
-             AND (?2 IS NULL OR t.area = ?2) ORDER BY t.position, t.id"
+             AND (?2 IS NULL OR t.area = ?2) ORDER BY {ORDER}"
         ))?;
         Ok(q.query_map(params![project, area.map(clean_area)], card)?.collect::<rusqlite::Result<_>>()?)
     }
@@ -184,19 +198,20 @@ impl Store {
         load_task(&self.db, id)
     }
 
-    /// Tasks whose text or notes contain every word of `query`, newest first.
+    /// Tasks whose text, notes or questions contain every word of `query`, newest first.
     pub fn search(&self, project: i64, query: &str) -> Result<Vec<Card>> {
         let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
         // Matching happens here because SQLite only folds the case of ASCII letters.
         let mut q = self.db.prepare_cached(&format!(
             "SELECT {CARD}, t.title || char(10) || t.area || char(10) || t.body || char(10) || t.summary || char(10) || t.files \
              || char(10) || ifnull((SELECT group_concat(n.body, char(10)) FROM note n WHERE n.task_id = t.id AND n.deleted_at IS NULL), '') \
-             FROM task t WHERE t.project_id = ? AND t.deleted_at IS NULL ORDER BY t.id DESC"
+             || char(10) || ifnull((SELECT group_concat(q.body || char(10) || q.answer, char(10)) FROM question q WHERE q.task_id = t.id), '') \
+             AS text FROM task t WHERE t.project_id = ? AND t.deleted_at IS NULL ORDER BY t.id DESC"
         ))?;
         let mut rows = q.query([project])?;
         let mut hits = Vec::new();
         while let Some(row) = rows.next()? {
-            let text = row.get::<_, String>(7)?.to_lowercase();
+            let text = row.get::<_, String>("text")?.to_lowercase();
             if words.iter().all(|w| text.contains(w.as_str())) {
                 hits.push(card(row)?);
             }
@@ -204,15 +219,24 @@ impl Store {
         Ok(hits)
     }
 
-    /// Adds tasks to the end of `Todo`, keeping their order. All of them or none.
+    /// Adds tasks to `Todo`, each to the end of its priority, keeping their order. All of them or none.
     pub fn add_tasks(&mut self, project: i64, tasks: &[NewTask]) -> Result<Vec<i64>> {
         let tx = self.write()?;
         let mut ids = Vec::with_capacity(tasks.len());
         for task in tasks {
             tx.execute(
-                "INSERT INTO task (project_id, title, body, area, position) VALUES (?1, ?2, ?3, ?4, \
+                "INSERT INTO task (project_id, title, body, area, priority, unsure, remember, position) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, \
                  (SELECT ifnull(max(position), 0) + 1 FROM task WHERE project_id = ?1 AND status = 'todo'))",
-                params![project, clean_title(&task.title)?, task.body.trim(), clean_area(&task.area)],
+                params![
+                    project,
+                    clean_title(&task.title)?,
+                    task.body.trim(),
+                    clean_area(&task.area),
+                    task.priority.number(),
+                    task.unsure,
+                    task.remember
+                ],
             )?;
             ids.push(tx.last_insert_rowid());
         }
@@ -220,31 +244,49 @@ impl Store {
         Ok(ids)
     }
 
-    pub fn edit_task(&self, id: i64, edit: &TaskEdit) -> Result<()> {
+    /// A new priority also moves a queued task to its natural place.
+    pub fn edit_task(&mut self, id: i64, edit: &TaskEdit) -> Result<()> {
         let title = edit.title.as_deref().map(clean_title).transpose()?;
+        let tx = self.write()?;
+        let old = load_task(&tx, id)?.card;
         // A digest describes one area, so an outcome that changes area is no longer covered.
-        let changed = self.db.execute(
+        tx.execute(
             "UPDATE task SET title = ifnull(?2, title), body = ifnull(?3, body), \
-             digested = iif(?4 IS NULL OR ?4 = area, digested, 0), area = ifnull(?4, area) \
-             WHERE id = ?1 AND deleted_at IS NULL",
-            params![id, title, edit.body.as_deref().map(str::trim), edit.area.as_deref().map(clean_area)],
+             digested = iif(?4 IS NULL OR ?4 = area, digested, 0), area = ifnull(?4, area), \
+             priority = ifnull(?5, priority), unsure = ifnull(?6, unsure), remember = ifnull(?7, remember) \
+             WHERE id = ?1",
+            params![
+                id,
+                title,
+                edit.body.as_deref().map(str::trim),
+                edit.area.as_deref().map(clean_area),
+                edit.priority.map(Priority::number),
+                edit.unsure,
+                edit.remember
+            ],
         )?;
-        if changed == 0 { missing(id) } else { Ok(()) }
+        if old.status == Status::Todo && edit.priority.is_some_and(|p| p != old.priority) {
+            place(&tx, id, Status::Todo, Spot::Natural)?;
+        }
+        Ok(tx.commit()?)
     }
 
-    /// Puts a task into a column in front of `before`, or at the default spot of that
-    /// column: accepted tasks go to the top, all others to the end.
-    pub fn place(&mut self, id: i64, status: Status, before: Option<i64>) -> Result<()> {
+    /// Puts a task into a column. In `Todo` this may change its priority, see [`landing`].
+    pub fn place(&mut self, id: i64, status: Status, spot: Spot) -> Result<()> {
         let tx = self.write()?;
-        place(&tx, id, status, before)?;
+        place(&tx, id, status, spot)?;
         Ok(tx.commit()?)
     }
 
     /// Claims a task for the calling agent. Exactly one of several concurrent callers wins.
     pub fn start(&mut self, id: i64) -> Result<Task> {
         let tx = self.write()?;
-        match load_task(&tx, id)?.card.status {
-            Status::Todo => place(&tx, id, Status::Doing, None)?,
+        let card = load_task(&tx, id)?.card;
+        if card.asks() {
+            return waits(id);
+        }
+        match card.status {
+            Status::Todo => place(&tx, id, Status::Doing, Spot::Natural)?,
             Status::Doing => {
                 return rule(format!(
                     "#{id} is already in progress. Resuming it yourself? Read it with get_task. Otherwise pick another task."
@@ -259,22 +301,85 @@ impl Store {
         Ok(task)
     }
 
-    /// Records the outcome and hands the task to the owner for review.
-    pub fn finish(&mut self, id: i64, summary: &str, files: &str) -> Result<()> {
+    /// Records the outcome and hands the task to the owner for review. A `routine` outcome
+    /// needs no digest, unless the owner wants the task remembered.
+    pub fn finish(&mut self, id: i64, summary: &str, files: &str, routine: bool) -> Result<Card> {
         if summary.trim().is_empty() {
             return rule("A finished task needs a summary: it is all the next agent will read.");
         }
         let tx = self.write()?;
-        let status = load_task(&tx, id)?.card.status;
-        if status == Status::Done {
+        let card = load_task(&tx, id)?.card;
+        if card.status == Status::Done {
             return rule(format!("#{id} is already accepted by the owner. Add a new task for further changes."));
         }
+        if card.asks() {
+            return waits(id);
+        }
+        if card.unsure {
+            return rule(format!(
+                "The owner is not sure about #{id}, so it needs a proposal first: hand it over with ask_owner. \
+                 Only the owner can clear the mark, in the window."
+            ));
+        }
         tx.execute(
-            "UPDATE task SET summary = ?2, files = ?3, digested = 0 WHERE id = ?1",
-            params![id, summary.trim(), files.trim()],
+            "UPDATE task SET summary = ?2, files = ?3, digested = ?4 AND NOT remember WHERE id = ?1",
+            params![id, summary.trim(), files.trim(), routine],
         )?;
-        if status != Status::Review {
-            place(&tx, id, Status::Review, None)?;
+        if card.status != Status::Review {
+            place(&tx, id, Status::Review, Spot::Natural)?;
+        }
+        let card = load_task(&tx, id)?.card;
+        tx.commit()?;
+        Ok(card)
+    }
+
+    /// Hands a task to the owner with a proposal, which becomes a note, and questions.
+    pub fn ask(&mut self, id: i64, proposal: &str, questions: &[NewQuestion]) -> Result<()> {
+        if proposal.trim().is_empty() {
+            return rule("The owner needs a proposal to decide on: say what you suggest and why.");
+        }
+        if !(1..=4).contains(&questions.len()) {
+            return rule("Ask one to four questions.");
+        }
+        let tx = self.write()?;
+        let task = load_task(&tx, id)?;
+        if task.card.asks() {
+            return waits(id);
+        }
+        if matches!(task.card.status, Status::Review | Status::Done) {
+            return rule(format!("#{id} is already finished. Ask in a note with add_note."));
+        }
+        insert_note(&tx, task.project_id, Some(id), Author::Agent, proposal)?;
+        for question in questions {
+            // One option per line, so each has to be a single line itself.
+            let options: Vec<String> = question.options.iter().map(|o| one_line(o)).filter(|o| !o.is_empty()).collect();
+            if question.body.trim().is_empty() || !(2..=4).contains(&options.len()) {
+                return rule("Each question needs text and two to four options. The owner can always answer freely.");
+            }
+            tx.execute(
+                "INSERT INTO question (task_id, body, options) VALUES (?, ?, ?)",
+                params![id, question.body.trim(), options.join("\n")],
+            )?;
+        }
+        tx.execute("UPDATE task SET unsure = 0 WHERE id = ?", [id])?;
+        place(&tx, id, Status::Review, Spot::Natural)?;
+        Ok(tx.commit()?)
+    }
+
+    /// Records the owner's answer. The last open one sends a task in review back to `Todo`.
+    pub fn answer(&mut self, task: i64, question: i64, answer: &str) -> Result<()> {
+        if answer.trim().is_empty() {
+            return rule("An answer needs text.");
+        }
+        let tx = self.write()?;
+        let asked = load_task(&tx, task)?.card.asks();
+        tx.execute(
+            "UPDATE question SET answer = ? WHERE id = ? AND task_id = ?",
+            params![answer.trim(), question, task],
+        )?;
+        let card = load_task(&tx, task)?.card;
+        if asked && !card.asks() && card.status == Status::Review {
+            place(&tx, task, Status::Todo, Spot::Natural)?;
         }
         Ok(tx.commit()?)
     }
@@ -302,11 +407,7 @@ impl Store {
         if body.trim().is_empty() {
             return rule("A note needs text.");
         }
-        self.db.execute(
-            "INSERT INTO note (project_id, task_id, author, body) VALUES (?, ?, ?, ?)",
-            params![project, task, author.as_str(), body.trim()],
-        )?;
-        Ok(())
+        insert_note(&self.db, project, task, author, body)
     }
 
     pub fn set_note_deleted(&self, id: i64, deleted: bool) -> Result<()> {
@@ -332,7 +433,8 @@ impl Store {
         for id in covers {
             let covered = tx.execute(
                 "UPDATE task SET digested = 1 WHERE id = ? AND project_id = ? AND area = ? \
-                 AND status IN ('review', 'done') AND deleted_at IS NULL",
+                 AND (status = 'done' OR status = 'review' AND NOT EXISTS \
+                 (SELECT 1 FROM question q WHERE q.task_id = task.id AND q.answer = '')) AND deleted_at IS NULL",
                 params![id, project, area],
             )?;
             if covered == 0 {
@@ -355,6 +457,18 @@ fn set_deleted(db: &Connection, table: &str, id: i64, deleted: bool) -> Result<(
     Ok(())
 }
 
+fn insert_note(db: &Connection, project: i64, task: Option<i64>, author: Author, body: &str) -> Result<()> {
+    db.execute(
+        "INSERT INTO note (project_id, task_id, author, body) VALUES (?, ?, ?, ?)",
+        params![project, task, author.as_str(), body.trim()],
+    )?;
+    Ok(())
+}
+
+fn waits<T>(id: i64) -> Result<T> {
+    rule(format!("#{id} is waiting for the owner's answer. Pick another task until then."))
+}
+
 fn missing<T>(id: i64) -> Result<T> {
     rule(format!("There is no task #{id}."))
 }
@@ -373,33 +487,52 @@ fn load_task(db: &Connection, id: i64) -> Result<Task> {
     let task = db
         .prepare_cached(&sql)?
         .query_row([id], |r| {
-            Ok(Task { card: card(r)?, project_id: r.get(7)?, body: r.get(8)?, summary: r.get(9)?, files: r.get(10)? })
+            Ok(Task {
+                card: card(r)?,
+                project_id: r.get("project_id")?,
+                body: r.get("body")?,
+                summary: r.get("summary")?,
+                files: r.get("files")?,
+                questions: Vec::new(),
+            })
         })
         .optional()?;
-    task.map_or_else(|| missing(id), Ok)
+    let Some(mut task) = task else { return missing(id) };
+    if task.card.questions > 0 {
+        task.questions = db
+            .prepare_cached("SELECT id, body, options, answer FROM question WHERE task_id = ? ORDER BY id")?
+            .query_map([id], |r| {
+                let options = r.get::<_, String>(2)?.lines().map(str::to_owned).collect();
+                Ok(Question { id: r.get(0)?, body: r.get(1)?, options, answer: r.get(3)? })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+    }
+    Ok(task)
 }
 
-fn place(tx: &Transaction, id: i64, status: Status, before: Option<i64>) -> Result<()> {
+fn place(tx: &Transaction, id: i64, status: Status, spot: Spot) -> Result<()> {
     let task = load_task(tx, id)?;
-    let mut column: Vec<i64> = tx
-        .prepare_cached(
-            "SELECT id FROM task WHERE project_id = ? AND status = ? AND id <> ? AND deleted_at IS NULL \
-             ORDER BY position, id",
-        )?
-        .query_map(params![task.project_id, status.as_str(), id], |r| r.get(0))?
+    let mut column: Vec<(i64, Priority)> = tx
+        .prepare_cached(&format!(
+            "SELECT t.id, t.priority FROM task t WHERE t.project_id = ? AND t.status = ? AND t.id <> ? \
+             AND t.deleted_at IS NULL ORDER BY {ORDER}"
+        ))?
+        .query_map(params![task.project_id, status.as_str(), id], |r| {
+            Ok((r.get(0)?, Priority::from_number(r.get(1)?)))
+        })?
         .collect::<rusqlite::Result<_>>()?;
-    let end = if status == Status::Done { 0 } else { column.len() };
-    let at = before.and_then(|b| column.iter().position(|&other| other == b)).unwrap_or(end);
-    column.insert(at, id);
+    let (at, priority) = landing(&column, &task.card, status, spot);
+    let changed = Some(priority).filter(|p| *p != task.card.priority);
+    column.insert(at, (id, priority));
 
     // Reopened work invalidates the digest that described it as finished.
     let reopened = matches!(status, Status::Todo | Status::Doing);
     tx.execute(
-        "UPDATE task SET status = ?2, digested = iif(?3, 0, digested) WHERE id = ?1",
-        params![id, status.as_str(), reopened],
+        "UPDATE task SET status = ?2, digested = iif(?3, 0, digested), priority = ifnull(?4, priority) WHERE id = ?1",
+        params![id, status.as_str(), reopened, changed.map(Priority::number)],
     )?;
     let mut renumber = tx.prepare_cached("UPDATE task SET position = ?2 WHERE id = ?1 AND position <> ?2")?;
-    for (position, other) in column.iter().enumerate() {
+    for (position, (other, _)) in column.iter().enumerate() {
         renumber.execute(params![other, position as i64 + 1])?;
     }
     Ok(())

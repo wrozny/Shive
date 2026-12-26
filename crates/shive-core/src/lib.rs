@@ -67,6 +67,81 @@ impl Status {
     }
 }
 
+/// How much a task matters. Less important ones compare as smaller.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Priority {
+    Low,
+    #[default]
+    Normal,
+    High,
+}
+
+impl Priority {
+    /// Most important first, as lists offer them.
+    pub const ALL: [Priority; 3] = [Priority::High, Priority::Normal, Priority::Low];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Priority::High => "high",
+            Priority::Normal => "normal",
+            Priority::Low => "low",
+        }
+    }
+
+    /// Stored as a number around 0, so that a newer Shive can add finer steps.
+    fn number(self) -> i64 {
+        match self {
+            Priority::High => 1,
+            Priority::Normal => 0,
+            Priority::Low => -1,
+        }
+    }
+
+    fn from_number(number: i64) -> Priority {
+        match number {
+            1.. => Priority::High,
+            0 => Priority::Normal,
+            _ => Priority::Low,
+        }
+    }
+}
+
+/// Where in a column a task goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Spot {
+    /// Where it belongs by itself: accepted tasks at the top; in `Todo` at the top of its
+    /// priority when it comes back and at the end of it otherwise; elsewhere at the end.
+    Natural,
+    /// In front of another task, or the natural place when that one is not in the column.
+    Before(i64),
+    End,
+}
+
+/// The place of a task in a column without it, and the priority it has there. `Todo` is
+/// always in order of priority, so a task put between others takes the nearest one that fits.
+///
+/// The window shows a move before it is written, so both sides have to ask here.
+pub fn landing(column: &[(i64, Priority)], card: &Card, status: Status, spot: Spot) -> (usize, Priority) {
+    let first = |fits: &dyn Fn(Priority) -> bool| column.iter().position(|(_, p)| fits(*p)).unwrap_or(column.len());
+    let natural = || match status {
+        Status::Done => 0,
+        Status::Todo if card.came_back() => first(&|p| p <= card.priority),
+        Status::Todo => first(&|p| p < card.priority),
+        Status::Doing | Status::Review => column.len(),
+    };
+    let at = match spot {
+        Spot::Natural => natural(),
+        Spot::Before(id) => column.iter().position(|(other, _)| *other == id).unwrap_or_else(natural),
+        Spot::End => column.len(),
+    };
+    if status != Status::Todo {
+        return (at, card.priority);
+    }
+    let above = at.checked_sub(1).map_or(Priority::High, |i| column[i].1);
+    let below = column.get(at).map_or(Priority::Low, |(_, p)| *p);
+    (at, card.priority.max(below).min(above))
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Author {
     Owner,
@@ -101,14 +176,36 @@ pub struct Card {
     /// First line of the outcome summary, empty until the task is finished once.
     pub gist: String,
     pub notes: i64,
-    /// The outcome is already covered by the digest of its area.
+    /// The outcome is covered by the digest of its area, or needs none.
     pub digested: bool,
+    pub priority: Priority,
+    /// The owner wants a proposal before anything is built.
+    pub unsure: bool,
+    /// The owner expects something in this task that later agents need to know.
+    pub remember: bool,
+    pub questions: i64,
+    pub open_questions: i64,
 }
 
 impl Card {
     /// The owner sent a finished task back for changes.
     pub fn returned(&self) -> bool {
         self.status == Status::Todo && !self.gist.is_empty()
+    }
+
+    /// An agent asked the owner and cannot go on without the answer.
+    pub fn asks(&self) -> bool {
+        self.open_questions > 0 && self.status != Status::Done
+    }
+
+    /// Nothing happens to the task until the owner looks at it.
+    pub fn needs_owner(&self) -> bool {
+        self.status == Status::Review || self.asks()
+    }
+
+    /// Has been with the owner before, so an agent already spent work on it.
+    fn came_back(&self) -> bool {
+        !self.gist.is_empty() || self.questions > 0
     }
 }
 
@@ -121,6 +218,23 @@ pub struct Task {
     pub summary: String,
     /// One `path - what is there` per line.
     pub files: String,
+    /// What agents asked the owner, oldest first.
+    pub questions: Vec<Question>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Question {
+    pub id: i64,
+    pub body: String,
+    pub options: Vec<String>,
+    /// One of the options or the owner's own words, empty while the question is open.
+    pub answer: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct NewQuestion {
+    pub body: String,
+    pub options: Vec<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -142,6 +256,9 @@ pub struct NewTask {
     pub title: String,
     pub body: String,
     pub area: String,
+    pub priority: Priority,
+    pub unsure: bool,
+    pub remember: bool,
 }
 
 /// Fields left as `None` stay as they are.
@@ -150,4 +267,7 @@ pub struct TaskEdit {
     pub title: Option<String>,
     pub body: Option<String>,
     pub area: Option<String>,
+    pub priority: Option<Priority>,
+    pub unsure: Option<bool>,
+    pub remember: Option<bool>,
 }

@@ -42,9 +42,9 @@ The project is the Git repository the agent works in. It appears on the board wi
 ## How it works
 
 1. Tell an agent the goal, for example with the `plan` prompt. It splits the goal into tasks.
-2. Look over the route. Reorder, correct, add notes such as *use the existing parser*.
-3. Agents claim tasks, do them and describe the outcome for whoever comes next.
-4. Accept the result or send it back with a note.
+2. Look over the route. Set priorities, reorder, correct, add notes such as *use the existing parser*. Mark what you are not sure about, and agents propose before they build.
+3. Agents take the most important task, treat it as a direction rather than a specification, and describe the outcome for whoever comes next.
+4. A red triangle marks what waits for you. Answer questions with one click or in your own words. Accept the result or send it back with a note.
 5. From time to time run the `digest` prompt. Finished tasks fold into one short text per area.
 
 | Tool | Purpose |
@@ -53,6 +53,7 @@ The project is the Git repository the agent works in. It appears on the board wi
 | `get_task`, `search` | Details on demand |
 | `add_tasks`, `update_task` | Define and correct the route |
 | `start_task`, `finish_task` | Claim a task, hand it over for review |
+| `ask_owner` | Propose a solution and let the owner decide |
 | `add_note`, `write_digest` | Leave findings, fold finished work together |
 
 The prompts `plan`, `next` and `digest` cover the recurring steps. The API is in English; agents write tasks and summaries in the language you speak with them, even in an English repository.

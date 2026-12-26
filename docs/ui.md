@@ -6,6 +6,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 ![Dark theme](images/board-dark.png)
 ![Start screen](images/start-light.png)
 ![Settings](images/settings-light.png)
+![Questions of an agent](images/questions-light.png)
 
 ## Window
 
@@ -21,6 +22,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 | Menus | `menu.slint` | 260 px wide, moved to stay inside the window, scrolling when taller than it |
 | Dialogs | `dialog.slint` | Card above everything below the top bar, which is dimmed |
 | Settings | `settings.slint` | Dialog of 760 × 480 px, tabs on the left, one row per setting |
+| Check mark, explanation | `controls.slint` | `Check`, and `InfoButton` with a text of 260 px |
 | Drop-down list | `select.slint` | Field with the current option, opens a menu of its width |
 | Projects | `projects.slint` | The list of all projects, on the start screen and as a dialog of 520 px |
 
@@ -33,10 +35,11 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 - **Project menu** – *Open project…*, *Recent projects*, *Close project*, *Copy agent command*, *Remove this project from Shive*, *Settings*.
 - **Recent projects** – list beside the project menu: the ten projects used last, and *More projects…* when there are more, which opens the list of all of them as a dialog. Opens by pointing or clicking.
 - **Settings** – dialog with the tab *Personalization*: language, and theme (*Same as Windows*, *Light*, *Dark*).
-- **Card menu** – *Move to* with the four columns, *Area* with all areas, *Delete task*.
+- **Card menu** – *Move to* with the four columns, *Priority*, *Area* with all areas, *Delete task*.
 - **Project panel** – name and folder, standing notes for agents, overview, one digest per area.
-- **Task panel** – area, number, delete, close; title; *Accept* and *Send back* for finished tasks; outcome and files written by the agent; description; notes.
-- **Card** – title in at most two lines, area with its dot, orange arrow when sent back, number of notes, task number.
+- **Task panel** – area, number, delete, close; title; *Accept* and *Send back* for finished tasks; priority and the marks *I'm not sure about this* and *Remember this*, each with an explanation; questions with their answers; outcome and files written by the agent; description; notes.
+- **Waiting for an answer** – the notes with the proposal move above the questions, *Accept* and *Send back* are gone. The last answer sends the task to the top of its priority in *To do*, where the answers can still be changed. Once an agent works on it they are plain text.
+- **Card** – title in at most two lines, area with its dot, double arrow up for high and arrow down for low priority, red triangle in *To review* and while a question is open, orange arrow when sent back, number of notes, task number.
 
 ## Actions
 
@@ -46,6 +49,8 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 | Open or change the project | Project menu → *Open project…* or *Recent projects*, or the list on the start screen |
 | Close the project | Project menu → *Close project*. The next start shows the start screen as well |
 | Move or reorder | Drag, or right-click → a column |
+| Change the priority | Panel, or right-click → *Priority*. A card dropped among others in *To do* takes a priority that fits there |
+| Answer an agent | Click an option, or type an own answer and press Ctrl+Enter |
 | Change the area | Right-click → an area, or edit it in the panel |
 | Open the card menu by keyboard | Menu key or `Shift+F10` |
 | Move or maximize the window | Drag or double-click an empty part of the top bar |
@@ -58,7 +63,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 | Close a dialog | `Esc`, ×, or a click beside it |
 | Connect an agent | *Copy agent command* in the project menu or on the start screen |
 
-*Done* is ordered by itself, newest first.
+*To do* is ordered by priority and within it by hand; agents take the first card. *Done* is ordered by itself, newest first.
 
 ## Tokens
 
@@ -76,6 +81,10 @@ An area takes one of twelve hues, derived from its name. If an alphabetically ea
 | Keep in mind, always | Zasady dla agentów |
 | Area | Obszar |
 | Overview | Opis projektu |
+| Priority: High / Normal / Low | Priorytet: Wysoki / Zwykły / Niski |
+| I'm not sure about this / Remember this | Mam wątpliwości / Zapamiętaj to |
+| Questions for you / Your own answer | Pytania do Ciebie / Własna odpowiedź |
+| Waiting for you | Czeka na Ciebie |
 | Open project… / Close project | Otwórz projekt… / Zamknij projekt |
 | Recent projects / More projects… | Ostatnie projekty / Więcej projektów… |
 | Settings / Personalization | Ustawienia / Personalizacja |

@@ -3,19 +3,26 @@
 
 use crate::text;
 use serde_json::{Value, json};
-use shive_core::{Author, Error, NewTask, Project, Result, Store, TaskEdit, board_path};
+use shive_core::{Author, Error, NewQuestion, NewTask, Priority, Project, Result, Spot, Store, TaskEdit, board_path};
 use std::path::Path;
 
+/// The overview is part of every session, so agents have to keep it short.
+const OVERVIEW: usize = 2000;
+
 pub fn definitions() -> Value {
-    let project = json!({ "type": "string", "description": "Name or folder. Default: the current folder." });
+    let project = json!({ "type": "string", "description": "Name or folder. Default: here." });
     let id = json!({ "type": "integer" });
     let string = json!({ "type": "string" });
+    let flag = json!({ "type": "boolean" });
+    let priority = json!({ "type": "string", "enum": Priority::ALL.map(Priority::as_str) });
     let tool = |name: &str, read_only: bool, description: &str, required: &[&str], properties: Value| {
+        // Only what differs from the defaults of the protocol.
+        let hint = if read_only { "readOnlyHint" } else { "destructiveHint" };
         json!({
             "name": name,
             "description": description,
             "inputSchema": { "type": "object", "properties": properties, "required": required },
-            "annotations": { "readOnlyHint": read_only, "destructiveHint": false, "openWorldHint": false },
+            "annotations": { hint: read_only },
         })
     };
     json!([
@@ -23,7 +30,7 @@ pub fn definitions() -> Value {
             "brief",
             true,
             "Call first. Everything needed to start working: overview, owner notes, active and next tasks, what each \
-             area already contains. Pass `area` for the full digest of the part you will work on.",
+             area contains. With `area`: its full digest.",
             &[],
             json!({ "area": string, "project": project }),
         ),
@@ -38,19 +45,21 @@ pub fn definitions() -> Value {
         tool(
             "add_tasks",
             false,
-            "Append tasks to the plan in working order. Each must be finishable and checkable on its own. \
-             Use the language of the conversation.",
+            "Append tasks to the plan in working order, in the language of the conversation. Each must be finishable \
+             and checkable on its own.",
             &["tasks"],
             json!({
                 "tasks": {
                     "type": "array",
-                    "minItems": 1,
                     "items": {
                         "type": "object",
                         "properties": {
                             "title": string,
                             "body": { "type": "string", "description": "Why, what, where in the project, how to tell it is done." },
-                            "area": { "type": "string", "description": "One short word for the part of the project, e.g. ui. Reuse areas from brief." },
+                            "area": { "type": "string", "description": "One short word, e.g. ui. Reuse areas from brief." },
+                            "priority": { "type": "string", "enum": priority["enum"], "description": "Only if the owner says so." },
+                            "unsure": { "type": "boolean", "description": "Propose before building." },
+                            "remember": { "type": "boolean", "description": "Later agents will need the outcome." },
                         },
                         "required": ["title", "body", "area"],
                     },
@@ -81,6 +90,33 @@ pub fn definitions() -> Value {
                     "items": string,
                     "description": "Key places only, each as `path - what is there`.",
                 },
+                "routine": { "type": "boolean", "description": "A fix or chore later agents need not know about." },
+            }),
+        ),
+        tool(
+            "ask_owner",
+            false,
+            "Hand a task to the owner for a decision and stop working on it. start_task shows the answers.",
+            &["id", "proposal", "questions"],
+            json!({
+                "id": id,
+                "proposal": { "type": "string", "description": "What you suggest and why." },
+                "questions": {
+                    "type": "array",
+                    "maxItems": 4,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "question": string,
+                            "options": {
+                                "type": "array",
+                                "items": string,
+                                "description": "2 to 4, the recommended one first. The owner can also answer freely.",
+                            },
+                        },
+                        "required": ["question", "options"],
+                    },
+                },
             }),
         ),
         tool(
@@ -89,14 +125,14 @@ pub fn definitions() -> Value {
             "Correct a task, reorder it (`before` another queued task) or `release` one you cannot finish.",
             &["id"],
             json!({
-                "id": id, "title": string, "body": string, "area": string,
-                "before": id, "release": { "type": "boolean" },
+                "id": id, "title": string, "body": string, "area": string, "priority": priority,
+                "before": id, "release": flag,
             }),
         ),
         tool(
             "add_note",
             false,
-            "Leave a finding or a question for the owner on a task, or on the whole project without `task`.",
+            "Leave a finding for the owner on a task, or on the whole project without `task`.",
             &["text"],
             json!({ "text": string, "task": id, "project": project }),
         ),
@@ -104,7 +140,8 @@ pub fn definitions() -> Value {
             "write_digest",
             false,
             "Replace the digest of an area with one that also contains the outcomes in `covers`; those tasks then \
-             leave brief. Describe the current state, not history. First line: one sentence. Without `area`: the project overview.",
+             leave brief. Describe the current state, not history. First line: one sentence. Without `area`: the \
+             overview of the whole app.",
             &["text"],
             json!({
                 "text": string, "area": string,
@@ -131,6 +168,7 @@ impl Tools {
             "add_tasks" => add_tasks,
             "start_task" => start_task,
             "finish_task" => finish_task,
+            "ask_owner" => ask_owner,
             "update_task" => update_task,
             "add_note" => add_note,
             "write_digest" => write_digest,
@@ -183,6 +221,9 @@ fn add_tasks(store: &mut Store, args: &Value) -> Result<String> {
             title: required(item, "title")?.into(),
             body: optional(item, "body").unwrap_or_default().into(),
             area: optional(item, "area").unwrap_or_default().into(),
+            priority: priority(item)?.unwrap_or_default(),
+            unsure: flag(item, "unsure"),
+            remember: flag(item, "remember"),
         });
     }
     let project = open_project(store, args)?;
@@ -196,21 +237,33 @@ fn start_task(store: &mut Store, args: &Value) -> Result<String> {
     let notes = store.notes(task.project_id, Some(task.card.id))?;
     // Agents are often sent straight to a task, so the standing rules come along.
     let standing = store.notes(task.project_id, None)?;
-    Ok(text::task(&task, &notes) + &text::owner_notes(&standing))
+    Ok(text::task(&task, &notes) + &text::owner_notes(&standing) + &text::approach(&task.card))
 }
 
 fn finish_task(store: &mut Store, args: &Value) -> Result<String> {
     let id = id(args, "id")?;
     let files: Vec<&str> = args["files"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
-    store.finish(id, required(args, "summary")?, &files.join("\n"))?;
-    Ok(format!("#{id} is waiting for the owner's review."))
+    let card = store.finish(id, required(args, "summary")?, &files.join("\n"), flag(args, "routine"))?;
+    Ok(text::finished_task(&card))
+}
+
+fn ask_owner(store: &mut Store, args: &Value) -> Result<String> {
+    let id = id(args, "id")?;
+    let mut questions = Vec::new();
+    for item in args["questions"].as_array().into_iter().flatten() {
+        let options = item["options"].as_array().into_iter().flatten().filter_map(Value::as_str);
+        questions
+            .push(NewQuestion { body: required(item, "question")?.into(), options: options.map(Into::into).collect() });
+    }
+    store.ask(id, required(args, "proposal")?, &questions)?;
+    Ok(format!("#{id} is waiting for the owner's answer. Do not work on it until then."))
 }
 
 fn update_task(store: &mut Store, args: &Value) -> Result<String> {
     use shive_core::Status::{Doing, Todo};
     let id = id(args, "id")?;
     let status = store.task(id)?.card.status;
-    let release = args["release"].as_bool().unwrap_or(false);
+    let release = flag(args, "release");
     let before = args["before"].as_i64();
     if release && status != Doing {
         return Err(Error::Rule(format!("#{id} is not in progress.")));
@@ -222,10 +275,12 @@ fn update_task(store: &mut Store, args: &Value) -> Result<String> {
         title: optional(args, "title").map(Into::into),
         body: optional(args, "body").map(Into::into),
         area: optional(args, "area").map(Into::into),
+        priority: priority(args)?,
+        ..TaskEdit::default()
     };
     store.edit_task(id, &edit)?;
     if release || before.is_some() {
-        store.place(id, Todo, before)?;
+        store.place(id, Todo, before.map_or(Spot::Natural, Spot::Before))?;
     }
     Ok(format!("#{id} updated."))
 }
@@ -246,6 +301,12 @@ fn write_digest(store: &mut Store, args: &Value) -> Result<String> {
     let project = open_project(store, args)?;
     match optional(args, "area").filter(|a| !a.trim().is_empty()) {
         Some(area) => store.write_digest(project.id, area, text, &covers)?,
+        None if text.trim().chars().count() > OVERVIEW => {
+            return Err(Error::Rule(format!(
+                "Every agent reads the overview in every session, so it may have {OVERVIEW} characters. Keep what the \
+                 app is for, what works and where things are; move details into the digests of areas."
+            )));
+        }
         None if covers.is_empty() => store.set_overview(project.id, text)?,
         None => return Err(Error::Rule("`covers` needs the `area` those tasks belong to.".into())),
     }
@@ -297,6 +358,16 @@ fn current_dir() -> Result<std::path::PathBuf> {
 
 fn optional<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
     args[key].as_str()
+}
+
+fn flag(args: &Value, key: &str) -> bool {
+    args[key].as_bool().unwrap_or(false)
+}
+
+fn priority(args: &Value) -> Result<Option<Priority>> {
+    let Some(name) = optional(args, "priority") else { return Ok(None) };
+    let known = Priority::ALL.into_iter().find(|p| p.as_str() == name);
+    known.map(Some).ok_or_else(|| invalid("priority", "high, normal or low"))
 }
 
 fn required<'a>(args: &'a Value, key: &str) -> Result<&'a str> {

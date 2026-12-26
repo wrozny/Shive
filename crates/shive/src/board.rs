@@ -5,8 +5,9 @@
 
 use crate::language::{self, LANGUAGES};
 use crate::worker::{Event, Job, Screen, Snapshot, View, Worker};
-use crate::{App, AreaRow, CardRow, DigestRow, NoteRow, ProjectRow, State, ToastKind, ToastRow};
-use shive_core::{Author, Card, Error, NewTask, Note, Project, Result, Status, Store, TaskEdit};
+use crate::{App, AreaRow, CardRow, DigestRow, NoteRow, ProjectRow, QuestionRow, State, ToastKind, ToastRow};
+use shive_core::{Author, Card, Error, NewTask, Note, Priority, Project, Question, Result, Spot, Status, Store};
+use shive_core::{TaskEdit, landing};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 use std::{
     collections::{BTreeSet, HashMap},
@@ -40,6 +41,7 @@ struct Rows {
     columns: [Rc<VecModel<CardRow>>; 4],
     project_notes: Rc<VecModel<NoteRow>>,
     task_notes: Rc<VecModel<NoteRow>>,
+    task_questions: Rc<VecModel<QuestionRow>>,
     digests: Rc<VecModel<DigestRow>>,
     toasts: Rc<VecModel<ToastRow>>,
 }
@@ -69,6 +71,7 @@ impl Board {
         state.set_done(model(&rows.columns[3]));
         state.set_project_notes(model(&rows.project_notes));
         state.set_task_notes(model(&rows.task_notes));
+        state.set_task_questions(model(&rows.task_questions));
         state.set_digests(model(&rows.digests));
         state.set_toasts(model(&rows.toasts));
         let languages = LANGUAGES.map(|(_, name)| SharedString::from(name));
@@ -197,29 +200,90 @@ impl Board {
 
     /// Drops a task at a place among the other cards of a column that the window shows.
     pub fn drop_task(&mut self, id: i64, column: usize, slot: usize) {
-        let mut others = self.visible(Status::ALL[column]);
+        let status = Status::ALL[column];
+        let mut others = self.visible(status);
         others.retain(|c| *c != id);
-        let all = self.column(Status::ALL[column]);
-        let next = others.get(slot).copied();
-        // Behind the last visible card means before the first hidden one that follows it.
-        let before = next.or_else(|| {
-            let last = others.last()?;
-            all.iter().skip_while(|c| *c != last).skip(1).find(|c| **c != id).copied()
-        });
-        self.move_task(id, column, before);
+        let spot = match (others.get(slot), others.last()) {
+            // Done is ordered by itself.
+            _ if status == Status::Done => Spot::Natural,
+            (Some(next), _) => Spot::Before(*next),
+            // Behind the last visible card means before the first hidden one that follows it.
+            (None, Some(last)) => {
+                let all = self.column(status);
+                let hidden = all.iter().skip_while(|c| *c != last).skip(1).find(|c| **c != id);
+                hidden.map_or(Spot::End, |c| Spot::Before(*c))
+            }
+            (None, None) => Spot::Natural,
+        };
+        self.put(id, status, spot);
     }
 
-    pub fn move_task(&mut self, id: i64, column: usize, before: Option<i64>) {
-        let status = Status::ALL[column];
+    pub fn move_task(&mut self, id: i64, column: usize) {
+        self.put(id, Status::ALL[column], Spot::Natural);
+    }
+
+    fn put(&mut self, id: i64, status: Status, spot: Spot) {
+        self.show_at(id, status, spot);
+        self.run(move |store| store.place(id, status, spot));
+    }
+
+    /// Shows a card where the storage is going to put it.
+    fn show_at(&mut self, id: i64, status: Status, spot: Spot) {
         let Some(cards) = self.shown.as_mut().map(|s| &mut s.cards) else { return };
         let Some(from) = cards.iter().position(|c| c.id == id) else { return };
         let mut card = cards.remove(from);
-        card.status = status;
-        let end = if status == Status::Done { 0 } else { cards.len() };
-        let at = before.and_then(|b| cards.iter().position(|c| c.id == b)).unwrap_or(end);
-        cards.insert(at, card);
+        let column: Vec<(i64, Priority)> =
+            cards.iter().filter(|c| c.status == status).map(|c| (c.id, c.priority)).collect();
+        let (place, priority) = landing(&column, &card, status, spot);
+        (card.status, card.priority) = (status, priority);
+        let next = column.get(place).and_then(|(next, _)| cards.iter().position(|c| c.id == *next));
+        cards.insert(next.unwrap_or(cards.len()), card);
         self.render();
-        self.run(move |store| store.place(id, status, before));
+    }
+
+    pub fn set_priority(&mut self, id: i64, place: usize) {
+        let priority = Priority::ALL[place];
+        let Some(card) = self.card(id).filter(|c| c.priority != priority) else { return };
+        card.priority = priority;
+        if card.status == Status::Todo {
+            self.show_at(id, Status::Todo, Spot::Natural);
+        }
+        self.render();
+        self.edit(id, TaskEdit { priority: Some(priority), ..TaskEdit::default() });
+    }
+
+    pub fn set_unsure(&mut self, id: i64, unsure: bool) {
+        self.card(id).into_iter().for_each(|c| c.unsure = unsure);
+        self.render();
+        self.edit(id, TaskEdit { unsure: Some(unsure), ..TaskEdit::default() });
+    }
+
+    pub fn set_remember(&mut self, id: i64, remember: bool) {
+        self.card(id).into_iter().for_each(|c| c.remember = remember);
+        self.render();
+        self.edit(id, TaskEdit { remember: Some(remember), ..TaskEdit::default() });
+    }
+
+    /// Answers a question of the open task. The last answer sends the task back to work.
+    pub fn answer(&mut self, question: i64, text: String) {
+        let Some((task, _)) = self.shown.as_mut().and_then(|s| s.task.as_mut()) else { return };
+        let Some(asked) = task.questions.iter_mut().find(|q| q.id == question) else { return };
+        asked.answer = text.clone();
+        let id = task.card.id;
+        let open = task.questions.iter().filter(|q| q.answer.is_empty()).count() as i64;
+        if let Some(card) = self.card(id) {
+            let settled = card.asks() && open == 0 && card.status == Status::Review;
+            card.open_questions = open;
+            if settled {
+                self.show_at(id, Status::Todo, Spot::Natural);
+            }
+        }
+        self.render();
+        self.run(move |store| store.answer(id, question, &text));
+    }
+
+    fn card(&mut self, id: i64) -> Option<&mut Card> {
+        self.shown.as_mut()?.cards.iter_mut().find(|c| c.id == id)
     }
 
     pub fn edit_title(&mut self, id: i64, title: String) {
@@ -386,6 +450,10 @@ impl Board {
             state.set_task_title(card.title.as_str().into());
             state.set_task_area(card.area.as_str().into());
             state.set_task_hue(hue(&card.area));
+            state.set_task_priority(place_of(card.priority));
+            state.set_task_unsure(card.unsure);
+            state.set_task_remember(card.remember);
+            state.set_task_asks(card.asks());
             state.set_task_column(Status::ALL.iter().position(|s| *s == card.status).unwrap_or(0) as i32);
         }
         if let Some((task, notes)) = details {
@@ -393,6 +461,7 @@ impl Board {
             state.set_task_summary(task.summary.as_str().into());
             state.set_task_files(task.files.as_str().into());
             update(&self.rows.task_notes, notes.iter().map(note_row).collect());
+            update_questions(&self.rows.task_questions, &task.questions);
         }
         state.set_task_loaded(details.is_some());
         state.set_task_id(card.map_or(0, |c| c.id as i32));
@@ -415,6 +484,27 @@ fn update<T: Clone + PartialEq + 'static>(model: &VecModel<T>, rows: Vec<T>) {
     }
 }
 
+/// Lists of options are compared by content, so that an update from outside does not replace
+/// the field in which the owner is typing an answer.
+fn update_questions(model: &VecModel<QuestionRow>, questions: &[Question]) {
+    let rows = questions.iter().enumerate().map(|(i, question)| {
+        let options: Vec<SharedString> = question.options.iter().map(SharedString::from).collect();
+        let same = model.row_data(i).filter(|row| row.options.iter().eq(options.iter().cloned()));
+        QuestionRow {
+            id: question.id as i32,
+            text: question.body.as_str().into(),
+            options: same.map_or_else(|| ModelRc::new(VecModel::from(options)), |row| row.options),
+            answer: question.answer.as_str().into(),
+            chosen: question.options.iter().position(|o| *o == question.answer).map_or(-1, |place| place as i32),
+        }
+    });
+    update(model, rows.collect());
+}
+
+fn place_of(priority: Priority) -> i32 {
+    Priority::ALL.iter().position(|p| *p == priority).unwrap_or(0) as i32
+}
+
 fn project_row(project: &Project) -> ProjectRow {
     ProjectRow {
         id: project.id as i32,
@@ -432,6 +522,8 @@ fn card_row(card: &Card, hue: i32) -> CardRow {
         hue,
         notes: card.notes as i32,
         returned: card.returned(),
+        priority: place_of(card.priority),
+        needs_owner: card.needs_owner(),
     }
 }
 
