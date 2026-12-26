@@ -48,6 +48,13 @@ Leaving a field, including by closing the window, SHALL save it to the task the 
 - **WHEN** the owner edits a description and clicks another card
 - **THEN** the first task has the new text and the second one is unchanged
 
+### Requirement: Language
+The interface SHALL follow the language of Windows, with English where there is no translation, and the owner SHALL be able to choose another one in the project menu. The choice SHALL take effect at once, SHALL be remembered, and SHALL NOT affect agents or the content of the board.
+
+#### Scenario: Switching to Polish
+- **WHEN** the owner chooses *Polski*
+- **THEN** the interface is in Polish at once and after a restart, and the answers to agents stay the same
+
 ### Requirement: Failures
 A failed write SHALL be reported with its cause and a way to repeat it, and SHALL NOT lose what was typed.
 

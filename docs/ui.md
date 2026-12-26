@@ -36,6 +36,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 | Find | `Ctrl+F`, area chips |
 | Close the task | `Esc` or × |
 | Delete | Right-click or panel; *Undo* in the toast. Removed for good after a week |
+| Change the language | Project menu → *Language* |
 | Connect an agent | Project menu → *Copy command that connects an agent* |
 
 *Done* is ordered by itself, newest first.
@@ -57,4 +58,4 @@ An area takes one of twelve hues, derived from its name. If an alphabetically ea
 | Area | Obszar |
 | Overview | Opis projektu |
 
-The language follows Windows. `SHIVE_LANG=en` or `pl` overrides it.
+The language follows Windows until another one is chosen in the project menu → *Language*. Translations are gettext files in `crates/shive/lang`; a new language needs its file and a line in `language.rs`. For tests `SHIVE_LANG` replaces the language of Windows.

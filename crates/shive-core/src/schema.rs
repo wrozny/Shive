@@ -2,7 +2,8 @@ use rusqlite::{Connection, TransactionBehavior};
 
 /// Each entry upgrades the board by one version. Entries only ever add tables or columns,
 /// so an older Shive can keep working on a board that a newer one has upgraded.
-const MIGRATIONS: &[&str] = &["
+const MIGRATIONS: &[&str] = &[
+    "
     CREATE TABLE project (
         id INTEGER PRIMARY KEY,
         name TEXT NOT NULL,
@@ -44,7 +45,11 @@ const MIGRATIONS: &[&str] = &["
         body TEXT NOT NULL,
         PRIMARY KEY (project_id, area)
     ) WITHOUT ROWID;
-"];
+",
+    "
+    CREATE TABLE setting (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
+",
+];
 
 pub fn upgrade(db: &mut Connection) -> rusqlite::Result<()> {
     let version = |db: &Connection| db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0));

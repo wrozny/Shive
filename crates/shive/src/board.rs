@@ -3,8 +3,9 @@
 //! Moves and deletions change the shown board at once; the write follows on the storage
 //! thread, and the snapshot that comes back confirms it.
 
+use crate::language::{self, LANGUAGES};
 use crate::worker::{Event, Job, Snapshot, View, Worker};
-use crate::{App, AreaRow, CardRow, DigestRow, NoteRow, ProjectRow, State, ToastKind, ToastRow};
+use crate::{App, AreaRow, CardRow, DigestRow, LanguageRow, NoteRow, ProjectRow, State, ToastKind, ToastRow};
 use shive_core::{Author, Card, Error, NewTask, Note, Result, Status, Store, TaskEdit};
 use slint::{ComponentHandle, Model, ModelRc, VecModel, Weak};
 use std::{
@@ -61,6 +62,8 @@ impl Board {
         state.set_task_notes(model(&rows.task_notes));
         state.set_digests(model(&rows.digests));
         state.set_toasts(model(&rows.toasts));
+        let languages = LANGUAGES.map(|(code, name)| LanguageRow { code: code.into(), name: name.into() });
+        state.set_languages(ModelRc::new(VecModel::from(languages.to_vec())));
         Board {
             app: app.as_weak(),
             worker,
@@ -125,6 +128,15 @@ impl Board {
 
     pub fn edit_overview(&mut self, text: String) {
         self.in_project(move |store, project| store.set_overview(project, &text));
+    }
+
+    /// An empty code follows Windows.
+    pub fn choose_language(&mut self, code: String) {
+        let chosen = Some(code).filter(|c| !c.is_empty());
+        let Some(shown) = &mut self.shown else { return };
+        shown.language = chosen.clone();
+        self.render();
+        self.run(move |store| store.set_window_language(chosen.as_deref()));
     }
 
     // Filters
@@ -300,6 +312,9 @@ impl Board {
     fn render(&mut self) {
         let (Some(app), Some(shown)) = (self.app.upgrade(), &self.shown) else { return };
         let state = app.global::<State>();
+
+        language::apply(shown.language.as_deref());
+        state.set_language(shown.language.as_deref().unwrap_or_default().into());
 
         let hues = hues(shown);
         let hue = |area: &str| hues.get(area).copied().unwrap_or_default();

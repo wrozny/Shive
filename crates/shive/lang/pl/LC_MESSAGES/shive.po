@@ -140,3 +140,9 @@ msgstr "Cofnij"
 
 msgid "Paste it into a terminal to connect Claude Code."
 msgstr "Wklej je w terminalu, aby połączyć Claude Code."
+
+msgid "Language"
+msgstr "Język"
+
+msgid "Same as Windows"
+msgstr "Jak w Windows"

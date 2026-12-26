@@ -134,8 +134,13 @@ def mcp_search(env):
 
 @case
 def mcp_language(env):
-    """agent-mcp / Language: Polish board content comes back unchanged between English headings."""
+    """agent-mcp / Language: agents follow the conversation, and content stays as written.
+
+    Expected: the instructions tie board content to the language of the conversation; a Polish
+    task comes back unchanged between English headings.
+    """
     agent = env.agent(env.folder("Lang"))
+    assert "language the owner speaks with you" in agent.send("server/discover")["result"]["instructions"]
     [task] = plan(agent, "Dodać eksport żółtych zadań")
     assert f"## Next\n#{task} [core] Dodać eksport żółtych zadań" in agent.call("brief")
 
@@ -186,7 +191,7 @@ def mcp_protocol(env):
 
     legacy = env.agent(env.path / "P", modern=False)
     hello = legacy.send("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}})["result"]
-    assert hello["protocolVersion"] == "2025-06-18" and "language of the repository" in hello["instructions"]
+    assert hello["protocolVersion"] == "2025-06-18" and "brief" in hello["instructions"]
     legacy.raw('{"jsonrpc":"2.0","method":"notifications/initialized"}')
     assert "resultType" not in legacy.send("tools/list")["result"]
     legacy.raw("not json")

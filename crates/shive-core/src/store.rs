@@ -77,6 +77,21 @@ impl Store {
         Ok(self.db.transaction_with_behavior(TransactionBehavior::Immediate)?)
     }
 
+    /// Language chosen for the window; `None` follows Windows.
+    pub fn window_language(&self) -> Result<Option<String>> {
+        Ok(self.db.query_row("SELECT value FROM setting WHERE key = 'language'", [], |r| r.get(0)).optional()?)
+    }
+
+    pub fn set_window_language(&self, language: Option<&str>) -> Result<()> {
+        match language {
+            Some(language) => {
+                self.db.execute("REPLACE INTO setting (key, value) VALUES ('language', ?)", [language])?
+            }
+            None => self.db.execute("DELETE FROM setting WHERE key = 'language'", [])?,
+        };
+        Ok(())
+    }
+
     // Projects
 
     pub fn projects(&self) -> Result<Vec<Project>> {

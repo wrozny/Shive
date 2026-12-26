@@ -1,6 +1,7 @@
 // The boundary between the interface and Rust: `State` flows in, `Actions` flow out.
 
 export struct ProjectRow { id: int, name: string }
+export struct LanguageRow { code: string, name: string }
 export struct AreaRow { name: string, hue: int, open: int }
 export struct CardRow { id: int, title: string, area: string, hue: int, notes: int, returned: bool }
 export struct NoteRow { id: int, text: string, owner: bool }
@@ -12,6 +13,9 @@ export struct ToastRow { id: int, kind: ToastKind, detail: string, count: int }
 export global State {
     // False until the board has been read for the first time.
     in property <bool> loaded;
+    in property <[LanguageRow]> languages;
+    // Empty when the interface follows Windows.
+    in property <string> language;
     in property <[ProjectRow]> projects;
     // 0 when there is no project.
     in property <int> project-id;
@@ -51,6 +55,7 @@ export global Actions {
     callback remove-project();
     pure callback agent-command() -> string;
     callback command-copied();
+    callback choose-language(string);
 
     callback show-area(string);
     callback search(string);

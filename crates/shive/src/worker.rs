@@ -28,6 +28,7 @@ pub struct View {
 pub struct Snapshot {
     /// Number of the view request this answers.
     pub request: u64,
+    pub language: Option<String>,
     pub projects: Vec<Project>,
     pub project: Option<Project>,
     pub cards: Vec<Card>,
@@ -182,6 +183,7 @@ fn load(store: &Store, view: &View, request: u64) -> Result<Snapshot> {
     };
     let mut snapshot = Snapshot {
         request,
+        language: store.window_language()?,
         projects,
         project,
         cards: Vec::new(),

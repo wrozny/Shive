@@ -4077,6 +4077,7 @@ dependencies = [
  "shive-core",
  "slint",
  "slint-build",
+ "sys-locale",
 ]
 
 [[package]]

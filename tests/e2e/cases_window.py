@@ -255,3 +255,33 @@ def window_copy_agent_command(env):
     window.shortcut("v")
     expected = f'claude mcp add --scope user shive -- "{GUI.with_name("shive-mcp.exe")}"'
     window.wait(lambda: window.all("Search", "TextInput")[0].get("accessibleValue") == expected)
+
+
+@case
+def window_language(env):
+    """desktop-app / Language: the owner switches the language of the interface, and only that.
+
+    Steps: choose Polski in the project menu, restart the window, choose "Same as Windows"
+    (the suite sets SHIVE_LANG=en for it).
+    Expected: the interface changes at once and remembers the choice; answers to agents and the
+    content of the board stay as they were.
+    """
+    agent = env.agent(env.folder("Lang"))
+    plan(agent, "Stays as written")
+    before = agent.call("brief")
+
+    def choose(window, *path):
+        for label in path:
+            window.click(label, None)
+
+    window = env.window()
+    choose(window, "Project: Lang", "Language", "Polski")
+    window.shows("Do zrobienia", "List")
+    window.shows("Stays as written", "Button")
+    assert agent.call("brief") == before
+    window.process.kill()
+
+    window = env.window()
+    window.shows("Do zrobienia", "List")
+    choose(window, "Projekt: Lang", "Język", "Jak w Windows")
+    window.shows("To do", "List")

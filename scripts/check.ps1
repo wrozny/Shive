@@ -27,6 +27,13 @@ if ($Part -in 'All', 'Lint') {
     $polish = '[' + (-join (261, 263, 281, 322, 324, 347, 378, 380 | ForEach-Object { [char]$_ })) + ']'
     $english = Get-ChildItem crates, scripts, openspec -Recurse -File -Include *.rs, *.slint, *.ps1, *.md
     Test-Text 'code and documentation are in English' $polish ($english | Where-Object Name -ne 'spec.md')
+    $texts = $ui | Select-String -Pattern '@tr\("([^"]+)"' -AllMatches -Encoding utf8 |
+        ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
+    foreach ($file in Get-ChildItem crates\shive\lang\*\LC_MESSAGES\shive.po) {
+        $entries = Get-Content $file -Encoding utf8
+        $missing = $texts | Where-Object { $entries -cnotcontains "msgid `"$_`"" }
+        if ($missing) { Write-Host "FAILED: no translation in $file"; $missing | Write-Host; exit 1 }
+    }
     Invoke-Step 'format' { cargo fmt --all --check }
     Invoke-Step 'clippy' { cargo clippy --release --all-targets --locked -- -D warnings }
 }

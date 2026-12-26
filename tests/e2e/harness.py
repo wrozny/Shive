@@ -41,7 +41,7 @@ class Env:
         return folder
 
     def variables(self, **extra):
-        return {**os.environ, "SHIVE_HOME": str(self.home), **extra}
+        return {**os.environ, "SHIVE_HOME": str(self.home), "SHIVE_LANG": "en", **extra}
 
     def spawn(self, command, **options):
         child = subprocess.Popen(command, **options)
@@ -175,7 +175,7 @@ class Window:
     def __init__(self, env, visible):
         port = free_port()
         self.url = f"http://127.0.0.1:{port}/mcp"
-        extra = {"SLINT_MCP_PORT": str(port), "SHIVE_LANG": "en"}
+        extra = {"SLINT_MCP_PORT": str(port)}
         if not visible:
             extra["SLINT_BACKEND"] = "headless-software"
         self.process = env.spawn([str(GUI)], env=env.variables(**extra), stderr=subprocess.DEVNULL)

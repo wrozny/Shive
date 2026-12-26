@@ -4,7 +4,7 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 
 ## Simplicity
 
-- The board is the app. One window with a top bar, four columns and one panel. No settings, no wizards, no dialogs that block the board.
+- The board is the app. One window with a top bar, four columns and one panel. No settings screen, no wizards, no dialogs that block the board.
 - The panel always shows context: the selected task, or the project when nothing is selected.
 - Layout and hierarchy explain the screen. No secondary labels or descriptions where position and contrast are enough.
 - The most frequent actions need the fewest steps: adding a task is typing and Enter, accepting one is a single click.
@@ -33,6 +33,12 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 
 - Navigation never waits, never cancels running work and is never disabled. A newer request replaces an older one that has not been answered.
 - Updates from outside never move the focus, the scroll position or a text that is being edited.
+
+## Texts and languages
+
+- Every text of the interface is translatable and changes at once when the language changes. Languages are named in their own language.
+- What people and agents wrote is never translated.
+- Layouts leave room for longer words; long texts are cut with an ellipsis, not clipped.
 
 ## One language of interaction
 

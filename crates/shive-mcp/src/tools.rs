@@ -38,7 +38,8 @@ pub fn definitions() -> Value {
         tool(
             "add_tasks",
             false,
-            "Append tasks to the plan in working order. Each must be finishable and checkable on its own.",
+            "Append tasks to the plan in working order. Each must be finishable and checkable on its own. \
+             Use the language of the conversation.",
             &["tasks"],
             json!({
                 "tasks": {

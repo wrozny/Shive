@@ -17,8 +17,8 @@ const LEGACY: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05
 const INSTRUCTIONS: &str = "Shive is the shared task board of this project. Start every session with `brief`: \
 it replaces reading old tasks and most of the code. Then start_task, do the work, finish_task with a summary \
 written for an agent that will not read your diff. Notes marked `owner` are binding. The owner reviews \
-finished tasks; you cannot accept them yourself. Write tasks, notes, summaries and digests in the language \
-of the repository (its documentation and comments), whatever language you speak with the owner.";
+finished tasks; you cannot accept them yourself. Write tasks, notes, summaries and digests in the language the \
+owner speaks with you, whatever the repository uses; without a conversation match the existing tasks.";
 
 /// JSON-RPC error: code, message, optional data.
 type Failure = (i64, String, Option<Value>);

@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 
 mod board;
+mod language;
 mod worker;
 
 use board::Board;
@@ -20,10 +21,7 @@ fn with_board(action: impl FnOnce(&mut Board)) {
 
 fn main() -> Result<(), slint::PlatformError> {
     let app = App::new()?;
-    // The interface follows the language of Windows unless told otherwise.
-    if let Ok(language) = std::env::var("SHIVE_LANG") {
-        let _ = slint::select_bundled_translation(&language);
-    }
+    language::apply(None);
     let worker = worker::Worker::start(|event| {
         let _ = slint::invoke_from_event_loop(move || with_board(|b| b.handle(event)));
     });
@@ -65,6 +63,8 @@ fn connect(app: &App) {
     actions.on_remove_project(|| with_board(Board::remove_project));
     actions.on_agent_command(agent_command);
     actions.on_command_copied(|| with_board(|b| b.toast(ToastKind::CommandCopied, String::new(), None)));
+
+    actions.on_choose_language(|code| with_board(|b| b.choose_language(code.into())));
 
     actions.on_show_area(|area| with_board(|b| b.show_area(area.into())));
     actions.on_search(|query| with_board(|b| b.search(query.into())));

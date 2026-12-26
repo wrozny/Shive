@@ -7,15 +7,11 @@ How agents read and change the board, with as few tokens and as little memory as
 ## Requirements
 
 ### Requirement: Language
-Everything the server defines SHALL be in English. The server SHALL ask agents to write board content in the language of the repository, independent of the conversation, and SHALL return that content unchanged.
+Everything the server defines SHALL be in English. The server SHALL tell agents to write board content in the language of the conversation with the owner, independent of the repository, of Windows and of the interface. Board content SHALL be returned unchanged.
 
-#### Scenario: English repository, Polish conversation
-- **WHEN** an owner speaks Polish with an agent in a repository documented in English
-- **THEN** the instructions of the server tell the agent to write the tasks in English
-
-#### Scenario: Polish repository
-- **WHEN** an agent adds a task with a Polish title
-- **THEN** `brief` shows that title unchanged between English headings
+#### Scenario: Polish conversation, English repository
+- **WHEN** the owner speaks Polish with an agent in a repository documented in English
+- **THEN** the agent is told to write tasks in Polish, and `brief` shows them unchanged between English headings
 
 ### Requirement: Handoff through brief
 `brief` SHALL give an agent without prior knowledge enough to start working: overview, all owner notes in full, tasks in progress, returned tasks, next tasks, all areas with the first line of their digest, and the first line of every outcome that is not in a digest yet. It SHALL NOT contain task descriptions.

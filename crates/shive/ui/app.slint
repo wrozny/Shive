@@ -59,6 +59,21 @@ component TopBar inherits Rectangle {
                     MenuSeparator { }
                     MenuItem { title: @tr("Open folder…"); activated => { Actions.choose-folder(); } }
                     MenuItem { title: @tr("Copy command that connects an agent"); activated => { root.copy-command(); } }
+                    Menu {
+                        title: @tr("Language");
+                        MenuItem {
+                            title: @tr("Same as Windows");
+                            checkable: true;
+                            checked: State.language == "";
+                            activated => { Actions.choose-language(""); }
+                        }
+                        for language in State.languages: MenuItem {
+                            title: language.name;
+                            checkable: true;
+                            checked: language.code == State.language;
+                            activated => { Actions.choose-language(language.code); }
+                        }
+                    }
                     MenuSeparator { }
                     MenuItem {
                         title: @tr("Remove this project from Shive");
