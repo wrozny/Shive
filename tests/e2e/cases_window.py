@@ -4,7 +4,7 @@ import sqlite3
 import time
 
 from cases_mcp import plan
-from harness import BIN, GUI, case, close_window, cpu_seconds, memory_mb
+from harness import BIN, GUI, Frame, case, close_window, cpu_seconds, memory_mb
 
 
 @case
@@ -12,7 +12,7 @@ def window_starts_empty(env):
     """desktop-app / First start: without projects the window explains the next step.
 
     Steps: open the window on an empty board, then let an agent plan a task.
-    Expected: the welcome screen gives way to the new project without any action.
+    Expected: the start screen gives way to the new project without any action.
     """
     window = env.window()
     window.shows("Choose a project or connect an agent")
@@ -226,7 +226,7 @@ def visible_window_budget(env):
 def visible_window_close_saves(env):
     """desktop-app / Editing: closing the window saves the text that is being typed.
 
-    Steps: type a description in a real window and close it with the title bar button.
+    Steps: type a description in a real window and close it from outside, as Alt+F4 does.
     Expected: the process ends and the description is on the board.
     """
     agent = env.agent(env.folder("Close"))
@@ -243,7 +243,7 @@ def visible_window_close_saves(env):
 def window_copy_agent_command(env):
     """desktop-app / First start: the copied command registers the MCP server next to the app.
 
-    Steps: click "Copy agent command" on the welcome screen and paste into the search field.
+    Steps: click "Copy agent command" on the start screen and paste into the search field.
     Expected: a message confirms it; the text is a complete command with the path of the server.
     """
     window = env.window()
@@ -259,29 +259,207 @@ def window_copy_agent_command(env):
 
 @case
 def window_language(env):
-    """desktop-app / Language: the owner switches the language of the interface, and only that.
+    """desktop-app / Language: Windows decides at the first start only, afterwards the owner.
 
-    Steps: choose Polski in the project menu, restart the window, choose "Same as Windows"
-    (the suite sets SHIVE_LANG=en for it).
-    Expected: the interface changes at once and remembers the choice; answers to agents and the
-    content of the board stay as they were.
+    Steps: start on a Polish Windows, restart on an English one, choose English in the project
+    menu, restart on the Polish one, choose Polski on the start screen.
+    Expected: the first language stays until the owner chooses another, which applies at once and
+    after a restart; answers to agents and the content of the board stay as they were.
     """
     agent = env.agent(env.folder("Lang"))
     plan(agent, "Stays as written")
     before = agent.call("brief")
 
-    def choose(window, *path):
-        for label in path:
-            window.click(label, None)
-
-    window = env.window()
-    choose(window, "Project: Lang", "Language", "Polski")
+    window = env.window(windows_language="pl-PL")
     window.shows("Do zrobienia", "List")
+    window.process.kill()
+    window = env.window(windows_language="en-US")
+    window.shows("Do zrobienia", "List")
+    window.click("Projekt: Lang")
+    window.click("English")
+    window.shows("To do", "List")
     window.shows("Stays as written", "Button")
     assert agent.call("brief") == before
     window.process.kill()
 
-    window = env.window()
-    window.shows("Do zrobienia", "List")
-    choose(window, "Projekt: Lang", "Język", "Jak w Windows")
+    window = env.window(windows_language="pl-PL")
     window.shows("To do", "List")
+    window.click("Project: Lang")
+    window.click("Close project")
+    window.click("Polski")
+    window.shows("Ostatnie projekty", "List")
+
+
+@case
+def window_projects(env):
+    """desktop-app / Projects: projects are closed, listed, reopened and removed.
+
+    Steps: with two projects close the open one; let an agent add a third; restart; remove one
+    and undo; open another.
+    Expected: the start screen stays until a project is chosen, lists the one used last first,
+    and the board of a reopened project is unchanged.
+    """
+    agent = env.agent(env.folder("Alpha"))
+    plan(agent, "In alpha")
+    window = env.window()
+    window.shows("In alpha", "Button")
+    plan(env.agent(env.folder("Beta")), "In beta")
+    window.click("Project: Alpha")
+    window.click("Beta")
+    window.shows("In beta", "Button")
+    window.click("Project: Beta")
+    window.click("Close project")
+    window.shows("Recent projects", "List")
+    plan(env.agent(env.folder("Gamma")), "In gamma")
+    window.shows("Gamma", "Button")
+    window.process.kill()
+
+    window = env.window()
+    window.shows("Recent projects", "List")
+    top = lambda name: window.wait(lambda: window.all(name, "Button")[0])["absolutePosition"]["y"]
+    assert top("Beta") < top("Alpha"), "the project used last comes first"
+    before = agent.call("brief")
+    remove = min(window.all("Remove this project from Shive", "Button"), key=lambda e: abs(e["absolutePosition"]["y"] - top("Alpha")))
+    window.tool("click_element", elementHandle=remove["handle"])
+    window.hides("Alpha", "Button")
+    window.click("Undo")
+    window.shows("Recent projects", "List")
+    window.click("Alpha")
+    window.shows("In alpha", "Button", within="To do")
+    assert agent.call("brief") == before
+
+
+@case
+def window_remove_open_project(env):
+    """desktop-app / Projects: removing the open project leads to the start screen and back.
+
+    Steps: choose "Remove this project from Shive" in the project menu, then Undo.
+    Expected: the start screen without the project, then its board again.
+    """
+    plan(env.agent(env.folder("Only")), "Kept")
+    window = env.window()
+    window.click("Project: Only")
+    window.click("Remove this project from Shive")
+    window.shows("Choose a project or connect an agent")
+    window.hides("Only", "Button")
+    window.click("Undo")
+    window.shows("Kept", "Button", within="To do")
+
+
+@case
+def window_card_menu(env):
+    """desktop-app / Menus: the card menu works with the mouse and with the keyboard alone.
+
+    Steps: right-click a card and choose a column, then an area. Tab to the card, open the menu
+    with the menu key and leave it with Esc; open it again, press Down twice and Enter; once more
+    with Up, which is the last row, and Enter.
+    Expected: the card moves, changes its area, stays, moves and is deleted; the menu closes
+    every time.
+    """
+    agent = env.agent(env.folder("Menu"))
+    [task] = plan(agent, "Card")
+    plan(agent, "Other", area="ui")
+    window = env.window()
+    window.click("Card", button="Right")
+    window.click("To review", "Button")
+    window.shows("Card", "Button", within="To review")
+    window.hides("Delete task")
+
+    window.click("Card", button="Right")
+    window.tool("click_element", elementHandle=window.all("ui", "Button")[-1]["handle"])
+    window.wait(lambda: "[ui] Card" in agent.call("get_task", id=task))
+    window.hides("Delete task")
+
+    def by_keyboard(*keys):
+        # The card is the only one behind the field and "Other".
+        window.click("New task", "TextInput")
+        for key in (window.TAB, window.TAB, window.MENU):
+            window.key(key)
+        window.shows("Delete task")
+        for key in keys:
+            window.key(key)
+        window.hides("Delete task")
+
+    by_keyboard(window.ESCAPE)
+    window.shows("Card", "Button", within="To review")
+    by_keyboard(window.DOWN, window.DOWN, window.RETURN)
+    window.shows("Card", "Button", within="In progress")
+    by_keyboard(window.UP, window.RETURN)
+    window.hides("Card", "Button")
+    window.wait(lambda: "no task" in agent.refused("get_task", id=task))
+
+
+@case
+def window_long_menu(env):
+    """desktop-app / Menus: a menu that is taller than the window scrolls with the keyboard.
+
+    Steps: with 30 areas open the menu of a card and press Up, then Down.
+    Expected: the last row and then the first one are inside the window.
+    """
+    agent = env.agent(env.folder("Long"))
+    plan(agent, "Card")
+    for number in range(29):
+        plan(agent, "Filler", area=f"area {number}")
+    window = env.window()
+    window.click("Card", button="Right")
+
+    def visible(label):
+        # Rows that are scrolled out of the menu are not reported at all.
+        rows = window.all(label, "Button")
+        return any(0 <= row["absolutePosition"]["y"] <= 780 - row["size"]["height"] for row in rows)
+
+    window.key(window.UP)
+    window.wait(lambda: visible("Delete task"))
+    window.key(window.DOWN)
+    window.wait(lambda: visible("To do") and not visible("Delete task"))
+
+
+@case
+def window_title_bar(env):
+    """desktop-app / Window frame: the top bar maximizes, restores and closes the window.
+
+    Steps: click Maximize, then Restore; double-click the empty part of the bar twice; type a
+    description and click the close button.
+    Expected: the window changes its state each time, ends with exit code 0 and keeps the text.
+    """
+    agent = env.agent(env.folder("Bar"))
+    [task] = plan(agent, "Open end")
+    window = env.window()
+    window.click("Maximize")
+    window.click("Restore")
+    window.shows("Maximize")
+    for state in ("Restore", "Maximize"):
+        window.tool("click_element", elementHandle=window.grip(), action="DoubleClick")
+        window.shows(state)
+    window.click("Open end")
+    window.type("Description", "half a thought")
+    try:
+        window.click("Close window")
+    except OSError:
+        pass  # The process may end before it answers.
+    assert window.process.wait(timeout=5) == 0
+    assert "half a thought" in agent.call("get_task", id=task)
+
+
+@case
+def visible_window_frame(env):
+    """desktop-app / Window frame: Windows still moves, snaps and resizes the window without a frame.
+
+    Steps: open a real window; compare its area with the area the app draws; maximize it from
+    outside, as Win+Up does; restore it with the button; drag the top bar.
+    Expected: the app draws the whole window and shows its state; maximized it leaves the task
+    bar free; the drag is left to Windows, which brings snapping along.
+    """
+    plan(env.agent(env.folder("Frame")), "One")
+    window = env.window(visible=True)
+    frame = Frame(window.process)
+    outer, inner = frame.outer(), frame.inner()
+    assert (outer[2] - outer[0], outer[3] - outer[1]) == (inner[2], inner[3]), (outer, inner)
+    assert frame.style() & 0x00070000 == 0x00070000, "resizable, with minimize and maximize"
+    frame.maximize()
+    window.shows("Restore")
+    left, top, right, bottom = frame.work_area()
+    assert frame.inner()[2:] == (right - left, bottom - top), (frame.inner(), frame.work_area())
+    window.click("Restore")
+    window.wait(lambda: frame.outer() == outer)
+    assert frame.drag(620, 26), "dragging the top bar moves the window"

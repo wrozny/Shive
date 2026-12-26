@@ -1,0 +1,136 @@
+import { ListView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Label, Muted, Heading, Pressable, TextButton, IconButton } from "controls.slint";
+import { State, Actions, ProjectRow } from "state.slint";
+
+component ProjectItem inherits Pressable {
+    in property <ProjectRow> project;
+    label: root.project.name;
+    clicked => { Actions.open-project(root.project.id); }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 32px;
+                height: 32px;
+                border-radius: Theme.radius;
+                background: Theme.selected;
+                Heading { text: root.project.initial; }
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            Label {
+                text: root.project.name;
+                overflow: elide;
+            }
+            Muted {
+                text: root.project.root;
+                overflow: elide;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            IconButton {
+                label: @tr("Remove this project from Shive");
+                icon: @image-url("icons/trash.svg");
+                clicked => { Actions.remove-project(root.project.id); }
+            }
+        }
+    }
+}
+
+// Shown while no project is open.
+export component StartScreen inherits Rectangle {
+    callback copy-command();
+
+    property <length> pitch: 56px;
+
+    VerticalLayout {
+        width: 600px;
+        alignment: center;
+        spacing: 24px;
+        HorizontalLayout {
+            spacing: 16px;
+            Image {
+                source: @image-url("icons/shive.svg");
+                width: 56px;
+                height: 56px;
+                accessible-role: none;
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 4px;
+                Label {
+                    font-size: Theme.title;
+                    font-weight: 600;
+                    text: @tr("Choose a project or connect an agent");
+                }
+                Muted { text: @tr("A project is a folder. An agent working in one adds it by itself."); }
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 8px;
+            TextButton {
+                label: @tr("Open project…");
+                icon: @image-url("icons/folder.svg");
+                main: true;
+                clicked => { Actions.choose-folder(); }
+            }
+            TextButton {
+                label: @tr("Copy agent command");
+                icon: @image-url("icons/copy.svg");
+                clicked => { root.copy-command(); }
+            }
+        }
+        if State.projects.length > 0: VerticalLayout {
+            spacing: 8px;
+            Muted { text: @tr("Recent projects"); }
+            Rectangle {
+                height: min(State.projects.length * root.pitch + 8px, root.height - 260px);
+                border-radius: Theme.radius;
+                background: Theme.panel;
+                border-width: 1px;
+                border-color: Theme.border;
+                accessible-role: list;
+                accessible-label: @tr("Recent projects");
+                ListView {
+                    x: 4px;
+                    y: 4px;
+                    width: parent.width - 8px;
+                    height: parent.height - 8px;
+                    for project in State.projects: Rectangle {
+                        height: root.pitch;
+                        ProjectItem {
+                            x: 0;
+                            // Room for the scroll bar.
+                            width: parent.width - 14px;
+                            project: project;
+                        }
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 4px;
+            for language in State.languages: Pressable {
+                label: language.name;
+                height: Theme.control;
+                selected: language.code == State.language;
+                clicked => { Actions.choose-language(language.code); }
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    Label { text: language.name; }
+                }
+            }
+        }
+    }
+}

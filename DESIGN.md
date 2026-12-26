@@ -4,7 +4,7 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 
 ## Simplicity
 
-- The board is the app. One window with a top bar, four columns and one panel. No settings screen, no wizards, no dialogs that block the board.
+- The board is the app. One window with a top bar, four columns and one panel. Without an open project a start screen takes the place of the board. No settings screen, no wizards, no dialogs that block the board.
 - The panel always shows context: the selected task, or the project when nothing is selected.
 - Layout and hierarchy explain the screen. No secondary labels or descriptions where position and contrast are enough.
 - The most frequent actions need the fewest steps: adding a task is typing and Enter, accepting one is a single click.
@@ -37,6 +37,7 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 ## Texts and languages
 
 - Every text of the interface is translatable and changes at once when the language changes. Languages are named in their own language.
+- Windows decides the language at the first start only. From then on it changes only when the owner chooses another one.
 - What people and agents wrote is never translated.
 - Layouts leave room for longer words; long texts are cut with an ellipsis, not clipped.
 
@@ -68,13 +69,21 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 
 - Controls come from `controls.slint`. Of the standard widgets only `ScrollView` and `ListView` are used, with the thin Fluent scroll bar.
 - Buttons are plain or main. At most one main button is visible in an area.
-- Controls are 32 px high, the top bar 52 px. Spacing uses multiples of 2 px, corners have a radius of 6 or 8 px.
+- Controls are 32 px high, rows of a menu 28 px, the top bar 52 px. Spacing uses multiples of 2 px, corners have a radius of 6 or 8 px.
 - Keyboard focus is a clear ring in the text colour. Everything can be reached with Tab and used with Enter or Space.
 - Lists reserve room for the scroll bar, so content does not shift when it appears.
 
+### Window
+
+- The app draws its whole window; nothing of it comes from Windows. The top bar is also the title bar: its empty parts move the window, a double-click maximizes it.
+- Moving, resizing and snapping are left to Windows, so they feel as in every other app.
+- The window buttons are as monochrome as the rest of the chrome, the close button included.
+
 ### Menus
 
-- Choices and context menus use the menu of the toolkit (`ContextMenuArea`), which brings keyboard and accessibility support. Opening a menu does not change the selection.
+- Choices and context menus are a `Menu` from `menu.slint` with rows built on `Pressable`. The menu of the toolkit is not used, because it does not follow the theme.
+- A menu is flat: sections with a heading instead of submenus. The current choice has a check mark.
+- Every menu works with the keyboard: the menu key opens it, arrows move, Enter chooses, Esc closes. Opening a menu does not change the selection.
 - A drag shows where the card will land. Everything a drag can do is also in the context menu.
 
 ## Where messages go

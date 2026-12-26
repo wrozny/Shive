@@ -3,11 +3,26 @@ msgstr ""
 "Language: pl\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 
-msgid "Open folder…"
-msgstr "Otwórz folder…"
+msgid "Open project…"
+msgstr "Otwórz projekt…"
 
-msgid "Copy command that connects an agent"
-msgstr "Kopiuj polecenie łączące agenta"
+msgid "Close project"
+msgstr "Zamknij projekt"
+
+msgid "Recent projects"
+msgstr "Ostatnie projekty"
+
+msgid "Minimize"
+msgstr "Minimalizuj"
+
+msgid "Maximize"
+msgstr "Maksymalizuj"
+
+msgid "Restore"
+msgstr "Przywróć"
+
+msgid "Close window"
+msgstr "Zamknij okno"
 
 msgid "Remove this project from Shive"
 msgstr "Usuń ten projekt z Shive"
@@ -143,6 +158,3 @@ msgstr "Wklej je w terminalu, aby połączyć Claude Code."
 
 msgid "Language"
 msgstr "Język"
-
-msgid "Same as Windows"
-msgstr "Jak w Windows"

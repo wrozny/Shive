@@ -37,6 +37,11 @@ export component Pressable inherits Rectangle {
     in property <color> base: transparent;
     in property <color> outline: transparent;
     callback clicked();
+    callback focused();
+    // Right click or the menu key, with the position for the menu.
+    callback menu-requested(length, length);
+
+    forward-focus: scope;
 
     accessible-role: button;
     accessible-label: root.label;
@@ -50,10 +55,17 @@ export component Pressable inherits Rectangle {
 
     scope := FocusScope {
         focus-on-click: false;
-        focus-gained => { Focus.epoch += 1; }
+        focus-gained => {
+            Focus.epoch += 1;
+            root.focused();
+        }
         key-pressed(event) => {
             if event.text == Key.Return || event.text == Key.Space {
                 root.clicked();
+                return accept;
+            }
+            if event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift) {
+                root.menu-requested(root.width / 2, root.height / 2);
                 return accept;
             }
             reject
@@ -64,6 +76,9 @@ export component Pressable inherits Rectangle {
         pointer-event(event) => {
             if event.kind == PointerEventKind.down {
                 Focus.release();
+            }
+            if event.kind == PointerEventKind.up && event.button == PointerEventButton.right {
+                root.menu-requested(self.mouse-x, self.mouse-y);
             }
         }
         clicked => { root.clicked(); }

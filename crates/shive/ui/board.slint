@@ -1,6 +1,7 @@
 import { ListView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { Label, Muted, Heading, Icon, Dot, Pressable, Field } from "controls.slint";
+import { Menu, MenuItem, MenuHeading, MenuSeparator } from "menu.slint";
 import { State, Actions, CardRow } from "state.slint";
 
 // The card under the cursor while it is dragged. Positions are relative to the window.
@@ -49,49 +50,82 @@ component CardBody inherits Rectangle {
     }
 }
 
+component CardMenu inherits Menu {
+    in property <CardRow> card;
+    in property <int> column;
+    property <[string]> columns: [@tr("To do"), @tr("In progress"), @tr("To review"), @tr("Done")];
+    rows: root.columns.length + State.areas.length + 1;
+
+    MenuHeading { text: @tr("Move to"); }
+    for name[i] in root.columns: MenuItem {
+        index: i;
+        label: name;
+        checked: i == root.column;
+        chosen => {
+            if i != root.column {
+                Actions.move(root.card.id, i);
+            }
+        }
+    }
+    MenuSeparator { }
+    MenuHeading { text: @tr("Area"); }
+    for area[i] in State.areas: MenuItem {
+        index: root.columns.length + i;
+        label: area.name;
+        dotted: true;
+        hue: area.hue;
+        checked: area.name == root.card.area;
+        chosen => {
+            if area.name != root.card.area {
+                Actions.edit-area(root.card.id, area.name);
+            }
+        }
+    }
+    MenuSeparator { }
+    MenuItem {
+        index: root.rows - 1;
+        label: @tr("Delete task");
+        icon: @image-url("icons/trash.svg");
+        chosen => { Actions.delete-task(root.card.id); }
+    }
+}
+
 component Card inherits Rectangle {
     in property <CardRow> card;
     in property <int> column;
 
-    ContextMenuArea {
-        Menu {
-            Menu {
-                title: @tr("Move to");
-                MenuItem { title: @tr("To do"); enabled: root.column != 0; activated => { Actions.move(root.card.id, 0); } }
-                MenuItem { title: @tr("In progress"); enabled: root.column != 1; activated => { Actions.move(root.card.id, 1); } }
-                MenuItem { title: @tr("To review"); enabled: root.column != 2; activated => { Actions.move(root.card.id, 2); } }
-                MenuItem { title: @tr("Done"); enabled: root.column != 3; activated => { Actions.move(root.card.id, 3); } }
-            }
-            Menu {
-                title: @tr("Area");
-                for area in State.areas: MenuItem {
-                    title: area.name;
-                    enabled: area.name != root.card.area;
-                    activated => { Actions.edit-area(root.card.id, area.name); }
-                }
-            }
-            MenuSeparator { }
-            MenuItem { title: @tr("Delete task"); activated => { Actions.delete-task(root.card.id); } }
+    property <length> menu-x;
+    property <length> menu-y;
+
+    menu := CardMenu {
+        x: root.menu-x;
+        y: root.menu-y;
+        card: root.card;
+        column: root.column;
+    }
+
+    DragArea {
+        data: Actions.drag-data(root.card.id);
+        allow-move: true;
+        property <bool> in-flight: self.dragging;
+        changed in-flight => {
+            Drag.active = self.in-flight;
+            Drag.title = root.card.title;
         }
 
-        DragArea {
-            data: Actions.drag-data(root.card.id);
-            allow-move: true;
-            property <bool> in-flight: self.dragging;
-            changed in-flight => {
-                Drag.active = self.in-flight;
-                Drag.title = root.card.title;
+        Pressable {
+            label: root.card.title;
+            selected: State.task-id == root.card.id;
+            base: Theme.card;
+            outline: Theme.border;
+            opacity: parent.dragging ? 0.4 : 1;
+            clicked => { Actions.open-task(root.card.id); }
+            menu-requested(x, y) => {
+                root.menu-x = x;
+                root.menu-y = y;
+                menu.show();
             }
-
-            Pressable {
-                label: root.card.title;
-                selected: State.task-id == root.card.id;
-                base: Theme.card;
-                outline: Theme.border;
-                opacity: parent.dragging ? 0.4 : 1;
-                clicked => { Actions.open-task(root.card.id); }
-                CardBody { card: root.card; }
-            }
+            CardBody { card: root.card; }
         }
     }
 }

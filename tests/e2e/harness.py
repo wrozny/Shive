@@ -51,8 +51,8 @@ class Env:
     def agent(self, cwd, modern=True):
         return Agent(self, cwd, modern)
 
-    def window(self, visible=False):
-        return Window(self, visible)
+    def window(self, visible=False, windows_language="en"):
+        return Window(self, visible, windows_language)
 
     def close(self):
         for child in self._children:
@@ -128,9 +128,9 @@ class Agent:
         raise AssertionError(f"{tool} should have been refused, got: {text}")
 
 
-def close_window(process):
-    """Closes the top-level window of a process the way the owner does."""
-    user32, closed = ctypes.windll.user32, []
+def window_of(process):
+    """Handle of the top-level window of a process."""
+    user32, found = ctypes.windll.user32, []
 
     @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
     def visit(window, _):
@@ -138,11 +138,74 @@ def close_window(process):
         user32.GetWindowThreadProcessId(window, ctypes.byref(owner))
         # Windows without a title belong to the window library, not to the owner.
         if owner.value == process.pid and user32.IsWindowVisible(window) and user32.GetWindowTextLengthW(window):
-            closed.append(user32.PostMessageW(window, 0x0010, 0, 0))  # WM_CLOSE
+            found.append(window)
         return True
 
     user32.EnumWindows(visit, 0)
-    assert closed, "the process has no visible window"
+    assert found, "the process has no visible window"
+    return found[0]
+
+
+def close_window(process):
+    """Closes the window of a process the way Windows does, for example on Alt+F4."""
+    ctypes.windll.user32.PostMessageW(window_of(process), 0x0010, 0, 0)  # WM_CLOSE
+
+
+class Frame:
+    """The window of a process as Windows sees it. Works with messages, never with the real mouse."""
+
+    def __init__(self, process):
+        self.user32, self.window = ctypes.windll.user32, window_of(process)
+        self.user32.SetProcessDPIAware()
+
+    def _area(self, query, *arguments):
+        area = wintypes.RECT()
+        assert query(*arguments, ctypes.byref(area)), ctypes.WinError()
+        return area.left, area.top, area.right, area.bottom
+
+    def outer(self):
+        return self._area(self.user32.GetWindowRect, self.window)
+
+    def inner(self):
+        return self._area(self.user32.GetClientRect, self.window)
+
+    def work_area(self):
+        area = wintypes.RECT()
+        assert self.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(area), 0)  # SPI_GETWORKAREA
+        return area.left, area.top, area.right, area.bottom
+
+    def style(self):
+        return self.user32.GetWindowLongW(self.window, -16)  # GWL_STYLE
+
+    def maximize(self):
+        self.user32.PostMessageW(self.window, 0x0112, 0xF030, 0)  # WM_SYSCOMMAND, SC_MAXIMIZE
+
+    def drag(self, x, y):
+        """Drags a point of the window and tells whether the app left the move to Windows.
+
+        It then lets go of the mouse before the button is up. Windows itself only follows a
+        button that is really pressed, so the window stays where it is.
+        """
+        released = []
+        report = ctypes.WINFUNCTYPE(None, *[wintypes.HANDLE] * 3, *[wintypes.LONG] * 2, *[wintypes.DWORD] * 2)(
+            lambda *event: released.append(event)
+        )
+        owner = wintypes.DWORD()
+        self.user32.GetWindowThreadProcessId(self.window, ctypes.byref(owner))
+        self.user32.SetWinEventHook.restype = wintypes.HANDLE
+        # EVENT_SYSTEM_CAPTUREEND
+        hook = self.user32.SetWinEventHook(0x0009, 0x0009, None, report, owner.value, 0, 0)
+        assert hook, "no events from Windows"
+        # The app only knows the pointer from its moves, so one comes before the press.
+        moves = [(0x0200, 1, x + 5 * step) for step in range(1, 12)]
+        for message, button, left in [(0x0200, 0, x), (0x0201, 1, x), *moves]:
+            self.user32.PostMessageW(self.window, message, button, y << 16 | left)
+            time.sleep(0.03)
+            self.user32.PeekMessageW(ctypes.byref(wintypes.MSG()), None, 0, 0, 1)
+        self.user32.UnhookWinEvent(wintypes.HANDLE(hook))
+        self.user32.PostMessageW(self.window, 0x001F, 0, 0)  # WM_CANCELMODE
+        self.user32.PostMessageW(self.window, 0x0202, 0, y << 16 | x)  # WM_LBUTTONUP
+        return bool(released)
 
 
 class _Counters(ctypes.Structure):
@@ -171,11 +234,12 @@ class Window:
     """
 
     RETURN, ESCAPE, CONTROL = "\n", "\x1b", "\x11"
+    TAB, UP, DOWN, MENU = "\t", "\uf700", "\uf701", "\uf735"
 
-    def __init__(self, env, visible):
+    def __init__(self, env, visible, windows_language):
         port = free_port()
         self.url = f"http://127.0.0.1:{port}/mcp"
-        extra = {"SLINT_MCP_PORT": str(port)}
+        extra = {"SLINT_MCP_PORT": str(port), "SHIVE_LANG": windows_language}
         if not visible:
             extra["SLINT_BACKEND"] = "headless-software"
         self.process = env.spawn([str(GUI)], env=env.variables(**extra), stderr=subprocess.DEVNULL)
@@ -233,9 +297,16 @@ class Window:
     def hides(self, label, role=None, within=None):
         self.wait(lambda: not self.all(label, role, within))
 
-    def click(self, label, role="Button"):
+    def click(self, label, role="Button", **how):
+        """Clicks an element, with `button="Right"` for its menu."""
         element = self.wait(lambda: self.all(label, role)[0])
-        self.tool("click_element", elementHandle=element["handle"])
+        self.tool("click_element", elementHandle=element["handle"], **how)
+
+    def grip(self):
+        """The empty part of the top bar. It has no name, because it is not a control."""
+        query = [{"matchDescendants": True}, {"matchElementId": "TopBar::grip"}]
+        found = self.tool("query_element_descendants", elementHandle=self.root, queryStack=query, findAll=True)
+        return found["elementHandles"][0]
 
     def drag(self, label, x, y):
         element = self.wait(lambda: self.all(label, "Button")[0])

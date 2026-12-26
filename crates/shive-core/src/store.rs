@@ -77,26 +77,23 @@ impl Store {
         Ok(self.db.transaction_with_behavior(TransactionBehavior::Immediate)?)
     }
 
-    /// Language chosen for the window; `None` follows Windows.
+    /// Language of the window; `None` until its first start.
     pub fn window_language(&self) -> Result<Option<String>> {
         Ok(self.db.query_row("SELECT value FROM setting WHERE key = 'language'", [], |r| r.get(0)).optional()?)
     }
 
-    pub fn set_window_language(&self, language: Option<&str>) -> Result<()> {
-        match language {
-            Some(language) => {
-                self.db.execute("REPLACE INTO setting (key, value) VALUES ('language', ?)", [language])?
-            }
-            None => self.db.execute("DELETE FROM setting WHERE key = 'language'", [])?,
-        };
+    pub fn set_window_language(&self, language: &str) -> Result<()> {
+        self.db.execute("REPLACE INTO setting (key, value) VALUES ('language', ?)", [language])?;
         Ok(())
     }
 
     // Projects
 
+    /// All projects, the one used last first. A project counts as used when it is added.
     pub fn projects(&self) -> Result<Vec<Project>> {
         let mut q = self.db.prepare_cached(
-            "SELECT id, name, root, overview FROM project WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE, id",
+            "SELECT id, name, root, overview FROM project WHERE deleted_at IS NULL \
+             ORDER BY max(opened_at, created_at * 1000) DESC, id DESC",
         )?;
         Ok(q.query_map([], project)?.collect::<rusqlite::Result<_>>()?)
     }
@@ -124,16 +121,25 @@ impl Store {
         created.ok_or_else(|| Error::Storage("project was not saved".into()))
     }
 
-    /// Remembers that the owner looked at this project, see [`Store::recent_project`].
-    pub fn mark_opened(&self, project: i64) -> Result<()> {
-        self.db.execute("UPDATE project SET opened_at = unixepoch('subsec') * 1000 WHERE id = ?", [project])?;
-        Ok(())
+    /// Remembers what the window shows: a project, or the start screen for `None`.
+    pub fn set_shown_project(&mut self, project: Option<i64>) -> Result<()> {
+        let tx = self.write()?;
+        tx.execute(
+            "REPLACE INTO setting (key, value) VALUES ('project', ?)",
+            [project.unwrap_or_default().to_string()],
+        )?;
+        tx.execute("UPDATE project SET opened_at = unixepoch('subsec') * 1000 WHERE id = ?", [project])?;
+        Ok(tx.commit()?)
     }
 
-    /// The project the owner looked at last, or the newest one if none was ever opened.
-    pub fn recent_project(&self) -> Result<Option<i64>> {
-        let sql = "SELECT id FROM project WHERE deleted_at IS NULL ORDER BY opened_at DESC, id DESC LIMIT 1";
-        Ok(self.db.query_row(sql, [], |r| r.get(0)).optional()?)
+    /// What the window showed last. Before it showed anything this is the project used last,
+    /// so the first one that an agent adds opens by itself.
+    pub fn shown_project(&self) -> Result<Option<i64>> {
+        let sql = "SELECT value FROM setting WHERE key = 'project'";
+        match self.db.query_row(sql, [], |r| r.get::<_, String>(0)).optional()? {
+            Some(id) => Ok(id.parse().ok().filter(|id| *id != 0)),
+            None => Ok(self.projects()?.first().map(|p| p.id)),
+        }
     }
 
     pub fn set_overview(&self, project: i64, overview: &str) -> Result<()> {
