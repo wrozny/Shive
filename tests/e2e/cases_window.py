@@ -115,8 +115,8 @@ def window_drag_moves_cards(env):
     plan(agent, *[f"Task {number}" for number in range(1, 13)])
     for task in plan(agent, "Upper", "Lower"):
         agent.call("start_task", id=task)
-    # Four times slower, so that a busy machine sees the cards on their way as well.
-    window = env.window(SLINT_SLOW_ANIMATIONS="4")
+    # Slower, so that a busy machine sees the cards on their way, but done before the drag ends.
+    window = env.window(SLINT_SLOW_ANIMATIONS="2")
     window.shows("Lower", "Button")
     before = {name: window.top(name) for name in ("Task 2", "Task 3", "Lower")}
     assert window.top("Task 10") is None
@@ -339,8 +339,8 @@ def window_copy_agent_command(env):
 def window_language(env):
     """desktop-app / Language: Windows decides at the first start only, afterwards the owner.
 
-    Steps: start on a Polish Windows, restart on an English one, choose English in the project
-    menu, restart on the Polish one, choose Polski on the start screen.
+    Steps: start on a Polish Windows, restart on an English one, choose English in the settings
+    of the project menu, restart on the Polish one, choose Polski in those of the start screen.
     Expected: the first language stays until the owner chooses another, which applies at once and
     after a restart; answers to agents and the content of the board stay as they were.
     """
@@ -354,7 +354,12 @@ def window_language(env):
     window = env.window(windows_language="en-US")
     window.shows("Do zrobienia", "List")
     window.click("Projekt: Lang")
+    window.hides("English")
+    window.click("Ustawienia")
+    window.click("Język", "Combobox")
     window.click("English")
+    window.shows("Settings", "Groupbox")
+    window.key(window.ESCAPE)
     window.shows("To do", "List")
     window.shows("Stays as written", "Button")
     assert agent.call("brief") == before
@@ -364,7 +369,12 @@ def window_language(env):
     window.shows("To do", "List")
     window.click("Project: Lang")
     window.click("Close project")
+    window.shows("Settings", "Button")
+    window.hides("Polski")
+    window.click("Settings")
+    window.click("Language", "Combobox")
     window.click("Polski")
+    window.click("Zamknij")
     window.shows("Ostatnie projekty", "List")
 
 
@@ -383,6 +393,7 @@ def window_projects(env):
     window.shows("In alpha", "Button")
     plan(env.agent(env.folder("Beta")), "In beta")
     window.click("Project: Alpha")
+    window.click("Recent projects")
     window.click("Beta")
     window.shows("In beta", "Button")
     window.click("Project: Beta")
@@ -405,6 +416,165 @@ def window_projects(env):
     window.click("Alpha")
     window.shows("In alpha", "Button", within="To do")
     assert agent.call("brief") == before
+
+
+@case
+def window_recent_projects(env):
+    """desktop-app / Projects: the project menu offers ten projects beside it and leads to all of them.
+
+    Steps: with ten projects point at "Recent projects", at another row and click it again; add
+    two more; choose the second project of the list with the keyboard alone, after a detour with
+    Left; open the full list and choose the oldest.
+    Expected: the list opens and closes beside the menu, which stays; "More projects…" is offered
+    only once there are more than ten; the list has the ten used last, the dialog all twelve; the
+    chosen project opens and dialog and menu are gone.
+    """
+    def add(numbers):
+        for number in numbers:
+            plan(env.agent(env.folder(f"Project {number:02}")), f"Task {number:02}")
+
+    def listed():
+        """Numbers of the projects in the list, from top to bottom."""
+        rows = [(row["absolutePosition"]["y"], n) for n in range(1, 13) for row in window.all(f"Project {n:02}", "Button")]
+        return [n for _, n in sorted(rows)]
+
+    add(range(1, 11))
+    window = env.window()
+    window.click("Project: Project 10")
+    window.shows("Settings", "Button")
+    assert listed() == [], "the list is closed at first"
+    window.hover("Recent projects")
+    window.wait(lambda: sorted(listed()) == list(range(1, 11)))
+    window.hides("More projects…")
+    window.hover("Copy agent command")
+    window.wait(lambda: not listed())
+    window.click("Recent projects")
+    window.wait(listed)
+    window.shows("Settings", "Button")
+    assert window.span(window.all("Settings", "Button")[0])[1] <= window.span(window.all("Project 05", "Button")[0])[0]
+    window.key(window.ESCAPE)
+    window.hides("Settings", "Button")
+
+    add([11, 12])
+    window.click("Project: Project 10")
+    window.key(window.DOWN)
+    window.key(window.DOWN)
+    window.key(window.RIGHT)
+    window.shows("More projects…", "Button")
+    window.key(window.LEFT)
+    window.hides("More projects…")
+    window.key(window.RETURN)
+    window.shows("More projects…", "Button")
+    recent = window.wait(listed)
+    assert len(recent) == 10, recent
+    window.key(window.DOWN)
+    window.key(window.RETURN)
+    window.shows(f"Task {recent[1]:02}", "Button")
+    window.hides("More projects…")
+
+    def open_all():
+        window.click(f"Project: Project {recent[1]:02}")
+        window.click("Recent projects")
+        window.click("More projects…")
+        window.shows("Recent projects", "Groupbox")
+        window.hides("More projects…")
+
+    open_all()
+    window.hides("Remove this project from Shive")
+    window.key(window.ESCAPE)
+    window.hides("Recent projects", "Groupbox")
+    open_all()
+    oldest = min(set(range(1, 13)) - set(recent))
+    row = window.wait(lambda: window.all(f"Project {recent[1]:02}", "Button")[0])
+    window.tool("scroll_element", elementHandle=row["handle"], deltaY=-3000)
+    window.click(f"Project {oldest:02}")
+    window.shows(f"Task {oldest:02}", "Button")
+    window.hides("Recent projects", "Groupbox")
+
+
+@case
+def window_settings(env):
+    """desktop-app / Settings: they open above the board and leave it as it was.
+
+    Steps: select a task; open the settings with the keyboard as the last row of the project menu;
+    choose a language with the keyboard; choose another one with the mouse; press Esc in the open
+    list and once more; open the settings again and click beside the card.
+    Expected: they are part of the only window, the keyboard stays within them, Esc closes the
+    list first, each way closes the settings, and the task is still selected.
+    """
+    plan(env.agent(env.folder("Set")), "Chosen")
+    window = env.window()
+    window.click("Chosen")
+    window.shows("Description", "TextInput")
+    window.click("Project: Set")
+    window.shows("Settings", "Button")
+    window.key(window.UP)
+    window.key(window.RETURN)
+    window.shows("Settings", "Groupbox")
+    window.shows("Personalization", "Button")
+    window.hides("Settings", "Button")
+    assert len(window.tool("list_windows")["windowHandles"]) == 1
+    # Close, Personalization, Language, Theme, and round to Language again.
+    for _ in range(7):
+        window.key(window.TAB)
+    window.key(window.RETURN)
+    window.shows("Polski", "Button")
+    for key in (window.DOWN, window.DOWN, window.RETURN):
+        window.key(key)
+    window.shows("Ustawienia", "Groupbox")
+    window.hides("English", "Button")
+
+    window.click("Język", "Combobox")
+    window.click("English")
+    window.shows("Settings", "Groupbox")
+    window.click("Theme", "Combobox")
+    window.shows("Dark", "Button")
+    window.key(window.ESCAPE)
+    window.hides("Dark", "Button")
+    window.shows("Settings", "Groupbox")
+    window.key(window.ESCAPE)
+    window.hides("Settings", "Groupbox")
+    window.shows("Description", "TextInput")
+
+    window.click("Project: Set")
+    window.click("Settings")
+    window.shows("Settings", "Groupbox")
+    window.click("To do", "List")  # Its middle is beside the card, which is above it.
+    window.hides("Settings", "Groupbox")
+    window.shows("Description", "TextInput")
+
+
+@case
+def window_theme(env):
+    """desktop-app / Theme: the owner chooses light, dark or the theme of Windows.
+
+    Steps: choose Dark, restart, choose Light, then "Same as Windows".
+    Expected: the window changes at once each time and is still dark after the restart; in the end
+    it looks as before the first choice.
+    """
+    plan(env.agent(env.folder("Look")), "One")
+    window = env.window()
+
+    def choose(theme):
+        window.click("Project: Look")
+        window.click("Settings")
+        window.click("Theme", "Combobox")
+        window.click(theme)
+        window.wait(lambda: window.all("Theme", "Combobox")[0]["accessibleValue"] == theme)
+        window.key(window.ESCAPE)
+
+    window.shows("One", "Button")
+    original = window.dark()
+    choose("Dark")
+    window.wait(window.dark)
+    time.sleep(0.3)
+    window.process.kill()
+    window = env.window()
+    window.wait(window.dark)
+    choose("Light")
+    window.wait(lambda: not window.dark())
+    choose("Same as Windows")
+    window.wait(lambda: window.dark() == original)
 
 
 @case
@@ -541,3 +711,29 @@ def visible_window_frame(env):
     window.click("Restore")
     window.wait(lambda: frame.outer() == outer)
     assert frame.drag(620, 26), "dragging the top bar moves the window"
+
+
+@case
+def visible_window_minimize(env):
+    """desktop-app / Window frame: the minimize button hides the window until the owner wants it back.
+
+    Steps: open a real window and click Minimize with messages of Windows, as only they lead to
+    the fault that was reported; restore it from outside, as a click on the task bar does; do both
+    five times, and again while the window is maximized.
+    Expected: Windows reports it as minimized each time, and it returns with its old size.
+    """
+    plan(env.agent(env.folder("Small")), "One")
+    window = env.window(visible=True)
+    window.shows("One", "Button")
+    frame = Frame(window.process)
+    for state in ("Maximize", "Restore"):
+        window.shows(state)
+        before = frame.outer()
+        for _ in range(5):
+            frame.click(frame.inner()[2] - 115, 26)  # Minimize is the first of three buttons.
+            window.wait(frame.minimized, seconds=2)
+            frame.restore()
+            window.wait(lambda: not frame.minimized() and frame.outer() == before)
+        window.shows("One", "Button")
+        if state == "Maximize":
+            window.click("Maximize")

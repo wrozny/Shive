@@ -5,6 +5,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 ![Light theme](images/board-light.png)
 ![Dark theme](images/board-dark.png)
 ![Start screen](images/start-light.png)
+![Settings](images/settings-light.png)
 
 ## Window
 
@@ -18,14 +19,20 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 | Panel, 380 px | `panel.slint` | The selected task or the project |
 | Toasts | `toasts.slint` | Bottom right corner |
 | Menus | `menu.slint` | 260 px wide, moved to stay inside the window, scrolling when taller than it |
+| Dialogs | `dialog.slint` | Card above everything below the top bar, which is dimmed |
+| Settings | `settings.slint` | Dialog of 760 × 480 px, tabs on the left, one row per setting |
+| Drop-down list | `select.slint` | Field with the current option, opens a menu of its width |
+| Projects | `projects.slint` | The list of all projects, on the start screen and as a dialog of 520 px |
 
 `state.slint` is the boundary to Rust: `State` flows in, `Actions` flow out.
 
 ## Screens and states
 
 - **Start** – pulsing placeholder cards until the board is read, usually for less than a frame.
-- **Start screen** – logo, *Open project…*, *Copy agent command*, the recent projects with their folders, and the languages. The first project an agent adds opens by itself; later ones only join the list.
-- **Project menu** – *Open project…*, *Close project*, recent projects, language, *Copy agent command*, *Remove this project from Shive*.
+- **Start screen** – logo, *Open project…*, *Copy agent command*, the recent projects with their folders, and *Settings*. The first project an agent adds opens by itself; later ones only join the list.
+- **Project menu** – *Open project…*, *Recent projects*, *Close project*, *Copy agent command*, *Remove this project from Shive*, *Settings*.
+- **Recent projects** – list beside the project menu: the ten projects used last, and *More projects…* when there are more, which opens the list of all of them as a dialog. Opens by pointing or clicking.
+- **Settings** – dialog with the tab *Personalization*: language, and theme (*Same as Windows*, *Light*, *Dark*).
 - **Card menu** – *Move to* with the four columns, *Area* with all areas, *Delete task*.
 - **Project panel** – name and folder, standing notes for agents, overview, one digest per area.
 - **Task panel** – area, number, delete, close; title; *Accept* and *Send back* for finished tasks; outcome and files written by the agent; description; notes.
@@ -36,7 +43,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 | Action | How |
 | --- | --- |
 | Add a task | Type above *To do*, Enter. It joins the selected area. `Ctrl+N` focuses the field |
-| Open or change the project | Project menu, or the list on the start screen |
+| Open or change the project | Project menu → *Open project…* or *Recent projects*, or the list on the start screen |
 | Close the project | Project menu → *Close project*. The next start shows the start screen as well |
 | Move or reorder | Drag, or right-click → a column |
 | Change the area | Right-click → an area, or edit it in the panel |
@@ -46,14 +53,16 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 | Close the task | `Esc` or × |
 | Delete | Right-click or panel; *Undo* in the toast. Removed for good after a week |
 | Remove a project | Project menu, or the bin on the start screen; *Undo* in the toast |
-| Change the language | Project menu, or the bottom of the start screen |
+| Change the language | *Settings*, the last row of the project menu and a button on the start screen |
+| Change the theme | *Settings* → *Theme* |
+| Close a dialog | `Esc`, ×, or a click beside it |
 | Connect an agent | *Copy agent command* in the project menu or on the start screen |
 
 *Done* is ordered by itself, newest first.
 
 ## Tokens
 
-All in `theme.slint`. Surfaces from back to front: `board`, `panel`, `card`, and `field` for text input. Text: `text`, `muted`. Overlays: `hover` 7 %, `selected` 12 %, `pressed` 18 %. Signals: `error`, `warning`, `info`. Durations: `quick` 120 ms for states, `glide` 160 ms for cards that change their place. Sizes: text 13 px, small 12 px, title 18 px, control 32 px, menu row 28 px, radius 8 px. Font: the Windows system font.
+All in `theme.slint`. Surfaces from back to front: `board`, `panel`, `card`, and `field` for text input. Behind a dialog: `scrim`, black with 50 %. Text: `text`, `muted`. Overlays: `hover` 7 %, `selected` 12 %, `pressed` 18 %. Signals: `error`, `warning`, `info`. Durations: `quick` 120 ms for states, `glide` 160 ms for cards that change their place. Sizes: text 13 px, small 12 px, title 18 px, control 32 px, menu row 28 px, radius 8 px. Font: the Windows system font.
 
 An area takes one of twelve hues, derived from its name. If an alphabetically earlier area already has that hue, the next free one is used.
 
@@ -68,6 +77,8 @@ An area takes one of twelve hues, derived from its name. If an alphabetically ea
 | Area | Obszar |
 | Overview | Opis projektu |
 | Open project… / Close project | Otwórz projekt… / Zamknij projekt |
-| Recent projects | Ostatnie projekty |
+| Recent projects / More projects… | Ostatnie projekty / Więcej projektów… |
+| Settings / Personalization | Ustawienia / Personalizacja |
+| Theme: Same as Windows / Light / Dark | Motyw: Jak w systemie Windows / Jasny / Ciemny |
 
 The first start takes the language of Windows, or English when there is no translation, and remembers it. Translations are gettext files in `crates/shive/lang`; a new language needs its file and a line in `language.rs`. For tests `SHIVE_LANG` replaces the language of Windows.

@@ -6,57 +6,127 @@ export global OpenMenu {
     // The row with the keyboard focus, -1 while there is none.
     in-out property <int> row: -1;
     in-out property <length> row-y;
+    // The row the pointer was on last.
+    in-out property <int> pointed: -1;
+    // Whether the list beside the menu is open.
+    in-out property <bool> side;
     // Rises whenever a row is chosen, which closes the menu.
     in-out property <int> chosen;
     // The tallest menu that fits into the window.
     in-out property <length> max-height;
 }
 
-// Opens with `show()` at `x` and `y`, moved as far as needed to stay inside the window.
-export component Menu inherits PopupWindow {
+// The surface of a menu. Scrolls when its rows do not fit into the window.
+export component MenuCard inherits Rectangle {
+    width: 260px;
+    height: min(content.preferred-height, OpenMenu.max-height);
+    border-radius: Theme.radius;
+    background: Theme.card;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    Flickable {
+        content-height: content.preferred-height;
+        property <length> row-y: OpenMenu.row-y;
+        changed row-y => {
+            // Brings the row into view, but never leaves the content.
+            self.content-y = max(
+                min(self.content-y, -self.row-y),
+                self.height - self.row-y - Theme.row,
+                self.height - self.content-height);
+        }
+        content := VerticalLayout {
+            padding: 5px;
+            @children
+        }
+    }
+}
+
+// Focus and keyboard of a menu that places its cards itself. Opens with `show()`.
+export component MenuBase inherits PopupWindow {
     // How many rows there are. They are numbered from 0 with `MenuItem.index`.
     in property <int> rows;
+    // The row that opens a list beside the menu, and the number of rows there. Their numbers
+    // follow those of the menu.
+    in property <int> side-opener: -1;
+    in property <int> side-rows;
 
     property <int> chosen: OpenMenu.chosen;
     changed chosen => { root.close(); }
 
+    // While the keyboard is in the list beside the menu.
+    property <bool> beside: OpenMenu.row >= root.rows;
+
+    function step(by: int) {
+        if OpenMenu.row < 0 {
+            OpenMenu.row = by > 0 ? 0 : root.rows - 1;
+        } else if root.beside {
+            OpenMenu.row = root.rows + mod(OpenMenu.row - root.rows + by, root.side-rows);
+        } else {
+            OpenMenu.row = mod(OpenMenu.row + by, root.rows);
+        }
+    }
+
+    // The pointer may cross other rows on its way to the list, so it opens and closes late.
+    property <bool> side-wanted: OpenMenu.pointed == root.side-opener || OpenMenu.pointed >= root.rows;
+    Timer {
+        interval: 250ms;
+        running: root.side-opener >= 0 && OpenMenu.pointed >= 0 && root.side-wanted != OpenMenu.side;
+        triggered => {
+            if root.beside {
+                OpenMenu.row = root.side-opener;
+            }
+            OpenMenu.side = root.side-wanted;
+        }
+    }
+
     close-policy: close-on-click-outside;
-    width: 260px;
-    height: min(content.preferred-height, OpenMenu.max-height);
     init => {
         OpenMenu.row = -1;
+        OpenMenu.pointed = -1;
+        OpenMenu.side = false;
         keys.focus();
     }
 
-    Rectangle {
-        border-radius: Theme.radius;
-        background: Theme.card;
-        border-width: 1px;
-        border-color: Theme.border;
-    }
     keys := FocusScope {
-        key-pressed(event) => {
-            if event.text == Key.DownArrow {
-                OpenMenu.row = mod(OpenMenu.row + 1, root.rows);
+        capture-key-pressed(event) => {
+            if OpenMenu.row == root.side-opener && root.side-opener >= 0
+                && (event.text == Key.RightArrow || event.text == Key.Return || event.text == Key.Space) {
+                OpenMenu.pointed = root.side-opener;
+                OpenMenu.side = true;
+                OpenMenu.row = root.rows;
                 return accept;
             }
-            if event.text == Key.UpArrow {
-                OpenMenu.row = OpenMenu.row <= 0 ? root.rows - 1 : OpenMenu.row - 1;
+            if event.text == Key.LeftArrow && root.beside {
+                OpenMenu.pointed = -1;
+                OpenMenu.row = root.side-opener;
+                OpenMenu.side = false;
                 return accept;
             }
             reject
         }
-        view := Flickable {
-            content-height: content.preferred-height;
-            property <length> row-y: OpenMenu.row-y;
-            changed row-y => {
-                self.content-y = max(min(self.content-y, -self.row-y), self.height - self.row-y - Theme.row);
+        key-pressed(event) => {
+            if event.text == Key.DownArrow {
+                root.step(1);
+                return accept;
             }
-            content := VerticalLayout {
-                padding: 5px;
-                @children
+            if event.text == Key.UpArrow {
+                root.step(-1);
+                return accept;
             }
+            reject
         }
+        @children
+    }
+}
+
+// A menu with one card. Opens at `x` and `y`, moved as far as needed to stay inside the window.
+export component Menu inherits MenuBase {
+    width: 260px;
+    height: card.height;
+    card := MenuCard {
+        width: root.width;
+        @children
     }
 }
 
@@ -66,6 +136,8 @@ export component MenuItem inherits Pressable {
     in property <bool> dotted;
     in property <int> hue;
     in property <bool> checked;
+    // Opens the list beside the menu instead of choosing something.
+    in property <bool> opens-side;
     callback chosen();
 
     property <bool> current: OpenMenu.row == root.index;
@@ -76,13 +148,27 @@ export component MenuItem inherits Pressable {
         }
     }
 
+    property <bool> pointed: root.has-hover;
+    changed pointed => {
+        if self.pointed {
+            OpenMenu.pointed = root.index;
+        }
+    }
+
     height: Theme.row;
+    ends-edit: false;
+    selected: root.opens-side && OpenMenu.side;
     border-radius: 5px;
     accessible-checked: root.checked;
     focused => { OpenMenu.row = root.index; }
     clicked => {
-        root.chosen();
-        OpenMenu.chosen += 1;
+        if root.opens-side {
+            OpenMenu.pointed = root.index;
+            OpenMenu.side = true;
+        } else {
+            root.chosen();
+            OpenMenu.chosen += 1;
+        }
     }
 
     HorizontalLayout {
@@ -108,6 +194,10 @@ export component MenuItem inherits Pressable {
                 source: @image-url("icons/check.svg");
                 colorize: Theme.text;
             }
+        }
+        if root.opens-side: VerticalLayout {
+            alignment: center;
+            Icon { source: @image-url("icons/forward.svg"); }
         }
     }
 }

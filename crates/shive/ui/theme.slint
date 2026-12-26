@@ -2,7 +2,16 @@ import { Palette } from "std-widgets.slint";
 
 // Every colour and size of the app. Components never use literals of their own.
 export global Theme {
-    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+    // Taken from a colour of the toolkit, because that is right also while it follows Windows.
+    property <color> toolkit: Palette.background;
+    out property <bool> dark: toolkit.to-hsv().value < 0.5;
+
+    // Takes the values of `State.theme`.
+    public function choose(theme: int) {
+        Palette.color-scheme = theme == 1 ? ColorScheme.light
+            : theme == 2 ? ColorScheme.dark
+            : ColorScheme.unknown;
+    }
 
     // Surfaces, from the back to the front.
     out property <color> board: dark ? #141518 : #eff0f3;
@@ -12,6 +21,8 @@ export global Theme {
     out property <color> border: dark ? #303238 : #dcdde3;
 
     out property <color> shadow: #00000040;
+    // Dims the board behind a dialog.
+    out property <color> scrim: #00000080;
 
     out property <color> text: dark ? #ececf0 : #1b1c20;
     out property <color> muted: dark ? #9b9da8 : #5f616c;
@@ -48,6 +59,8 @@ export global Theme {
 // half-written note survives Alt+Tab.
 export global Focus {
     in-out property <int> epoch;
+    // Rises when an edit ends while a dialog is open, which then takes the focus itself.
+    in-out property <int> to-dialog;
     // Ends the current edit. Handled in Rust, because only the window can move the focus.
     callback release();
 }

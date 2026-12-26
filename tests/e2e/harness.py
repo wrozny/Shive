@@ -12,6 +12,7 @@ import subprocess
 import tempfile
 import time
 import urllib.request
+import zlib
 from ctypes import wintypes
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
@@ -181,6 +182,17 @@ class Frame:
     def maximize(self):
         self.user32.PostMessageW(self.window, 0x0112, 0xF030, 0)  # WM_SYSCOMMAND, SC_MAXIMIZE
 
+    def minimized(self):
+        return bool(self.user32.IsIconic(self.window))
+
+    def restore(self):
+        self.user32.PostMessageW(self.window, 0x0112, 0xF120, 0)  # WM_SYSCOMMAND, SC_RESTORE
+
+    def click(self, x, y):
+        # All at once: the real pointer is elsewhere, and Windows soon tells the app that it left.
+        for message, button in [(0x0200, 0), (0x0201, 1), (0x0202, 0)]:  # Move, press, release.
+            self.user32.PostMessageW(self.window, message, button, y << 16 | x)
+
     def drag(self, x, y):
         """Drags a point of the window and tells whether the app left the move to Windows.
 
@@ -235,7 +247,7 @@ class Window:
     """
 
     RETURN, ESCAPE, CONTROL = "\n", "\x1b", "\x11"
-    TAB, UP, DOWN, MENU = "\t", "\uf700", "\uf701", "\uf735"
+    TAB, UP, DOWN, LEFT, RIGHT, MENU = "\t", "\uf700", "\uf701", "\uf702", "\uf703", "\uf735"
 
     def __init__(self, env, visible, **variables):
         port = free_port()
@@ -284,12 +296,18 @@ class Window:
                 raise AssertionError(f"timed out: {problem}")
             time.sleep(0.05)
 
+    def find(self, **criterion):
+        """Handles of all elements that meet one criterion of the test server."""
+        # The query starts with the descendants by itself. Asking for them once more would leave
+        # out the outermost elements of the window and of every menu and dialog.
+        found = self.tool("query_element_descendants", elementHandle=self.root, queryStack=[criterion], findAll=True)
+        handles = found.get("elementHandles", [])
+        return list({tuple(sorted(h.items())): h for h in handles}.values())
+
     def all(self, label, role=None, within=None):
         """Properties of all elements with this accessible name, inside a column if given."""
-        query = [{"matchDescendants": True}, {"matchElementAccessibleLabel": label}]
-        found = self.tool("query_element_descendants", elementHandle=self.root, queryStack=query, findAll=True)
-        handles = {tuple(sorted(h.items())): h for h in found.get("elementHandles", [])}
-        elements = [{**self.tool("get_element_properties", elementHandle=h), "handle": h} for h in handles.values()]
+        handles = self.find(matchElementAccessibleLabel=label)
+        elements = [{**self.tool("get_element_properties", elementHandle=h), "handle": h} for h in handles]
         elements = [e for e in elements if role in (None, e.get("accessibleRole"))]
         if within:
             spans = [self.span(column) for column in self.all(within, "List")]
@@ -312,11 +330,25 @@ class Window:
         element = self.wait(lambda: self.all(label, role)[0])
         self.tool("click_element", elementHandle=element["handle"], **how)
 
+    def hover(self, label, role="Button"):
+        element = self.wait(lambda: self.all(label, role)[0])
+        self.tool("hover_element", elementHandle=element["handle"])
+
+    def dark(self):
+        """Whether the window is drawn dark, told by the first pixel, which is the edge line."""
+        image = self.tool("take_screenshot", windowHandle=self.handle)
+        at, data = 8, b""
+        while at < len(image):
+            size = int.from_bytes(image[at:at + 4], "big")
+            if image[at + 4:at + 8] == b"IDAT":
+                data += image[at + 8:at + 8 + size]
+            at += size + 12
+        # The first byte is the filter of the row, which leaves its first pixel as it is.
+        return max(zlib.decompress(data)[1:4]) < 128
+
     def grip(self):
         """The empty part of the top bar. It has no name, because it is not a control."""
-        query = [{"matchDescendants": True}, {"matchElementId": "TopBar::grip"}]
-        found = self.tool("query_element_descendants", elementHandle=self.root, queryStack=query, findAll=True)
-        return found["elementHandles"][0]
+        return self.find(matchElementId="TopBar::grip")[0]
 
     def drag(self, label, x, y):
         element = self.wait(lambda: self.all(label, "Button")[0])
@@ -324,9 +356,7 @@ class Window:
 
     def held(self):
         """The card in the hand while it is dragged or glides into its place."""
-        query = [{"matchDescendants": True}, {"matchElementId": "DragLayer::held"}]
-        found = self.tool("query_element_descendants", elementHandle=self.root, queryStack=query, findAll=True)
-        return found.get("elementHandles", [])
+        return self.find(matchElementId="DragLayer::held")
 
     def dragging(self, label, x, y):
         """Drags like `drag` and yields again and again until the card is dropped."""

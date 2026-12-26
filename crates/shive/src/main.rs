@@ -58,6 +58,11 @@ fn connect(app: &App) {
         move || app.upgrade().into_iter().for_each(|app| app.invoke_end_edit())
     });
 
+    app.on_minimize({
+        let app = app.as_weak();
+        move || app.upgrade().into_iter().for_each(|app| app.window().set_minimized(true))
+    });
+
     let actions = app.global::<Actions>();
     actions.on_open_project(|id| with_board(|b| b.open_project(id.into())));
     actions.on_choose_folder(choose_folder);
@@ -66,7 +71,8 @@ fn connect(app: &App) {
     actions.on_agent_command(agent_command);
     actions.on_command_copied(|| with_board(|b| b.toast(ToastKind::CommandCopied, String::new(), None)));
 
-    actions.on_choose_language(|code| with_board(|b| b.choose_language(code.into())));
+    actions.on_choose_language(|place| with_board(|b| b.choose_language(place as usize)));
+    actions.on_choose_theme(|place| with_board(|b| b.choose_theme(place as usize)));
 
     actions.on_show_area(|area| with_board(|b| b.show_area(area.into())));
     actions.on_search(|query| with_board(|b| b.search(query.into())));

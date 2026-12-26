@@ -5,15 +5,22 @@
 
 use crate::language::{self, LANGUAGES};
 use crate::worker::{Event, Job, Screen, Snapshot, View, Worker};
-use crate::{App, AreaRow, CardRow, DigestRow, LanguageRow, NoteRow, ProjectRow, State, ToastKind, ToastRow};
+use crate::{App, AreaRow, CardRow, DigestRow, NoteRow, ProjectRow, State, ToastKind, ToastRow};
 use shive_core::{Author, Card, Error, NewTask, Note, Project, Result, Status, Store, TaskEdit};
-use slint::{ComponentHandle, Model, ModelRc, VecModel, Weak};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 use std::{
     collections::{BTreeSet, HashMap},
     path::PathBuf,
     rc::Rc,
     sync::Arc,
 };
+
+/// Stored names of the themes, in the order in which the settings list them. The first one
+/// follows Windows and also stands for a theme that only a newer Shive knows.
+const THEMES: [&str; 3] = ["windows", "light", "dark"];
+
+/// How many projects the menu offers before it leads to the list of all of them.
+const RECENT: usize = 10;
 
 struct Toast {
     row: ToastRow,
@@ -28,6 +35,7 @@ struct Toast {
 #[derive(Default)]
 struct Rows {
     projects: Rc<VecModel<ProjectRow>>,
+    recent_projects: Rc<VecModel<ProjectRow>>,
     areas: Rc<VecModel<AreaRow>>,
     columns: [Rc<VecModel<CardRow>>; 4],
     project_notes: Rc<VecModel<NoteRow>>,
@@ -53,6 +61,7 @@ impl Board {
         let rows = Rows::default();
         let state = app.global::<State>();
         state.set_projects(model(&rows.projects));
+        state.set_recent_projects(model(&rows.recent_projects));
         state.set_areas(model(&rows.areas));
         state.set_todo(model(&rows.columns[0]));
         state.set_doing(model(&rows.columns[1]));
@@ -62,7 +71,7 @@ impl Board {
         state.set_task_notes(model(&rows.task_notes));
         state.set_digests(model(&rows.digests));
         state.set_toasts(model(&rows.toasts));
-        let languages = LANGUAGES.map(|(code, name)| LanguageRow { code: code.into(), name: name.into() });
+        let languages = LANGUAGES.map(|(_, name)| SharedString::from(name));
         state.set_languages(ModelRc::new(VecModel::from(languages.to_vec())));
         Board {
             app: app.as_weak(),
@@ -143,11 +152,22 @@ impl Board {
         self.in_project(move |store, project| store.set_overview(project, &text));
     }
 
-    pub fn choose_language(&mut self, code: String) {
+    // Settings
+
+    pub fn choose_language(&mut self, place: usize) {
         let Some(shown) = &mut self.shown else { return };
-        shown.language = code.clone();
+        let (code, _) = LANGUAGES[place];
+        shown.language = code.into();
         self.render();
-        self.run(move |store| store.set_window_language(&code));
+        self.run(move |store| store.set_window_language(code));
+    }
+
+    pub fn choose_theme(&mut self, place: usize) {
+        let Some(shown) = &mut self.shown else { return };
+        let theme = THEMES[place];
+        shown.theme = theme.into();
+        self.render();
+        self.run(move |store| store.set_window_theme(theme));
     }
 
     // Filters
@@ -326,7 +346,9 @@ impl Board {
         let state = app.global::<State>();
 
         language::apply(&shown.language);
-        state.set_language(shown.language.as_str().into());
+        let language = LANGUAGES.iter().position(|(code, _)| *code == shown.language);
+        state.set_language(language.map_or(-1, |place| place as i32));
+        state.set_theme(THEMES.iter().position(|theme| *theme == shown.theme).unwrap_or(0) as i32);
 
         let hues = hues(shown);
         let hue = |area: &str| hues.get(area).copied().unwrap_or_default();
@@ -337,6 +359,7 @@ impl Board {
         state.set_area(self.area.as_str().into());
         update(&self.rows.areas, areas);
         update(&self.rows.projects, shown.projects.iter().map(project_row).collect());
+        update(&self.rows.recent_projects, shown.projects.iter().take(RECENT).map(project_row).collect());
 
         for (rows, status) in self.rows.columns.iter().zip(Status::ALL) {
             let cards = shown.cards.iter().filter(|c| c.status == status && self.passes(shown, c));

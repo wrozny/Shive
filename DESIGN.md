@@ -4,7 +4,8 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 
 ## Simplicity
 
-- The board is the app. One window with a top bar, four columns and one panel. Without an open project a start screen takes the place of the board. No settings screen, no wizards, no dialogs that block the board.
+- The board is the app. One window with a top bar, four columns and one panel. Without an open project a start screen takes the place of the board. No wizards, no message boxes.
+- What is needed rarely, such as the settings, is out of the way: the last row of a menu and a dialog. A new setting needs a reason why Shive cannot decide by itself.
 - The panel always shows context: the selected task, or the project when nothing is selected.
 - Layout and hierarchy explain the screen. No secondary labels or descriptions where position and contrast are enough.
 - The most frequent actions need the fewest steps: adding a task is typing and Enter, accepting one is a single click.
@@ -60,7 +61,7 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 
 ### Colour
 
-- The app follows the light or dark mode of Windows.
+- The app follows the light or dark mode of Windows unless the owner chooses one in the settings.
 - The chrome is monochrome. Colours come only from `Theme`: red for errors, orange for work that was sent back, blue for information. The Windows accent colour is not used.
 - Areas are content and may be colourful. The colour is never the only carrier of information: the name stands next to the dot.
 - Text has a contrast of at least 4.5:1 on its surface.
@@ -82,9 +83,18 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 ### Menus
 
 - Choices and context menus are a `Menu` from `menu.slint` with rows built on `Pressable`. The menu of the toolkit is not used, because it does not follow the theme.
-- A menu is flat: sections with a heading instead of submenus. The current choice has a check mark.
-- Every menu works with the keyboard: the menu key opens it, arrows move, Enter chooses, Esc closes. Opening a menu does not change the selection.
+- Choices stand in sections with a heading. The current choice has a check mark.
+- A list that grows with use opens beside the menu, from a row with an arrow. It offers the ten most useful entries and, if there are more, a last row that opens all of them in a dialog. There is one such level, never a second.
+- Every menu works with the keyboard: the menu key opens it, arrows move, right and left enter and leave the list beside it, Enter chooses, Esc closes. Opening a menu does not change the selection.
 - Everything a drag can do is also in the context menu.
+
+### Dialogs
+
+- A dialog is a `Dialog` from `dialog.slint`: a card above the dimmed board, inside the window, never a window of its own. The top bar is not dimmed.
+- One choice out of several is a `Select` from `select.slint`: a field that opens a list of its own width.
+- The settings are grouped in tabs on the left. A tab exists only when it has settings.
+- A dialog has a title and a close button. Esc and a click beside the card close it as well. There is no *OK*: every choice applies at once.
+- The keyboard stays within an open dialog. Afterwards the board is as it was.
 
 ### Dragging
 

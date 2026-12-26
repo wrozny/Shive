@@ -77,13 +77,32 @@ impl Store {
         Ok(self.db.transaction_with_behavior(TransactionBehavior::Immediate)?)
     }
 
+    // Settings of the window
+
     /// Language of the window; `None` until its first start.
     pub fn window_language(&self) -> Result<Option<String>> {
-        Ok(self.db.query_row("SELECT value FROM setting WHERE key = 'language'", [], |r| r.get(0)).optional()?)
+        self.setting("language")
     }
 
     pub fn set_window_language(&self, language: &str) -> Result<()> {
-        self.db.execute("REPLACE INTO setting (key, value) VALUES ('language', ?)", [language])?;
+        self.set_setting("language", language)
+    }
+
+    /// Theme of the window; `None` until the owner chooses one.
+    pub fn window_theme(&self) -> Result<Option<String>> {
+        self.setting("theme")
+    }
+
+    pub fn set_window_theme(&self, theme: &str) -> Result<()> {
+        self.set_setting("theme", theme)
+    }
+
+    fn setting(&self, key: &str) -> Result<Option<String>> {
+        Ok(self.db.query_row("SELECT value FROM setting WHERE key = ?", [key], |r| r.get(0)).optional()?)
+    }
+
+    fn set_setting(&self, key: &str, value: &str) -> Result<()> {
+        self.db.execute("REPLACE INTO setting (key, value) VALUES (?, ?)", [key, value])?;
         Ok(())
     }
 
@@ -135,8 +154,7 @@ impl Store {
     /// What the window showed last. Before it showed anything this is the project used last,
     /// so the first one that an agent adds opens by itself.
     pub fn shown_project(&self) -> Result<Option<i64>> {
-        let sql = "SELECT value FROM setting WHERE key = 'project'";
-        match self.db.query_row(sql, [], |r| r.get::<_, String>(0)).optional()? {
+        match self.setting("project")? {
             Some(id) => Ok(id.parse().ok().filter(|id| *id != 0)),
             None => Ok(self.projects()?.first().map(|p| p.id)),
         }

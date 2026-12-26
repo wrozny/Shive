@@ -1,0 +1,89 @@
+import { Theme } from "theme.slint";
+import { Label, Icon, Pressable } from "controls.slint";
+import { Dialog } from "dialog.slint";
+import { Select } from "select.slint";
+import { State, Actions } from "state.slint";
+
+component Tab inherits Pressable {
+    in property <image> icon;
+    height: Theme.control;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            Icon { source: root.icon; }
+        }
+        Label {
+            horizontal-stretch: 1;
+            text: root.label;
+            overflow: elide;
+        }
+    }
+}
+
+// One setting: its name on the left, its control on the right.
+component Setting inherits HorizontalLayout {
+    in property <string> label;
+    Label {
+        horizontal-stretch: 1;
+        text: root.label;
+    }
+    @children
+}
+
+component Personalization inherits VerticalLayout {
+    alignment: start;
+    spacing: 12px;
+    Setting {
+        label: @tr("Language");
+        Select {
+            width: 220px;
+            label: @tr("Language");
+            options: State.languages;
+            current: State.language;
+            chosen(i) => { Actions.choose-language(i); }
+        }
+    }
+    Setting {
+        label: @tr("Theme");
+        Select {
+            width: 220px;
+            label: @tr("Theme");
+            options: [@tr("Same as Windows"), @tr("Light"), @tr("Dark")];
+            current: State.theme;
+            chosen(i) => { Actions.choose-theme(i); }
+        }
+    }
+}
+
+// Tabs on the left, the settings of the selected one on the right.
+export component SettingsDialog inherits Dialog {
+    title: @tr("Settings");
+    card-width: 760px;
+    card-height: min(480px, root.height - 32px);
+
+    property <int> tab;
+
+    HorizontalLayout {
+        vertical-stretch: 1;
+        spacing: 20px;
+        VerticalLayout {
+            width: 180px;
+            alignment: start;
+            spacing: 2px;
+            Tab {
+                label: @tr("Personalization");
+                icon: @image-url("icons/personalization.svg");
+                selected: root.tab == 0;
+                clicked => { root.tab = 0; }
+            }
+        }
+        Rectangle {
+            width: 1px;
+            background: Theme.border;
+        }
+        if root.tab == 0: Personalization { horizontal-stretch: 1; }
+    }
+}

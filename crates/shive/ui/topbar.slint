@@ -1,6 +1,7 @@
 import { Theme, Focus } from "theme.slint";
 import { Label, Muted, Icon, Dot, Pressable, Field } from "controls.slint";
-import { Menu, MenuItem, MenuHeading, MenuSeparator } from "menu.slint";
+import { MenuBase, MenuCard, MenuItem, MenuSeparator, OpenMenu } from "menu.slint";
+import { DialogKind } from "dialog.slint";
 import { State, Actions } from "state.slint";
 
 component AreaChip inherits Pressable {
@@ -32,52 +33,81 @@ component WindowButton inherits Pressable {
     }
 }
 
-component ProjectMenu inherits Menu {
+component ProjectMenu inherits MenuBase {
     callback copy-command();
-    property <int> projects: State.projects.length;
-    property <int> languages: State.languages.length;
-    rows: root.projects + root.languages + 4;
+    callback open-dialog(DialogKind);
 
-    MenuItem {
-        index: 0;
-        label: @tr("Open project…");
-        icon: @image-url("icons/folder.svg");
-        chosen => { Actions.choose-folder(); }
+    property <int> recent: State.recent-projects.length;
+    property <bool> more: State.projects.length > root.recent;
+    rows: 6;
+    side-opener: 1;
+    side-rows: root.recent + (root.more ? 1 : 0);
+
+    width: OpenMenu.side ? side.x + side.width : main.width;
+    height: OpenMenu.side ? max(main.height, side.y + side.height) : main.height;
+
+    // The popup is larger than its cards, and a click beside them closes it too.
+    TouchArea {
+        clicked => { root.close(); }
     }
-    MenuItem {
-        index: 1;
-        label: @tr("Close project");
-        icon: @image-url("icons/close.svg");
-        chosen => { Actions.close-project(); }
+    main := MenuCard {
+        x: 0;
+        y: 0;
+        MenuItem {
+            index: 0;
+            label: @tr("Open project…");
+            icon: @image-url("icons/folder.svg");
+            chosen => { Actions.choose-folder(); }
+        }
+        opener := MenuItem {
+            index: root.side-opener;
+            label: @tr("Recent projects");
+            icon: @image-url("icons/recent.svg");
+            opens-side: true;
+        }
+        MenuItem {
+            index: 2;
+            label: @tr("Close project");
+            icon: @image-url("icons/close.svg");
+            chosen => { Actions.close-project(); }
+        }
+        MenuSeparator { }
+        MenuItem {
+            index: 3;
+            label: @tr("Copy agent command");
+            icon: @image-url("icons/copy.svg");
+            chosen => { root.copy-command(); }
+        }
+        MenuItem {
+            index: 4;
+            label: @tr("Remove this project from Shive");
+            icon: @image-url("icons/trash.svg");
+            chosen => { Actions.remove-project(State.project-id); }
+        }
+        MenuSeparator { }
+        MenuItem {
+            index: 5;
+            label: @tr("Settings");
+            icon: @image-url("icons/settings.svg");
+            chosen => { root.open-dialog(DialogKind.settings); }
+        }
     }
-    MenuSeparator { }
-    MenuHeading { text: @tr("Recent projects"); }
-    for project[i] in State.projects: MenuItem {
-        index: 2 + i;
-        label: project.name;
-        checked: project.id == State.project-id;
-        chosen => { Actions.open-project(project.id); }
-    }
-    MenuSeparator { }
-    MenuHeading { text: @tr("Language"); }
-    for language[i] in State.languages: MenuItem {
-        index: 2 + root.projects + i;
-        label: language.name;
-        checked: language.code == State.language;
-        chosen => { Actions.choose-language(language.code); }
-    }
-    MenuSeparator { }
-    MenuItem {
-        index: root.rows - 2;
-        label: @tr("Copy agent command");
-        icon: @image-url("icons/copy.svg");
-        chosen => { root.copy-command(); }
-    }
-    MenuItem {
-        index: root.rows - 1;
-        label: @tr("Remove this project from Shive");
-        icon: @image-url("icons/trash.svg");
-        chosen => { Actions.remove-project(State.project-id); }
+    side := MenuCard {
+        x: main.width + 2px;
+        // Its first row is level with the row that opens it.
+        y: opener.y - 5px;
+        visible: OpenMenu.side;
+        for project[i] in State.recent-projects: MenuItem {
+            index: root.rows + i;
+            label: project.name;
+            checked: project.id == State.project-id;
+            chosen => { Actions.open-project(project.id); }
+        }
+        if root.more: MenuItem {
+            index: root.rows + root.recent;
+            label: @tr("More projects…");
+            chosen => { root.open-dialog(DialogKind.projects); }
+        }
     }
 }
 
@@ -85,6 +115,7 @@ component ProjectMenu inherits Menu {
 export component TopBar inherits Rectangle {
     in property <bool> maximized;
     callback copy-command();
+    callback open-dialog(DialogKind);
     callback minimize();
     callback toggle-maximized();
     callback close();
@@ -119,6 +150,17 @@ export component TopBar inherits Rectangle {
         x: 40px;
         y: root.height - 6px;
         copy-command => { root.copy-command(); }
+        open-dialog(kind) => { root.chosen-dialog = kind; }
+    }
+    // A dialog opens once the menu is gone. The menu gives the focus back when it closes, which
+    // would take it from the dialog.
+    property <DialogKind> chosen-dialog;
+    property <bool> menu-open: menu.is-open;
+    changed menu-open => {
+        if !root.menu-open && root.chosen-dialog != DialogKind.none {
+            root.open-dialog(root.chosen-dialog);
+            root.chosen-dialog = DialogKind.none;
+        }
     }
 
     HorizontalLayout {
