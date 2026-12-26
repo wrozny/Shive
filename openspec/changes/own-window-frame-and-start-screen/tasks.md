@@ -5,4 +5,5 @@
 - [x] 3. Own title bar: move, double-click, minimize, maximize, close, resize
 - [x] 4. Start screen with recent projects
 - [x] 5. *Open project…*, *Close project*
-- [x] 6. Scenarios, Polish texts, `DESIGN.md`, `docs/ui.md` with screenshots
+- [x] 6. Dragging lifts the card out, the other cards make room
+- [x] 7. Scenarios, Polish texts, `DESIGN.md`, `docs/ui.md` with screenshots

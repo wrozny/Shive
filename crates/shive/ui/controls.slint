@@ -36,6 +36,9 @@ export component Pressable inherits Rectangle {
     in property <bool> selected;
     in property <color> base: transparent;
     in property <color> outline: transparent;
+    // Where the pointer was pressed last.
+    out property <length> press-x: touch.pressed-x;
+    out property <length> press-y: touch.pressed-y;
     callback clicked();
     callback focused();
     // Right click or the menu key, with the position for the menu.

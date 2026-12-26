@@ -84,7 +84,12 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 - Choices and context menus are a `Menu` from `menu.slint` with rows built on `Pressable`. The menu of the toolkit is not used, because it does not follow the theme.
 - A menu is flat: sections with a heading instead of submenus. The current choice has a check mark.
 - Every menu works with the keyboard: the menu key opens it, arrows move, Enter chooses, Esc closes. Opening a menu does not change the selection.
-- A drag shows where the card will land. Everything a drag can do is also in the context menu.
+- Everything a drag can do is also in the context menu.
+
+### Dragging
+
+- A dragged card is the card itself, held where the owner took it. Its place closes, the cards around the pointer make room, and near the gap the card snaps into it.
+- What is on the screen before the drop is what stays after it. A card dropped outside the columns goes back.
 
 ## Where messages go
 

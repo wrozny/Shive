@@ -66,7 +66,8 @@ export global Actions {
     callback open-task(int);
     callback move(int, int);
     pure callback drag-data(int) -> data-transfer;
-    callback drop(data-transfer, int, int);
+    // A task, its new column, and its place among the other cards shown there.
+    callback drop(int, int, int);
     callback edit-title(int, string);
     callback edit-area(int, string);
     callback edit-body(int, string);

@@ -56,3 +56,18 @@ Menus SHALL be drawn by the app in the colours of its theme and SHALL work with 
 #### Scenario: Card menu by keyboard
 - **WHEN** the owner opens the menu of a card and chooses a column with the arrow keys and Enter
 - **THEN** the card moves there and the menu is closed
+
+### Requirement: Dragging
+A dragged card SHALL follow the pointer as if it were taken out of its column. The other cards SHALL close the gap and make room where the card would land, and the card SHALL snap into that place. Dropped outside the columns it SHALL return. Nothing of the drag SHALL stay visible afterwards.
+
+#### Scenario: Between two cards of another column
+- **WHEN** the owner holds a card between two cards of another column and drops it
+- **THEN** the lower one has moved down before the drop, and the card stays between them
+
+#### Scenario: Dropped on the panel
+- **WHEN** the owner drops a card outside the columns
+- **THEN** all cards are back where they were
+
+#### Scenario: Agent changes the board during a drag
+- **WHEN** an agent adds a task while a card is in the hand
+- **THEN** the drag ends as usual and leaves nothing behind

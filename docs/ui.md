@@ -53,7 +53,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 
 ## Tokens
 
-All in `theme.slint`. Surfaces from back to front: `board`, `panel`, `card`, and `field` for text input. Text: `text`, `muted`. Overlays: `hover` 7 %, `selected` 12 %, `pressed` 18 %. Signals: `error`, `warning`, `info`. Sizes: text 13 px, small 12 px, title 18 px, control 32 px, menu row 28 px, radius 8 px. Font: the Windows system font.
+All in `theme.slint`. Surfaces from back to front: `board`, `panel`, `card`, and `field` for text input. Text: `text`, `muted`. Overlays: `hover` 7 %, `selected` 12 %, `pressed` 18 %. Signals: `error`, `warning`, `info`. Durations: `quick` 120 ms for states, `glide` 160 ms for cards that change their place. Sizes: text 13 px, small 12 px, title 18 px, control 32 px, menu row 28 px, radius 8 px. Font: the Windows system font.
 
 An area takes one of twelve hues, derived from its name. If an alphabetically earlier area already has that hue, the next free one is used.
 

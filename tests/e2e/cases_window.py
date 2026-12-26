@@ -104,6 +104,84 @@ def window_drag(env):
 
 
 @case
+def window_drag_moves_cards(env):
+    """desktop-app / Dragging: the other cards close the gap and make room, and nothing stays behind.
+
+    Steps: drag the second card of a long column between two cards of the next one.
+    Expected: during the drag the card below moves up, one from below the edge appears, and the
+    lower card of the target moves down; after the drop they stay there and the hand is empty.
+    """
+    agent = env.agent(env.folder("Room"))
+    plan(agent, *[f"Task {number}" for number in range(1, 13)])
+    for task in plan(agent, "Upper", "Lower"):
+        agent.call("start_task", id=task)
+    # Four times slower, so that a busy machine sees the cards on their way as well.
+    window = env.window(SLINT_SLOW_ANIMATIONS="4")
+    window.shows("Lower", "Button")
+    before = {name: window.top(name) for name in ("Task 2", "Task 3", "Lower")}
+    assert window.top("Task 10") is None
+    [column] = window.all("In progress", "List")
+    seen = []
+    for _ in window.dragging("Task 2", window.span(column)[0] + 100, before["Lower"] + 40):
+        if window.held():
+            seen.append((window.top("Task 3"), window.top("Lower"), window.top("Task 9")))
+    room = before["Lower"] + 88
+    assert any(t3 and low and t3 < before["Task 3"] and low > before["Lower"] for t3, low, _ in seen), seen
+    assert any(low and before["Lower"] < low < room for _, low, _ in seen), f"the cards glide: {seen}"
+    assert any(t9 for _, _, t9 in seen), f"a card comes up from below the edge: {seen}"
+    window.wait(lambda: not window.held())
+    assert (window.top("Task 3"), window.top("Lower")) == (before["Task 2"], room)
+    window.shows("Task 2", "Button", within="In progress")
+    assert window.top("Task 2") == before["Lower"]
+
+
+@case
+def window_drag_cancelled(env):
+    """desktop-app / Dragging: a card that is dropped outside the columns goes back.
+
+    Steps: drop a card on the panel; then drop another one on the panel while an agent adds and
+    starts tasks, which replaces the rows of the board.
+    Expected: every time the cards are back in their order and the hand is empty.
+    """
+    agent = env.agent(env.folder("Back"))
+    first, second, third = plan(agent, "One", "Two", "Three")
+    window = env.window()
+    places = [window.wait(lambda: window.top(name)) for name in ("One", "Two", "Three")]
+    window.drag("One", 880, 200)
+    window.wait(lambda: not window.held())
+    window.wait(lambda: [window.top(name) for name in ("One", "Two", "Three")] == places)
+
+    added = False
+    for _ in window.dragging("Two", 880, 200):
+        if not added and window.held():
+            added = bool(plan(agent, "Four"))
+    window.shows("Four", "Button", within="To do")
+    window.wait(lambda: not window.held())
+    window.wait(lambda: [window.top(name) for name in ("One", "Two", "Three")] == places)
+    assert f"#{first} [core] One\n#{second} [core] Two\n#{third} [core] Three" in agent.call("brief")
+
+
+@case
+def window_drag_scrolled(env):
+    """desktop-app / Dragging: a scrolled column keeps its place, and the card lands where it is dropped.
+
+    Steps: scroll a column of 14 cards to its end; drag its last card up by two places.
+    Expected: the card is between the two it was dropped between.
+    """
+    agent = env.agent(env.folder("Scroll"))
+    plan(agent, *[f"Task {number}" for number in range(1, 15)])
+    window = env.window()
+    window.shows("Task 1", "Button")
+    window.tool("scroll_element", elementHandle=window.all("Task 3", "Button")[0]["handle"], deltaY=-3000)
+    window.wait(lambda: window.top("Task 14"))
+    target, x = window.top("Task 12"), window.all("Task 14", "Button")[0]["absolutePosition"]["x"]
+    window.drag("Task 14", x + 96, target + 40)
+    window.wait(lambda: not window.held())
+    window.wait(lambda: window.top("Task 14") == target)
+    window.wait(lambda: window.top("Task 12") == target + 88)
+
+
+@case
 def window_edit_switch_cancel(env):
     """desktop-app / Editing: clicking away saves to the right task, Esc restores the text.
 

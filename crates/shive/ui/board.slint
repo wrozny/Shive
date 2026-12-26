@@ -4,12 +4,50 @@ import { Label, Muted, Heading, Icon, Dot, Pressable, Field } from "controls.sli
 import { Menu, MenuItem, MenuHeading, MenuSeparator } from "menu.slint";
 import { State, Actions, CardRow } from "state.slint";
 
-// The card under the cursor while it is dragged. Positions are relative to the window.
+// The card in the owner's hand. Its row stays in the model, unseen, until it is dropped; the
+// other cards only move aside on the screen. Positions are relative to the window.
 global Drag {
-    in-out property <bool> active;
-    in-out property <string> title;
-    in-out property <length> x;
-    in-out property <length> y;
+    // The card, kept until it has glided into its place after the drop.
+    in-out property <CardRow> card;
+    in-out property <bool> held;
+    in-out property <bool> landing;
+    // Where the card was taken from.
+    in-out property <int> column: -1;
+    in-out property <int> row;
+    in-out property <length> origin-x;
+    in-out property <length> origin-y;
+    // The gap under the card, counted without the card itself. No column is -1.
+    in-out property <int> over: -1;
+    in-out property <int> slot;
+    in-out property <length> gap-x;
+    in-out property <length> gap-y;
+
+    in-out property <length> pointer-x;
+    in-out property <length> pointer-y;
+    // Where on the card the owner took hold of it.
+    in-out property <length> grab-x;
+    in-out property <length> grab-y;
+    in-out property <length> width;
+    // After a drop the rows already are where the cards were shown, so nothing may glide.
+    in-out property <bool> settled;
+
+    public function drop() {
+        self.held = false;
+        self.landing = true;
+        self.settled = true;
+        self.over = -1;
+    }
+
+    // Everything glides back.
+    public function cancel() {
+        if self.held {
+            self.held = false;
+            self.landing = true;
+            self.over = -1;
+            self.gap-x = self.origin-x;
+            self.gap-y = self.origin-y;
+        }
+    }
 }
 
 component CardBody inherits Rectangle {
@@ -93,6 +131,19 @@ component CardMenu inherits Menu {
 component Card inherits Rectangle {
     in property <CardRow> card;
     in property <int> column;
+    in property <int> place;
+
+    // Agents may change the column during a drag, so the row in the hand is looked up anew.
+    property <bool> in-hand: Drag.held && Drag.card.id == root.card.id;
+    changed in-hand => { root.locate(); }
+    changed place => { root.locate(); }
+    init => { root.locate(); }
+    function locate() {
+        if root.in-hand {
+            Drag.column = root.column;
+            Drag.row = root.place;
+        }
+    }
 
     property <length> menu-x;
     property <length> menu-y;
@@ -109,16 +160,35 @@ component Card inherits Rectangle {
         allow-move: true;
         property <bool> in-flight: self.dragging;
         changed in-flight => {
-            Drag.active = self.in-flight;
-            Drag.title = root.card.title;
+            if self.in-flight {
+                Drag.card = root.card;
+                Drag.column = root.column;
+                Drag.row = root.place;
+                Drag.over = root.column;
+                Drag.slot = root.place;
+                Drag.origin-x = root.absolute-position.x;
+                Drag.origin-y = root.absolute-position.y;
+                Drag.gap-x = Drag.origin-x;
+                Drag.gap-y = Drag.origin-y;
+                Drag.grab-x = body.press-x;
+                Drag.grab-y = body.press-y;
+                Drag.pointer-x = Drag.origin-x + Drag.grab-x;
+                Drag.pointer-y = Drag.origin-y + Drag.grab-y;
+                Drag.width = root.width;
+                Drag.landing = false;
+                Drag.settled = false;
+                Drag.held = true;
+            }
         }
+        // After a drop this does nothing, and the card may already be gone.
+        drag-finished(_) => { Drag.cancel(); }
 
-        Pressable {
+        body := Pressable {
             label: root.card.title;
             selected: State.task-id == root.card.id;
             base: Theme.card;
             outline: Theme.border;
-            opacity: parent.dragging ? 0.4 : 1;
+            opacity: (Drag.held || Drag.landing) && Drag.card.id == root.card.id ? 0 : 1;
             clicked => { Actions.open-task(root.card.id); }
             menu-requested(x, y) => {
                 root.menu-x = x;
@@ -148,7 +218,15 @@ component Column inherits Rectangle {
     horizontal-stretch: 1;
 
     property <length> pitch: 88px;
-    property <int> slot: 0;
+    // Cards of this column that are not in the hand.
+    property <int> others: root.count - (Drag.held && Drag.column == root.index ? 1 : 0);
+
+    function make-room(top: length) {
+        Drag.over = root.index;
+        Drag.slot = root.index == 3 ? 0 : round(top / root.pitch).clamp(0, root.others);
+        Drag.gap-x = area.absolute-position.x;
+        Drag.gap-y = area.absolute-position.y + list.content-y + Drag.slot * root.pitch;
+    }
 
     accessible-role: AccessibleRole.list;
     accessible-label: root.name;
@@ -165,7 +243,7 @@ component Column inherits Rectangle {
             }
         }
         @children
-        Rectangle {
+        area := Rectangle {
             vertical-stretch: 1;
             clip: true;
             if !State.loaded: VerticalLayout {
@@ -176,41 +254,49 @@ component Column inherits Rectangle {
                 for _ in 3: Placeholder { height: root.pitch - 8px; }
             }
             list := ListView {
-                for card in root.cards: Rectangle {
+                y: 0;
+                // One row more, so that a card can move up from below the edge. Without a hidden
+                // row a taller list would scroll.
+                property <bool> hidden-row: root.count * root.pitch + self.content-y >= parent.height + root.pitch;
+                height: parent.height + (Drag.held && Drag.column == root.index && self.hidden-row ? root.pitch : 0px);
+                for card[row] in root.cards: Rectangle {
+                    // Moves up behind the card that was taken out, and down to make room.
+                    property <int> taken: Drag.held && Drag.column == root.index && Drag.row < row ? 1 : 0;
+                    property <int> room: Drag.over == root.index && Drag.slot <= row - self.taken ? 1 : 0;
                     height: root.pitch;
                     Card {
                         x: 0;
-                        y: 0;
+                        y: (parent.room - parent.taken) * root.pitch;
+                        animate y {
+                            duration: Drag.settled ? 0ms : Theme.glide;
+                            easing: ease-out;
+                        }
                         // Room for the scroll bar, reserved so that cards never change width.
                         width: parent.width - 14px;
                         height: root.pitch - 8px;
                         card: card;
                         column: root.index;
+                        place: row;
                     }
                 }
             }
-            if drop.has-drag: Rectangle {
-                x: 0;
-                y: root.slot * root.pitch + list.content-y - 5px;
-                width: parent.width - 14px;
-                height: 2px;
-                border-radius: 1px;
-                background: Theme.text;
-            }
-            drop := DropArea {
-                can-drop(event) => {
-                    // Done is ordered by itself: newest first.
-                    root.slot = root.index == 3 ? 0
-                        : round((event.position.y - list.content-y) / root.pitch).clamp(0, root.count);
-                    Drag.x = self.absolute-position.x + event.position.x;
-                    Drag.y = self.absolute-position.y + event.position.y;
-                    DragAction.move
-                }
-                dropped(event) => {
-                    Actions.drop(event.data, root.index, root.slot);
-                    DragAction.move
-                }
-            }
+        }
+    }
+
+    // The whole column takes the card, its heading included.
+    DropArea {
+        can-drop(event) => {
+            Drag.pointer-x = self.absolute-position.x + event.position.x;
+            Drag.pointer-y = self.absolute-position.y + event.position.y;
+            // The middle of the card decides. Done is ordered by itself: newest first.
+            root.make-room(Drag.pointer-y - Drag.grab-y - area.absolute-position.y - list.content-y);
+            DragAction.move
+        }
+        dropped(event) => {
+            // The order matters: the rows change at once.
+            Drag.drop();
+            Actions.drop(Drag.card.id, root.index, Drag.slot);
+            DragAction.move
         }
     }
 }
@@ -246,22 +332,47 @@ export component BoardView inherits Rectangle {
     }
 }
 
-export component DragGhost inherits Rectangle {
-    x: Drag.x + 10px;
-    y: Drag.y + 6px;
-    width: 220px;
-    height: 36px;
-    visible: Drag.active && Drag.x > 0;
-    border-radius: Theme.radius;
-    background: Theme.card;
-    border-width: 1px;
-    border-color: Theme.muted;
-    HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        Label {
-            text: Drag.title;
-            overflow: elide;
+// Follows the card outside the columns, where dropping it puts it back. Belongs behind them.
+export component DragTracker inherits DropArea {
+    can-drop(event) => {
+        Drag.pointer-x = self.absolute-position.x + event.position.x;
+        Drag.pointer-y = self.absolute-position.y + event.position.y;
+        Drag.over = -1;
+        DragAction.move
+    }
+    dropped(event) => {
+        Drag.cancel();
+        DragAction.none
+    }
+}
+
+// The card in the hand, above everything else.
+export component DragLayer inherits Rectangle {
+    if Drag.held || Drag.landing: held := Rectangle {
+        property <length> hand-x: Drag.pointer-x - Drag.grab-x;
+        property <length> hand-y: Drag.pointer-y - Drag.grab-y;
+        // Close to the gap the card snaps into it.
+        property <bool> snapped: Drag.landing || (Drag.over >= 0
+            && abs(self.hand-x - Drag.gap-x) < 28px && abs(self.hand-y - Drag.gap-y) < 20px);
+
+        x: self.snapped ? Drag.gap-x : self.hand-x;
+        y: self.snapped ? Drag.gap-y : self.hand-y;
+        animate x, y {
+            duration: self.snapped ? Theme.glide : 0ms;
+            easing: ease-out;
+        }
+        width: Drag.width;
+        height: 80px;
+        border-radius: Theme.radius;
+        background: Theme.card;
+        border-width: 1px;
+        border-color: Theme.muted;
+        CardBody { card: Drag.card; }
+
+        Timer {
+            interval: Theme.glide;
+            running: Drag.landing;
+            triggered => { Drag.landing = false; }
         }
     }
 }

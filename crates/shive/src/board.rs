@@ -175,14 +175,15 @@ impl Board {
         self.in_project(move |store, project| store.add_tasks(project, std::slice::from_ref(&task)).map(drop));
     }
 
-    /// Drops a task at a position of a column as the window shows it, filters included.
+    /// Drops a task at a place among the other cards of a column that the window shows.
     pub fn drop_task(&mut self, id: i64, column: usize, slot: usize) {
-        let visible = self.visible(Status::ALL[column]);
+        let mut others = self.visible(Status::ALL[column]);
+        others.retain(|c| *c != id);
         let all = self.column(Status::ALL[column]);
-        let next = visible.iter().skip(slot).find(|c| **c != id).copied();
+        let next = others.get(slot).copied();
         // Behind the last visible card means before the first hidden one that follows it.
         let before = next.or_else(|| {
-            let last = visible.iter().rfind(|c| **c != id)?;
+            let last = others.last()?;
             all.iter().skip_while(|c| *c != last).skip(1).find(|c| **c != id).copied()
         });
         self.move_task(id, column, before);

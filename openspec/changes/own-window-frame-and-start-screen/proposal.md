@@ -10,6 +10,7 @@ The title bar of Windows and the menus of the toolkit have their own colours and
 - Menus are a component of Shive, drawn with the tokens of the theme.
 - *Open project…* and *Close project* replace *Open folder…*.
 - Without an open project the window shows a start screen with the recent projects and the buttons that open a project or connect an agent.
+- A dragged card is lifted out of its column: the other cards close the gap, make room where it is held, and it snaps in between them. Until now a label with its title followed the pointer and stayed behind after a drop in another column.
 - The language is taken from Windows once, at the first start. *Same as Windows* is removed.
 
 ## Impact

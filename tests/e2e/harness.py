@@ -1,6 +1,7 @@
 """Shared pieces of the E2E suite: case registry, isolated boards, MCP and window drivers, memory."""
 
 import base64
+import concurrent.futures
 import ctypes
 import json
 import os
@@ -51,8 +52,8 @@ class Env:
     def agent(self, cwd, modern=True):
         return Agent(self, cwd, modern)
 
-    def window(self, visible=False, windows_language="en"):
-        return Window(self, visible, windows_language)
+    def window(self, visible=False, windows_language="en", **variables):
+        return Window(self, visible, SHIVE_LANG=windows_language, **variables)
 
     def close(self):
         for child in self._children:
@@ -236,10 +237,10 @@ class Window:
     RETURN, ESCAPE, CONTROL = "\n", "\x1b", "\x11"
     TAB, UP, DOWN, MENU = "\t", "\uf700", "\uf701", "\uf735"
 
-    def __init__(self, env, visible, windows_language):
+    def __init__(self, env, visible, **variables):
         port = free_port()
         self.url = f"http://127.0.0.1:{port}/mcp"
-        extra = {"SLINT_MCP_PORT": str(port), "SHIVE_LANG": windows_language}
+        extra = {"SLINT_MCP_PORT": str(port), **variables}
         if not visible:
             extra["SLINT_BACKEND"] = "headless-software"
         self.process = env.spawn([str(GUI)], env=env.variables(**extra), stderr=subprocess.DEVNULL)
@@ -311,6 +312,28 @@ class Window:
     def drag(self, label, x, y):
         element = self.wait(lambda: self.all(label, "Button")[0])
         self.tool("drag_element", elementHandle=element["handle"], target={"x": x, "y": y})
+
+    def held(self):
+        """The card in the hand while it is dragged or glides into its place."""
+        query = [{"matchDescendants": True}, {"matchElementId": "DragLayer::held"}]
+        found = self.tool("query_element_descendants", elementHandle=self.root, queryStack=query, findAll=True)
+        return found.get("elementHandles", [])
+
+    def dragging(self, label, x, y):
+        """Drags like `drag` and yields again and again until the card is dropped."""
+        with concurrent.futures.ThreadPoolExecutor(1) as pool:
+            drag = pool.submit(self.drag, label, x, y)
+            while not drag.done():
+                yield
+            drag.result()
+
+    def top(self, label):
+        """Upper edge of a card, or None while it is not on the screen."""
+        try:
+            cards = self.all(label, "Button")
+        except ToolError:
+            return None  # A drop replaced the card between the two questions.
+        return cards[0]["absolutePosition"]["y"] if cards else None
 
     def key(self, text, kind="PressAndRelease"):
         self.tool("dispatch_key_event", windowHandle=self.handle, text=text, eventType=kind)

@@ -2,7 +2,7 @@ import { Theme, Focus } from "theme.slint";
 import { State, Actions } from "state.slint";
 import { OpenMenu } from "menu.slint";
 import { TopBar } from "topbar.slint";
-import { BoardView, DragGhost } from "board.slint";
+import { BoardView, DragLayer, DragTracker } from "board.slint";
 import { Panel } from "panel.slint";
 import { StartScreen } from "start.slint";
 import { Toasts } from "toasts.slint";
@@ -76,6 +76,8 @@ export component App inherits Window {
             }
         }
 
+        DragTracker { }
+
         VerticalLayout {
             bar := TopBar {
                 maximized: root.maximized;
@@ -99,7 +101,7 @@ export component App inherits Window {
         }
     }
 
-    DragGhost { }
+    DragLayer { }
 
     toasts := Toasts {
         x: parent.width - self.width - 16px;
