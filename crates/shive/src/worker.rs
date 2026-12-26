@@ -1,5 +1,6 @@
 //! The storage thread. It alone touches the board file, so the window never waits for disk.
 
+use crate::language;
 use shive_core::{Card, Digest, Error, Note, Project, Result, Store, Task, board_path};
 use std::{
     collections::HashSet,
@@ -15,11 +16,19 @@ const POLL: Duration = Duration::from_secs(1);
 /// A write. It can run again when the owner retries after a failure.
 pub type Job = Arc<dyn Fn(&mut Store) -> Result<()> + Send + Sync>;
 
+#[derive(Clone, Copy, Default, PartialEq)]
+pub enum Screen {
+    /// Whatever the window showed last.
+    #[default]
+    Last,
+    Start,
+    Project(i64),
+}
+
 /// What the window shows.
 #[derive(Clone, Default)]
 pub struct View {
-    /// `None` means the project used most recently.
-    pub project: Option<i64>,
+    pub screen: Screen,
     pub task: Option<i64>,
     pub query: String,
 }
@@ -28,8 +37,9 @@ pub struct View {
 pub struct Snapshot {
     /// Number of the view request this answers.
     pub request: u64,
-    pub language: Option<String>,
+    pub language: String,
     pub projects: Vec<Project>,
+    /// `None` on the start screen.
     pub project: Option<Project>,
     pub cards: Vec<Card>,
     /// Tasks matching the query; `None` when there is no query.
@@ -128,17 +138,20 @@ fn run(inbox: mpsc::Receiver<Message>, report: impl Fn(Event)) {
         };
         match message {
             Some(Message::Show(number, wanted)) => {
-                if wanted.project.is_some() && wanted.project != view.project {
-                    let _ = board.mark_opened(wanted.project.unwrap_or_default());
-                }
+                let _ = match wanted.screen {
+                    Screen::Project(id) if wanted.screen != view.screen => board.set_shown_project(Some(id)),
+                    Screen::Start if wanted.screen != view.screen => board.set_shown_project(None),
+                    _ => Ok(()),
+                };
                 (request, view) = (number, wanted);
             }
             Some(Message::OpenFolder(number, folder)) => {
                 request = number;
                 match board.open_project(&folder) {
                     Ok(project) => {
-                        let _ = board.mark_opened(project.id);
-                        view = View { project: Some(project.id), query: std::mem::take(&mut view.query), task: None };
+                        let _ = board.set_shown_project(Some(project.id));
+                        let query = std::mem::take(&mut view.query);
+                        view = View { screen: Screen::Project(project.id), query, task: None };
                     }
                     Err(error) => report(Event::FolderRefused(error)),
                 }
@@ -150,16 +163,17 @@ fn run(inbox: mpsc::Receiver<Message>, report: impl Fn(Event)) {
             }
             None => {}
         }
+        if let (Screen::Last, Ok(Some(id))) = (view.screen, board.shown_project()) {
+            let _ = board.set_shown_project(Some(id));
+            view.screen = Screen::Project(id);
+        }
         let version = board.version().unwrap_or(seen);
         if idle && version == seen {
             continue;
         }
         seen = version;
         match load(board, &view, request) {
-            Ok(snapshot) => {
-                view.project = snapshot.project.as_ref().map(|p| p.id);
-                report(Event::Loaded(Box::new(snapshot)));
-            }
+            Ok(snapshot) => report(Event::Loaded(Box::new(snapshot))),
             Err(error) => report(Event::Failed(Arc::new(|_| Ok(())), error)),
         }
     }
@@ -169,6 +183,9 @@ fn open(store: &mut Option<Store>) -> Result<&mut Store> {
     if store.is_none() {
         let board = Store::open(&board_path())?;
         board.purge()?;
+        if board.window_language()?.is_none() {
+            board.set_window_language(language::of_windows())?;
+        }
         *store = Some(board);
     }
     Ok(store.as_mut().expect("opened above"))
@@ -176,14 +193,10 @@ fn open(store: &mut Option<Store>) -> Result<&mut Store> {
 
 fn load(store: &Store, view: &View, request: u64) -> Result<Snapshot> {
     let projects = store.projects()?;
-    let find = |id: Option<i64>| projects.iter().find(|p| Some(p.id) == id).cloned();
-    let project = match find(view.project) {
-        Some(project) => Some(project),
-        None => find(store.recent_project()?),
-    };
+    let project = projects.iter().find(|p| view.screen == Screen::Project(p.id)).cloned();
     let mut snapshot = Snapshot {
         request,
-        language: store.window_language()?,
+        language: store.window_language()?.unwrap_or_default(),
         projects,
         project,
         cards: Vec::new(),

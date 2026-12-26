@@ -1,184 +1,13 @@
 import { Theme, Focus } from "theme.slint";
-import { Label, Muted, Icon, Dot, Pressable, TextButton, Field } from "controls.slint";
 import { State, Actions } from "state.slint";
-import { BoardView, DragGhost } from "board.slint";
+import { OpenMenu } from "menu.slint";
+import { TopBar } from "topbar.slint";
+import { BoardView, DragLayer, DragTracker } from "board.slint";
 import { Panel } from "panel.slint";
+import { StartScreen } from "start.slint";
 import { Toasts } from "toasts.slint";
 
 export { State, Actions, Focus }
-
-component AreaChip inherits Pressable {
-    in property <int> hue;
-    in property <bool> dotted;
-    in property <int> count;
-
-    height: Theme.control;
-    HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
-        spacing: 6px;
-        if root.dotted: VerticalLayout {
-            alignment: center;
-            Dot { hue: root.hue; }
-        }
-        Label { text: root.label; }
-        if root.count > 0: Muted { text: root.count; }
-    }
-}
-
-component TopBar inherits Rectangle {
-    callback copy-command();
-
-    public function search() {
-        search-field.focus();
-    }
-
-    background: Theme.panel;
-    height: Theme.bar;
-    Rectangle {
-        y: parent.height - 1px;
-        height: 1px;
-        background: Theme.border;
-    }
-
-    HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 16px;
-        spacing: 12px;
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 0;
-            menu := ContextMenuArea {
-                Menu {
-                    for project in State.projects: MenuItem {
-                        title: project.name;
-                        checkable: true;
-                        checked: project.id == State.project-id;
-                        activated => { Actions.open-project(project.id); }
-                    }
-                    MenuSeparator { }
-                    MenuItem { title: @tr("Open folder…"); activated => { Actions.choose-folder(); } }
-                    MenuItem { title: @tr("Copy command that connects an agent"); activated => { root.copy-command(); } }
-                    Menu {
-                        title: @tr("Language");
-                        MenuItem {
-                            title: @tr("Same as Windows");
-                            checkable: true;
-                            checked: State.language == "";
-                            activated => { Actions.choose-language(""); }
-                        }
-                        for language in State.languages: MenuItem {
-                            title: language.name;
-                            checkable: true;
-                            checked: language.code == State.language;
-                            activated => { Actions.choose-language(language.code); }
-                        }
-                    }
-                    MenuSeparator { }
-                    MenuItem {
-                        title: @tr("Remove this project from Shive");
-                        enabled: State.project-id != 0;
-                        activated => { Actions.remove-project(); }
-                    }
-                }
-                Pressable {
-                    label: @tr("Project: {}", State.project-name);
-                    height: Theme.control;
-                    clicked => { menu.show({ x: 0px, y: self.height + 4px }); }
-                    HorizontalLayout {
-                        padding-left: 8px;
-                        padding-right: 8px;
-                        spacing: 6px;
-                        Label {
-                            text: State.project-id != 0 ? State.project-name : "Shive";
-                            font-weight: 600;
-                            max-width: 220px;
-                            overflow: elide;
-                        }
-                        VerticalLayout {
-                            alignment: center;
-                            Icon { source: @image-url("icons/chevron.svg"); }
-                        }
-                    }
-                }
-            }
-        }
-        areas := Flickable {
-            horizontal-stretch: 1;
-            content-width: max(self.width, chips.preferred-width);
-            chips := HorizontalLayout {
-                spacing: 4px;
-                alignment: start;
-                if State.areas.length > 0: VerticalLayout {
-                    alignment: center;
-                    AreaChip {
-                        label: @tr("All");
-                        selected: State.area == "";
-                        clicked => { Actions.show-area(""); }
-                    }
-                }
-                for area in State.areas: VerticalLayout {
-                    alignment: center;
-                    AreaChip {
-                        label: area.name;
-                        dotted: true;
-                        hue: area.hue;
-                        count: area.open;
-                        selected: State.area == area.name;
-                        clicked => { Actions.show-area(State.area == area.name ? "" : area.name); }
-                    }
-                }
-            }
-        }
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 0;
-            search-field := Field {
-                width: 240px;
-                label: @tr("Search");
-                placeholder: @tr("Search tasks");
-                icon: @image-url("icons/search.svg");
-                live: true;
-                edited(text) => { Actions.search(text); }
-            }
-        }
-    }
-}
-
-component Welcome inherits VerticalLayout {
-    callback copy-command();
-    alignment: center;
-    spacing: 16px;
-    Image {
-        source: @image-url("icons/shive.svg");
-        width: 64px;
-        height: 64px;
-        accessible-role: none;
-    }
-    Label {
-        horizontal-alignment: center;
-        font-size: Theme.title;
-        font-weight: 600;
-        text: @tr("Choose a project or connect an agent");
-    }
-    Muted {
-        horizontal-alignment: center;
-        text: @tr("A project is a folder. An agent working in one adds it by itself.");
-    }
-    HorizontalLayout {
-        alignment: center;
-        spacing: 8px;
-        TextButton {
-            label: @tr("Open folder…");
-            main: true;
-            clicked => { Actions.choose-folder(); }
-        }
-        TextButton {
-            label: @tr("Copy agent command");
-            clicked => { root.copy-command(); }
-        }
-    }
-}
 
 export component App inherits Window {
     title: State.project-id != 0 ? State.project-name + " – Shive" : "Shive";
@@ -189,6 +18,12 @@ export component App inherits Window {
     min-width: 960px;
     min-height: 520px;
     default-font-size: Theme.body;
+    // The top bar replaces the frame of Windows.
+    no-frame: true;
+    resize-border-width: root.maximized ? 0px : 5px;
+
+    init => { OpenMenu.max-height = root.height - 16px; }
+    changed height => { OpenMenu.max-height = root.height - 16px; }
 
     // Saves whatever is being typed.
     public function end-edit() {
@@ -214,11 +49,11 @@ export component App inherits Window {
         focus-on-tab-navigation: false;
         focus-gained => { Focus.epoch += 1; }
         capture-key-pressed(event) => {
-            if event.modifiers.control && event.text == "n" {
+            if event.modifiers.control && event.text == "n" && State.project-id != 0 {
                 board.add();
                 return accept;
             }
-            if event.modifiers.control && event.text == "f" {
+            if event.modifiers.control && event.text == "f" && State.project-id != 0 {
                 bar.search();
                 return accept;
             }
@@ -241,9 +76,15 @@ export component App inherits Window {
             }
         }
 
+        DragTracker { }
+
         VerticalLayout {
             bar := TopBar {
+                maximized: root.maximized;
                 copy-command => { root.copy-command(); }
+                minimize => { root.minimized = true; }
+                toggle-maximized => { root.maximized = !root.maximized; }
+                close => { root.close(); }
             }
             HorizontalLayout {
                 board := BoardView {
@@ -253,17 +94,24 @@ export component App inherits Window {
                 if State.project-id != 0: Panel { width: 380px; }
             }
         }
-        if State.loaded && State.project-id == 0: Welcome {
+        if State.loaded && State.project-id == 0: StartScreen {
+            y: Theme.bar;
+            height: parent.height - Theme.bar;
             copy-command => { root.copy-command(); }
         }
     }
 
-    DragGhost { }
+    DragLayer { }
 
     toasts := Toasts {
         x: parent.width - self.width - 16px;
         y: parent.height - self.height - 16px;
         width: 360px;
         height: self.preferred-height;
+    }
+
+    if !root.maximized: Rectangle {
+        border-width: 1px;
+        border-color: Theme.border;
     }
 }

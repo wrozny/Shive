@@ -1,0 +1,128 @@
+import { Theme } from "theme.slint";
+import { Label, Muted, Icon, Dot, Pressable } from "controls.slint";
+
+// Only one menu is open at a time, so all of them share this state.
+export global OpenMenu {
+    // The row with the keyboard focus, -1 while there is none.
+    in-out property <int> row: -1;
+    in-out property <length> row-y;
+    // Rises whenever a row is chosen, which closes the menu.
+    in-out property <int> chosen;
+    // The tallest menu that fits into the window.
+    in-out property <length> max-height;
+}
+
+// Opens with `show()` at `x` and `y`, moved as far as needed to stay inside the window.
+export component Menu inherits PopupWindow {
+    // How many rows there are. They are numbered from 0 with `MenuItem.index`.
+    in property <int> rows;
+
+    property <int> chosen: OpenMenu.chosen;
+    changed chosen => { root.close(); }
+
+    close-policy: close-on-click-outside;
+    width: 260px;
+    height: min(content.preferred-height, OpenMenu.max-height);
+    init => {
+        OpenMenu.row = -1;
+        keys.focus();
+    }
+
+    Rectangle {
+        border-radius: Theme.radius;
+        background: Theme.card;
+        border-width: 1px;
+        border-color: Theme.border;
+    }
+    keys := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.DownArrow {
+                OpenMenu.row = mod(OpenMenu.row + 1, root.rows);
+                return accept;
+            }
+            if event.text == Key.UpArrow {
+                OpenMenu.row = OpenMenu.row <= 0 ? root.rows - 1 : OpenMenu.row - 1;
+                return accept;
+            }
+            reject
+        }
+        view := Flickable {
+            content-height: content.preferred-height;
+            property <length> row-y: OpenMenu.row-y;
+            changed row-y => {
+                self.content-y = max(min(self.content-y, -self.row-y), self.height - self.row-y - Theme.row);
+            }
+            content := VerticalLayout {
+                padding: 5px;
+                @children
+            }
+        }
+    }
+}
+
+export component MenuItem inherits Pressable {
+    in property <int> index;
+    in property <image> icon;
+    in property <bool> dotted;
+    in property <int> hue;
+    in property <bool> checked;
+    callback chosen();
+
+    property <bool> current: OpenMenu.row == root.index;
+    changed current => {
+        if self.current {
+            self.focus();
+            OpenMenu.row-y = self.y;
+        }
+    }
+
+    height: Theme.row;
+    border-radius: 5px;
+    accessible-checked: root.checked;
+    focused => { OpenMenu.row = root.index; }
+    clicked => {
+        root.chosen();
+        OpenMenu.chosen += 1;
+    }
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 8px;
+        if root.icon.width > 0: VerticalLayout {
+            alignment: center;
+            Icon { source: root.icon; }
+        }
+        if root.dotted: VerticalLayout {
+            alignment: center;
+            Dot { hue: root.hue; }
+        }
+        Label {
+            horizontal-stretch: 1;
+            text: root.label;
+            overflow: elide;
+        }
+        if root.checked: VerticalLayout {
+            alignment: center;
+            Icon {
+                source: @image-url("icons/check.svg");
+                colorize: Theme.text;
+            }
+        }
+    }
+}
+
+export component MenuHeading inherits HorizontalLayout {
+    in property <string> text;
+    height: 26px;
+    padding-left: 8px;
+    Muted { text: root.text; }
+}
+
+export component MenuSeparator inherits Rectangle {
+    height: 11px;
+    Rectangle {
+        height: 1px;
+        background: Theme.border;
+    }
+}

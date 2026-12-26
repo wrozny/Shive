@@ -1,0 +1,227 @@
+import { Theme, Focus } from "theme.slint";
+import { Label, Muted, Icon, Dot, Pressable, Field } from "controls.slint";
+import { Menu, MenuItem, MenuHeading, MenuSeparator } from "menu.slint";
+import { State, Actions } from "state.slint";
+
+component AreaChip inherits Pressable {
+    in property <int> hue;
+    in property <bool> dotted;
+    in property <int> count;
+
+    height: Theme.control;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 6px;
+        if root.dotted: VerticalLayout {
+            alignment: center;
+            Dot { hue: root.hue; }
+        }
+        Label { text: root.label; }
+        if root.count > 0: Muted { text: root.count; }
+    }
+}
+
+component WindowButton inherits Pressable {
+    in property <image> icon;
+    width: 46px;
+    border-radius: 0px;
+    Icon {
+        source: root.icon;
+        colorize: Theme.text;
+    }
+}
+
+component ProjectMenu inherits Menu {
+    callback copy-command();
+    property <int> projects: State.projects.length;
+    property <int> languages: State.languages.length;
+    rows: root.projects + root.languages + 4;
+
+    MenuItem {
+        index: 0;
+        label: @tr("Open project…");
+        icon: @image-url("icons/folder.svg");
+        chosen => { Actions.choose-folder(); }
+    }
+    MenuItem {
+        index: 1;
+        label: @tr("Close project");
+        icon: @image-url("icons/close.svg");
+        chosen => { Actions.close-project(); }
+    }
+    MenuSeparator { }
+    MenuHeading { text: @tr("Recent projects"); }
+    for project[i] in State.projects: MenuItem {
+        index: 2 + i;
+        label: project.name;
+        checked: project.id == State.project-id;
+        chosen => { Actions.open-project(project.id); }
+    }
+    MenuSeparator { }
+    MenuHeading { text: @tr("Language"); }
+    for language[i] in State.languages: MenuItem {
+        index: 2 + root.projects + i;
+        label: language.name;
+        checked: language.code == State.language;
+        chosen => { Actions.choose-language(language.code); }
+    }
+    MenuSeparator { }
+    MenuItem {
+        index: root.rows - 2;
+        label: @tr("Copy agent command");
+        icon: @image-url("icons/copy.svg");
+        chosen => { root.copy-command(); }
+    }
+    MenuItem {
+        index: root.rows - 1;
+        label: @tr("Remove this project from Shive");
+        icon: @image-url("icons/trash.svg");
+        chosen => { Actions.remove-project(State.project-id); }
+    }
+}
+
+// Also the title bar of the window.
+export component TopBar inherits Rectangle {
+    in property <bool> maximized;
+    callback copy-command();
+    callback minimize();
+    callback toggle-maximized();
+    callback close();
+
+    public function search() {
+        search-field.focus();
+    }
+
+    property <bool> has-project: State.project-id != 0;
+
+    background: Theme.panel;
+    height: Theme.bar;
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.border;
+    }
+
+    // Behind the controls, so it only gets what they leave.
+    WindowMoveArea {
+        grip := TouchArea {
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down {
+                    Focus.release();
+                }
+            }
+            double-clicked => { root.toggle-maximized(); }
+        }
+    }
+
+    menu := ProjectMenu {
+        x: 40px;
+        y: root.height - 6px;
+        copy-command => { root.copy-command(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: @image-url("icons/shive.svg");
+                width: 20px;
+                height: 20px;
+                accessible-role: none;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            padding-left: 6px;
+            padding-right: 10px;
+            if !root.has-project: HorizontalLayout {
+                padding-left: 8px;
+                Label {
+                    text: "Shive";
+                    font-weight: 600;
+                }
+            }
+            if root.has-project: Pressable {
+                label: @tr("Project: {}", State.project-name);
+                height: Theme.control;
+                selected: menu.is-open;
+                clicked => { menu.show(); }
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    spacing: 6px;
+                    Label {
+                        text: State.project-name;
+                        font-weight: 600;
+                        max-width: 220px;
+                        overflow: elide;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Icon { source: @image-url("icons/chevron.svg"); }
+                    }
+                }
+            }
+        }
+        areas := Flickable {
+            horizontal-stretch: 1;
+            content-width: max(self.width, chips.preferred-width);
+            chips := HorizontalLayout {
+                spacing: 4px;
+                alignment: start;
+                if State.areas.length > 0: VerticalLayout {
+                    alignment: center;
+                    AreaChip {
+                        label: @tr("All");
+                        selected: State.area == "";
+                        clicked => { Actions.show-area(""); }
+                    }
+                }
+                for area in State.areas: VerticalLayout {
+                    alignment: center;
+                    AreaChip {
+                        label: area.name;
+                        dotted: true;
+                        hue: area.hue;
+                        count: area.open;
+                        selected: State.area == area.name;
+                        clicked => { Actions.show-area(State.area == area.name ? "" : area.name); }
+                    }
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            padding-left: 12px;
+            padding-right: 12px;
+            search-field := Field {
+                width: 240px;
+                visible: root.has-project;
+                label: @tr("Search");
+                placeholder: @tr("Search tasks");
+                icon: @image-url("icons/search.svg");
+                live: true;
+                edited(text) => { Actions.search(text); }
+            }
+        }
+        WindowButton {
+            label: @tr("Minimize");
+            icon: @image-url("icons/minimize.svg");
+            clicked => { root.minimize(); }
+        }
+        WindowButton {
+            label: root.maximized ? @tr("Restore") : @tr("Maximize");
+            icon: root.maximized ? @image-url("icons/restore.svg") : @image-url("icons/maximize.svg");
+            clicked => { root.toggle-maximized(); }
+        }
+        WindowButton {
+            label: @tr("Close window");
+            icon: @image-url("icons/close.svg");
+            clicked => { root.close(); }
+        }
+    }
+}

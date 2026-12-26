@@ -28,11 +28,14 @@ export global Theme {
 
     out property <length> radius: 8px;
     out property <length> control: 32px;
+    out property <length> row: 28px;
     out property <length> bar: 52px;
     out property <length> body: 13px;
     out property <length> small: 12px;
     out property <length> title: 18px;
     out property <duration> quick: 120ms;
+    // Cards that change their place.
+    out property <duration> glide: 160ms;
 
     // Areas are content, not chrome, so they may be colourful.
     public pure function area(hue: int) -> color {

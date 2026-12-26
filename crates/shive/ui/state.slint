@@ -1,6 +1,6 @@
 // The boundary between the interface and Rust: `State` flows in, `Actions` flow out.
 
-export struct ProjectRow { id: int, name: string }
+export struct ProjectRow { id: int, name: string, root: string, initial: string }
 export struct LanguageRow { code: string, name: string }
 export struct AreaRow { name: string, hue: int, open: int }
 export struct CardRow { id: int, title: string, area: string, hue: int, notes: int, returned: bool }
@@ -14,10 +14,10 @@ export global State {
     // False until the board has been read for the first time.
     in property <bool> loaded;
     in property <[LanguageRow]> languages;
-    // Empty when the interface follows Windows.
     in property <string> language;
+    // The project used last comes first.
     in property <[ProjectRow]> projects;
-    // 0 when there is no project.
+    // 0 on the start screen.
     in property <int> project-id;
     in property <string> project-name;
     in property <string> project-root;
@@ -52,7 +52,8 @@ export global State {
 export global Actions {
     callback open-project(int);
     callback choose-folder();
-    callback remove-project();
+    callback close-project();
+    callback remove-project(int);
     pure callback agent-command() -> string;
     callback command-copied();
     callback choose-language(string);
@@ -65,7 +66,8 @@ export global Actions {
     callback open-task(int);
     callback move(int, int);
     pure callback drag-data(int) -> data-transfer;
-    callback drop(data-transfer, int, int);
+    // A task, its new column, and its place among the other cards shown there.
+    callback drop(int, int, int);
     callback edit-title(int, string);
     callback edit-area(int, string);
     callback edit-body(int, string);

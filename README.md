@@ -25,7 +25,7 @@ This builds Shive, copies it to `%LOCALAPPDATA%\Programs\Shive` and adds a Start
 
 ## Connect an agent
 
-In Shive open the project menu, choose *Copy command that connects an agent* and run it in a terminal. For Claude Code it looks like this:
+In Shive choose *Copy agent command*, on the start screen or in the project menu, and run it in a terminal. For Claude Code it looks like this:
 
 ```powershell
 claude mcp add --scope user shive -- "$env:LOCALAPPDATA\Programs\Shive\shive-mcp.exe"

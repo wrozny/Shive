@@ -4,9 +4,9 @@
 //! thread, and the snapshot that comes back confirms it.
 
 use crate::language::{self, LANGUAGES};
-use crate::worker::{Event, Job, Snapshot, View, Worker};
+use crate::worker::{Event, Job, Screen, Snapshot, View, Worker};
 use crate::{App, AreaRow, CardRow, DigestRow, LanguageRow, NoteRow, ProjectRow, State, ToastKind, ToastRow};
-use shive_core::{Author, Card, Error, NewTask, Note, Result, Status, Store, TaskEdit};
+use shive_core::{Author, Card, Error, NewTask, Note, Project, Result, Status, Store, TaskEdit};
 use slint::{ComponentHandle, Model, ModelRc, VecModel, Weak};
 use std::{
     collections::{BTreeSet, HashMap},
@@ -19,7 +19,7 @@ struct Toast {
     row: ToastRow,
     /// Runs when the owner presses the button of the toast.
     jobs: Vec<Job>,
-    /// Project to return to afterwards.
+    /// Project to open again afterwards.
     project: Option<i64>,
 }
 
@@ -83,7 +83,9 @@ impl Board {
     pub fn handle(&mut self, event: Event) {
         match event {
             Event::Loaded(snapshot) if snapshot.request == self.worker.request() => {
-                self.view.project = snapshot.project.as_ref().map(|p| p.id);
+                if let Some(project) = &snapshot.project {
+                    self.view.screen = Screen::Project(project.id);
+                }
                 if snapshot.task.is_none() {
                     self.view.task = None;
                 }
@@ -102,7 +104,15 @@ impl Board {
     // Projects
 
     pub fn open_project(&mut self, id: i64) {
-        self.view.project = Some(id);
+        self.go_to(Screen::Project(id));
+    }
+
+    pub fn close_project(&mut self) {
+        self.go_to(Screen::Start);
+    }
+
+    fn go_to(&mut self, screen: Screen) {
+        self.view.screen = screen;
         self.view.task = None;
         self.area.clear();
         self.show();
@@ -114,29 +124,30 @@ impl Board {
         self.worker.open_folder(folder);
     }
 
-    pub fn remove_project(&mut self) {
-        let Some(project) = self.shown.as_ref().and_then(|s| s.project.clone()) else { return };
-        let id = project.id;
+    pub fn remove_project(&mut self, id: i64) {
+        let Some(projects) = self.shown.as_mut().map(|s| &mut s.projects) else { return };
+        let Some(at) = projects.iter().position(|p| p.id == id) else { return };
+        let name = projects.remove(at).name;
         self.run(move |store| store.set_project_deleted(id, true));
         let undo: Job = Arc::new(move |store| store.set_project_deleted(id, false));
-        self.toast(ToastKind::ProjectRemoved, project.name, Some(undo));
-        self.toasts.last_mut().into_iter().for_each(|t| t.project = Some(id));
-        self.view = View { query: std::mem::take(&mut self.view.query), ..View::default() };
-        self.area.clear();
-        self.show();
+        self.toast(ToastKind::ProjectRemoved, name, Some(undo));
+        if self.view.screen == Screen::Project(id) {
+            self.toasts.last_mut().into_iter().for_each(|t| t.project = Some(id));
+            self.close_project();
+        } else {
+            self.render();
+        }
     }
 
     pub fn edit_overview(&mut self, text: String) {
         self.in_project(move |store, project| store.set_overview(project, &text));
     }
 
-    /// An empty code follows Windows.
     pub fn choose_language(&mut self, code: String) {
-        let chosen = Some(code).filter(|c| !c.is_empty());
         let Some(shown) = &mut self.shown else { return };
-        shown.language = chosen.clone();
+        shown.language = code.clone();
         self.render();
-        self.run(move |store| store.set_window_language(chosen.as_deref()));
+        self.run(move |store| store.set_window_language(&code));
     }
 
     // Filters
@@ -164,14 +175,15 @@ impl Board {
         self.in_project(move |store, project| store.add_tasks(project, std::slice::from_ref(&task)).map(drop));
     }
 
-    /// Drops a task at a position of a column as the window shows it, filters included.
+    /// Drops a task at a place among the other cards of a column that the window shows.
     pub fn drop_task(&mut self, id: i64, column: usize, slot: usize) {
-        let visible = self.visible(Status::ALL[column]);
+        let mut others = self.visible(Status::ALL[column]);
+        others.retain(|c| *c != id);
         let all = self.column(Status::ALL[column]);
-        let next = visible.iter().skip(slot).find(|c| **c != id).copied();
+        let next = others.get(slot).copied();
         // Behind the last visible card means before the first hidden one that follows it.
         let before = next.or_else(|| {
-            let last = visible.iter().rfind(|c| **c != id)?;
+            let last = others.last()?;
             all.iter().skip_while(|c| *c != last).skip(1).find(|c| **c != id).copied()
         });
         self.move_task(id, column, before);
@@ -286,7 +298,7 @@ impl Board {
     }
 
     fn in_project(&self, job: impl Fn(&mut Store, i64) -> Result<()> + Send + Sync + 'static) {
-        if let Some(project) = self.view.project {
+        if let Screen::Project(project) = self.view.screen {
             self.run(move |store| job(store, project));
         }
     }
@@ -313,8 +325,8 @@ impl Board {
         let (Some(app), Some(shown)) = (self.app.upgrade(), &self.shown) else { return };
         let state = app.global::<State>();
 
-        language::apply(shown.language.as_deref());
-        state.set_language(shown.language.as_deref().unwrap_or_default().into());
+        language::apply(&shown.language);
+        state.set_language(shown.language.as_str().into());
 
         let hues = hues(shown);
         let hue = |area: &str| hues.get(area).copied().unwrap_or_default();
@@ -324,8 +336,7 @@ impl Board {
         }
         state.set_area(self.area.as_str().into());
         update(&self.rows.areas, areas);
-        let projects = shown.projects.iter().map(|p| ProjectRow { id: p.id as i32, name: p.name.as_str().into() });
-        update(&self.rows.projects, projects.collect());
+        update(&self.rows.projects, shown.projects.iter().map(project_row).collect());
 
         for (rows, status) in self.rows.columns.iter().zip(Status::ALL) {
             let cards = shown.cards.iter().filter(|c| c.status == status && self.passes(shown, c));
@@ -378,6 +389,15 @@ fn update<T: Clone + PartialEq + 'static>(model: &VecModel<T>, rows: Vec<T>) {
         if model.row_data(i).as_ref() != Some(&row) {
             model.set_row_data(i, row);
         }
+    }
+}
+
+fn project_row(project: &Project) -> ProjectRow {
+    ProjectRow {
+        id: project.id as i32,
+        name: project.name.as_str().into(),
+        root: project.root.as_str().into(),
+        initial: project.name.chars().take(1).flat_map(char::to_uppercase).collect::<String>().into(),
     }
 }
 

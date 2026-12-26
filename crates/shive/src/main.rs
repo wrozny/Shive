@@ -21,7 +21,8 @@ fn with_board(action: impl FnOnce(&mut Board)) {
 
 fn main() -> Result<(), slint::PlatformError> {
     let app = App::new()?;
-    language::apply(None);
+    // Until the board says which language the owner uses.
+    language::apply(language::of_windows());
     let worker = worker::Worker::start(|event| {
         let _ = slint::invoke_from_event_loop(move || with_board(|b| b.handle(event)));
     });
@@ -60,7 +61,8 @@ fn connect(app: &App) {
     let actions = app.global::<Actions>();
     actions.on_open_project(|id| with_board(|b| b.open_project(id.into())));
     actions.on_choose_folder(choose_folder);
-    actions.on_remove_project(|| with_board(Board::remove_project));
+    actions.on_close_project(|| with_board(Board::close_project));
+    actions.on_remove_project(|id| with_board(|b| b.remove_project(id.into())));
     actions.on_agent_command(agent_command);
     actions.on_command_copied(|| with_board(|b| b.toast(ToastKind::CommandCopied, String::new(), None)));
 
@@ -73,12 +75,7 @@ fn connect(app: &App) {
     actions.on_open_task(|id| with_board(|b| b.open_task(id.into())));
     actions.on_move(|id, column| with_board(|b| b.move_task(id.into(), column as usize, None)));
     actions.on_drag_data(|id| DataTransfer::from(SharedString::from(id.to_string())));
-    actions.on_drop(|data, column, slot| {
-        // Anything else that is dropped here, such as text from another app, is not a task.
-        if let Some(id) = data.plain_text().ok().and_then(|text| text.parse().ok()) {
-            with_board(|b| b.drop_task(id, column as usize, slot as usize));
-        }
-    });
+    actions.on_drop(|id, column, slot| with_board(|b| b.drop_task(id.into(), column as usize, slot as usize)));
     actions.on_edit_title(|id, text| with_board(|b| b.edit_title(id.into(), text.into())));
     actions.on_edit_area(|id, text| with_board(|b| b.edit_area(id.into(), text.into())));
     actions.on_edit_body(|id, text| with_board(|b| b.edit_body(id.into(), text.into())));
