@@ -1,0 +1,233 @@
+import { ListView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Label, Muted, Heading, Icon, Dot, Pressable, Field } from "controls.slint";
+import { State, Actions, CardRow } from "state.slint";
+
+// The card under the cursor while it is dragged. Positions are relative to the window.
+global Drag {
+    in-out property <bool> active;
+    in-out property <string> title;
+    in-out property <length> x;
+    in-out property <length> y;
+}
+
+component CardBody inherits Rectangle {
+    in property <CardRow> card;
+
+    VerticalLayout {
+        padding: 10px;
+        padding-left: 12px;
+        spacing: 6px;
+        Label {
+            // Two lines; the panel shows longer titles in full.
+            height: 38px;
+            text: root.card.title;
+            wrap: word-wrap;
+            overflow: elide;
+            vertical-alignment: top;
+        }
+        HorizontalLayout {
+            height: 16px;
+            spacing: 6px;
+            VerticalLayout {
+                alignment: center;
+                Dot { hue: root.card.hue; }
+            }
+            Muted {
+                horizontal-stretch: 1;
+                text: root.card.area;
+                overflow: elide;
+            }
+            if root.card.returned: Icon {
+                source: @image-url("icons/returned.svg");
+                colorize: Theme.warning;
+            }
+            if root.card.notes > 0: Icon { source: @image-url("icons/note.svg"); }
+            if root.card.notes > 0: Muted { text: root.card.notes; }
+            Muted { text: "#" + root.card.id; }
+        }
+    }
+}
+
+component Card inherits Rectangle {
+    in property <CardRow> card;
+    in property <int> column;
+
+    ContextMenuArea {
+        Menu {
+            Menu {
+                title: @tr("Move to");
+                MenuItem { title: @tr("To do"); enabled: root.column != 0; activated => { Actions.move(root.card.id, 0); } }
+                MenuItem { title: @tr("In progress"); enabled: root.column != 1; activated => { Actions.move(root.card.id, 1); } }
+                MenuItem { title: @tr("To review"); enabled: root.column != 2; activated => { Actions.move(root.card.id, 2); } }
+                MenuItem { title: @tr("Done"); enabled: root.column != 3; activated => { Actions.move(root.card.id, 3); } }
+            }
+            Menu {
+                title: @tr("Area");
+                for area in State.areas: MenuItem {
+                    title: area.name;
+                    enabled: area.name != root.card.area;
+                    activated => { Actions.edit-area(root.card.id, area.name); }
+                }
+            }
+            MenuSeparator { }
+            MenuItem { title: @tr("Delete task"); activated => { Actions.delete-task(root.card.id); } }
+        }
+
+        DragArea {
+            data: Actions.drag-data(root.card.id);
+            allow-move: true;
+            property <bool> in-flight: self.dragging;
+            changed in-flight => {
+                Drag.active = self.in-flight;
+                Drag.title = root.card.title;
+            }
+
+            Pressable {
+                label: root.card.title;
+                selected: State.task-id == root.card.id;
+                base: Theme.card;
+                outline: Theme.border;
+                opacity: parent.dragging ? 0.4 : 1;
+                clicked => { Actions.open-task(root.card.id); }
+                CardBody { card: root.card; }
+            }
+        }
+    }
+}
+
+component Placeholder inherits Rectangle {
+    border-radius: Theme.radius;
+    background: Theme.card;
+    opacity: 0.45 + 0.25 * sin(animation-tick() / 1.5s * 360deg);
+}
+
+component Column inherits Rectangle {
+    in property <string> name;
+    in property <int> index;
+    in property <[CardRow]> cards;
+    in property <int> count: cards.length;
+
+    // Columns share the width equally, whatever is in them.
+    preferred-width: 0px;
+    min-width: 0px;
+    horizontal-stretch: 1;
+
+    property <length> pitch: 88px;
+    property <int> slot: 0;
+
+    accessible-role: AccessibleRole.list;
+    accessible-label: root.name;
+
+    VerticalLayout {
+        spacing: 8px;
+        HorizontalLayout {
+            height: 28px;
+            spacing: 8px;
+            Heading { text: root.name; }
+            Muted {
+                horizontal-stretch: 1;
+                text: State.loaded ? root.count : "";
+            }
+        }
+        @children
+        Rectangle {
+            vertical-stretch: 1;
+            clip: true;
+            if !State.loaded: VerticalLayout {
+                spacing: 8px;
+                alignment: start;
+                accessible-role: text;
+                accessible-label: @tr("Loading…");
+                for _ in 3: Placeholder { height: root.pitch - 8px; }
+            }
+            list := ListView {
+                for card in root.cards: Rectangle {
+                    height: root.pitch;
+                    Card {
+                        x: 0;
+                        y: 0;
+                        // Room for the scroll bar, reserved so that cards never change width.
+                        width: parent.width - 14px;
+                        height: root.pitch - 8px;
+                        card: card;
+                        column: root.index;
+                    }
+                }
+            }
+            if drop.has-drag: Rectangle {
+                x: 0;
+                y: root.slot * root.pitch + list.content-y - 5px;
+                width: parent.width - 14px;
+                height: 2px;
+                border-radius: 1px;
+                background: Theme.text;
+            }
+            drop := DropArea {
+                can-drop(event) => {
+                    // Done is ordered by itself: newest first.
+                    root.slot = root.index == 3 ? 0
+                        : round((event.position.y - list.content-y) / root.pitch).clamp(0, root.count);
+                    Drag.x = self.absolute-position.x + event.position.x;
+                    Drag.y = self.absolute-position.y + event.position.y;
+                    DragAction.move
+                }
+                dropped(event) => {
+                    Actions.drop(event.data, root.index, root.slot);
+                    DragAction.move
+                }
+            }
+        }
+    }
+}
+
+export component BoardView inherits Rectangle {
+    public function add() {
+        quick-add.focus();
+    }
+
+    HorizontalLayout {
+        padding: 16px;
+        padding-bottom: 0px;
+        padding-right: 4px;
+        spacing: 6px;
+        Column {
+            name: @tr("To do");
+            index: 0;
+            cards: State.todo;
+            HorizontalLayout {
+                padding-right: 14px;
+                quick-add := Field {
+                    label: @tr("New task");
+                    placeholder: @tr("Add a task…");
+                    icon: @image-url("icons/plus.svg");
+                    draft: true;
+                    saved(_, text) => { Actions.add-task(text); }
+                }
+            }
+        }
+        Column { name: @tr("In progress"); index: 1; cards: State.doing; }
+        Column { name: @tr("To review"); index: 2; cards: State.review; }
+        Column { name: @tr("Done"); index: 3; cards: State.done; }
+    }
+}
+
+export component DragGhost inherits Rectangle {
+    x: Drag.x + 10px;
+    y: Drag.y + 6px;
+    width: 220px;
+    height: 36px;
+    visible: Drag.active && Drag.x > 0;
+    border-radius: Theme.radius;
+    background: Theme.card;
+    border-width: 1px;
+    border-color: Theme.muted;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        Label {
+            text: Drag.title;
+            overflow: elide;
+        }
+    }
+}

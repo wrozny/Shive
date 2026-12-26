@@ -1,0 +1,410 @@
+//! What the window currently shows, and what the owner's actions do to it.
+//!
+//! Moves and deletions change the shown board at once; the write follows on the storage
+//! thread, and the snapshot that comes back confirms it.
+
+use crate::worker::{Event, Job, Snapshot, View, Worker};
+use crate::{App, AreaRow, CardRow, DigestRow, NoteRow, ProjectRow, State, ToastKind, ToastRow};
+use shive_core::{Author, Card, Error, NewTask, Note, Result, Status, Store, TaskEdit};
+use slint::{ComponentHandle, Model, ModelRc, VecModel, Weak};
+use std::{
+    collections::{BTreeSet, HashMap},
+    path::PathBuf,
+    rc::Rc,
+    sync::Arc,
+};
+
+struct Toast {
+    row: ToastRow,
+    /// Runs when the owner presses the button of the toast.
+    jobs: Vec<Job>,
+    /// Project to return to afterwards.
+    project: Option<i64>,
+}
+
+/// Lists shown by the window. Rows are replaced in place, so an update that changes one
+/// card does not rebuild the others.
+#[derive(Default)]
+struct Rows {
+    projects: Rc<VecModel<ProjectRow>>,
+    areas: Rc<VecModel<AreaRow>>,
+    columns: [Rc<VecModel<CardRow>>; 4],
+    project_notes: Rc<VecModel<NoteRow>>,
+    task_notes: Rc<VecModel<NoteRow>>,
+    digests: Rc<VecModel<DigestRow>>,
+    toasts: Rc<VecModel<ToastRow>>,
+}
+
+pub struct Board {
+    app: Weak<App>,
+    worker: Worker,
+    view: View,
+    /// Empty shows all areas.
+    area: String,
+    shown: Option<Box<Snapshot>>,
+    rows: Rows,
+    toasts: Vec<Toast>,
+    last_toast: i32,
+}
+
+impl Board {
+    pub fn new(app: &App, worker: Worker) -> Board {
+        let rows = Rows::default();
+        let state = app.global::<State>();
+        state.set_projects(model(&rows.projects));
+        state.set_areas(model(&rows.areas));
+        state.set_todo(model(&rows.columns[0]));
+        state.set_doing(model(&rows.columns[1]));
+        state.set_review(model(&rows.columns[2]));
+        state.set_done(model(&rows.columns[3]));
+        state.set_project_notes(model(&rows.project_notes));
+        state.set_task_notes(model(&rows.task_notes));
+        state.set_digests(model(&rows.digests));
+        state.set_toasts(model(&rows.toasts));
+        Board {
+            app: app.as_weak(),
+            worker,
+            view: View::default(),
+            area: String::new(),
+            shown: None,
+            rows,
+            toasts: Vec::new(),
+            last_toast: 0,
+        }
+    }
+
+    pub fn finish(self) {
+        self.worker.finish();
+    }
+
+    pub fn handle(&mut self, event: Event) {
+        match event {
+            Event::Loaded(snapshot) if snapshot.request == self.worker.request() => {
+                self.view.project = snapshot.project.as_ref().map(|p| p.id);
+                if snapshot.task.is_none() {
+                    self.view.task = None;
+                }
+                self.shown = Some(snapshot);
+                self.render();
+            }
+            Event::Loaded(_) => {}
+            Event::Failed(job, error) => self.toast(ToastKind::NotSaved, error.to_string(), Some(job)),
+            Event::FolderRefused(error) => {
+                let kind = if matches!(error, Error::Rule(_)) { ToastKind::NotAProject } else { ToastKind::NotSaved };
+                self.toast(kind, error.to_string(), None);
+            }
+        }
+    }
+
+    // Projects
+
+    pub fn open_project(&mut self, id: i64) {
+        self.view.project = Some(id);
+        self.view.task = None;
+        self.area.clear();
+        self.show();
+    }
+
+    pub fn open_folder(&mut self, folder: PathBuf) {
+        self.view.task = None;
+        self.area.clear();
+        self.worker.open_folder(folder);
+    }
+
+    pub fn remove_project(&mut self) {
+        let Some(project) = self.shown.as_ref().and_then(|s| s.project.clone()) else { return };
+        let id = project.id;
+        self.run(move |store| store.set_project_deleted(id, true));
+        let undo: Job = Arc::new(move |store| store.set_project_deleted(id, false));
+        self.toast(ToastKind::ProjectRemoved, project.name, Some(undo));
+        self.toasts.last_mut().into_iter().for_each(|t| t.project = Some(id));
+        self.view = View { query: std::mem::take(&mut self.view.query), ..View::default() };
+        self.area.clear();
+        self.show();
+    }
+
+    pub fn edit_overview(&mut self, text: String) {
+        self.in_project(move |store, project| store.set_overview(project, &text));
+    }
+
+    // Filters
+
+    pub fn show_area(&mut self, area: String) {
+        self.area = area;
+        self.render();
+    }
+
+    pub fn search(&mut self, query: String) {
+        self.view.query = query;
+        self.show();
+    }
+
+    // Tasks
+
+    pub fn open_task(&mut self, id: i64) {
+        self.view.task = Some(id).filter(|id| *id != 0);
+        self.show();
+        self.render();
+    }
+
+    pub fn add_task(&mut self, title: String) {
+        let task = NewTask { title, area: self.area.clone(), ..NewTask::default() };
+        self.in_project(move |store, project| store.add_tasks(project, std::slice::from_ref(&task)).map(drop));
+    }
+
+    /// Drops a task at a position of a column as the window shows it, filters included.
+    pub fn drop_task(&mut self, id: i64, column: usize, slot: usize) {
+        let visible = self.visible(Status::ALL[column]);
+        let all = self.column(Status::ALL[column]);
+        let next = visible.iter().skip(slot).find(|c| **c != id).copied();
+        // Behind the last visible card means before the first hidden one that follows it.
+        let before = next.or_else(|| {
+            let last = visible.iter().rfind(|c| **c != id)?;
+            all.iter().skip_while(|c| *c != last).skip(1).find(|c| **c != id).copied()
+        });
+        self.move_task(id, column, before);
+    }
+
+    pub fn move_task(&mut self, id: i64, column: usize, before: Option<i64>) {
+        let status = Status::ALL[column];
+        let Some(cards) = self.shown.as_mut().map(|s| &mut s.cards) else { return };
+        let Some(from) = cards.iter().position(|c| c.id == id) else { return };
+        let mut card = cards.remove(from);
+        card.status = status;
+        let end = if status == Status::Done { 0 } else { cards.len() };
+        let at = before.and_then(|b| cards.iter().position(|c| c.id == b)).unwrap_or(end);
+        cards.insert(at, card);
+        self.render();
+        self.run(move |store| store.place(id, status, before));
+    }
+
+    pub fn edit_title(&mut self, id: i64, title: String) {
+        self.edit(id, TaskEdit { title: Some(title), ..TaskEdit::default() });
+    }
+
+    pub fn edit_area(&mut self, id: i64, area: String) {
+        self.edit(id, TaskEdit { area: Some(area), ..TaskEdit::default() });
+    }
+
+    pub fn edit_body(&mut self, id: i64, body: String) {
+        self.edit(id, TaskEdit { body: Some(body), ..TaskEdit::default() });
+    }
+
+    fn edit(&mut self, id: i64, edit: TaskEdit) {
+        self.run(move |store| store.edit_task(id, &edit));
+    }
+
+    pub fn delete_task(&mut self, id: i64) {
+        let Some(cards) = self.shown.as_mut().map(|s| &mut s.cards) else { return };
+        let Some(at) = cards.iter().position(|c| c.id == id) else { return };
+        let title = cards.remove(at).title;
+        self.run(move |store| store.set_task_deleted(id, true));
+        self.toast(ToastKind::TaskDeleted, title, Some(Arc::new(move |store| store.set_task_deleted(id, false))));
+        if self.view.task == Some(id) {
+            self.open_task(0);
+        } else {
+            self.render();
+        }
+    }
+
+    // Notes
+
+    /// `task` 0 stands for the whole project.
+    pub fn add_note(&mut self, task: i64, text: String) {
+        let task = Some(task).filter(|t| *t != 0);
+        self.in_project(move |store, project| store.add_note(project, task, Author::Owner, &text));
+    }
+
+    pub fn delete_note(&mut self, id: i64) {
+        let Some(shown) = &self.shown else { return };
+        let mut notes = shown.notes.iter().chain(shown.task.iter().flat_map(|(_, notes)| notes));
+        let text = notes.find(|n| n.id == id).map(|n| n.body.clone()).unwrap_or_default();
+        self.run(move |store| store.set_note_deleted(id, true));
+        self.toast(ToastKind::NoteDeleted, text, Some(Arc::new(move |store| store.set_note_deleted(id, false))));
+    }
+
+    // Toasts
+
+    /// Shows a message; the same one again raises its counter instead of repeating it.
+    pub fn toast(&mut self, kind: ToastKind, detail: String, job: Option<Job>) {
+        let same = self.toasts.iter().position(|t| t.row.kind == kind && t.row.detail == detail.as_str());
+        let mut toast = match same {
+            Some(at) => self.toasts.remove(at),
+            None => Toast {
+                row: ToastRow { id: 0, kind, detail: detail.into(), count: 0 },
+                jobs: Vec::new(),
+                project: None,
+            },
+        };
+        self.last_toast += 1;
+        toast.row.id = self.last_toast;
+        toast.row.count += 1;
+        toast.jobs.extend(job);
+        self.toasts.push(toast);
+        self.render_toasts();
+    }
+
+    pub fn toast_action(&mut self, id: i32) {
+        let Some(at) = self.toasts.iter().position(|t| t.row.id == id) else { return };
+        let toast = self.toasts.remove(at);
+        toast.jobs.into_iter().for_each(|job| self.worker.run(job));
+        if let Some(project) = toast.project {
+            self.open_project(project);
+        }
+        self.render_toasts();
+    }
+
+    pub fn dismiss_toast(&mut self, id: i32) {
+        self.toasts.retain(|t| t.row.id != id);
+        self.render_toasts();
+    }
+
+    fn render_toasts(&self) {
+        update(&self.rows.toasts, self.toasts.iter().map(|t| t.row.clone()).collect());
+    }
+
+    // Storage
+
+    fn show(&mut self) {
+        self.worker.show(self.view.clone());
+    }
+
+    fn run(&self, job: impl Fn(&mut Store) -> Result<()> + Send + Sync + 'static) {
+        self.worker.run(Arc::new(job));
+    }
+
+    fn in_project(&self, job: impl Fn(&mut Store, i64) -> Result<()> + Send + Sync + 'static) {
+        if let Some(project) = self.view.project {
+            self.run(move |store| job(store, project));
+        }
+    }
+
+    // Drawing
+
+    fn column(&self, status: Status) -> Vec<i64> {
+        let cards = self.shown.iter().flat_map(|s| &s.cards);
+        cards.filter(|c| c.status == status).map(|c| c.id).collect()
+    }
+
+    fn visible(&self, status: Status) -> Vec<i64> {
+        let Some(shown) = &self.shown else { return Vec::new() };
+        let cards = shown.cards.iter().filter(|c| c.status == status && self.passes(shown, c));
+        cards.map(|c| c.id).collect()
+    }
+
+    fn passes(&self, shown: &Snapshot, card: &Card) -> bool {
+        (self.area.is_empty() || card.area == self.area)
+            && shown.hits.as_ref().is_none_or(|hits| hits.contains(&card.id))
+    }
+
+    fn render(&mut self) {
+        let (Some(app), Some(shown)) = (self.app.upgrade(), &self.shown) else { return };
+        let state = app.global::<State>();
+
+        let hues = hues(shown);
+        let hue = |area: &str| hues.get(area).copied().unwrap_or_default();
+        let areas = areas(&shown.cards, hue);
+        if !areas.iter().any(|a| a.name == self.area.as_str()) {
+            self.area.clear();
+        }
+        state.set_area(self.area.as_str().into());
+        update(&self.rows.areas, areas);
+        let projects = shown.projects.iter().map(|p| ProjectRow { id: p.id as i32, name: p.name.as_str().into() });
+        update(&self.rows.projects, projects.collect());
+
+        for (rows, status) in self.rows.columns.iter().zip(Status::ALL) {
+            let cards = shown.cards.iter().filter(|c| c.status == status && self.passes(shown, c));
+            update(rows, cards.map(|c| card_row(c, hue(&c.area))).collect());
+        }
+
+        let project = shown.project.as_ref();
+        state.set_project_id(project.map_or(0, |p| p.id as i32));
+        state.set_project_name(project.map_or("", |p| &p.name).into());
+        state.set_project_root(project.map_or("", |p| &p.root).into());
+        state.set_overview(project.map_or("", |p| &p.overview).into());
+        update(&self.rows.project_notes, shown.notes.iter().map(note_row).collect());
+        let digests = shown.digests.iter().map(|d| DigestRow {
+            area: d.area.as_str().into(),
+            hue: hue(&d.area),
+            text: d.body.as_str().into(),
+        });
+        update(&self.rows.digests, digests.collect());
+
+        // The card is known at once; the long texts arrive with the next snapshot.
+        let card = shown.cards.iter().find(|c| Some(c.id) == self.view.task);
+        let details = shown.task.as_ref().filter(|(task, _)| Some(task.card.id) == self.view.task);
+        if let Some(card) = card {
+            state.set_task_title(card.title.as_str().into());
+            state.set_task_area(card.area.as_str().into());
+            state.set_task_hue(hue(&card.area));
+            state.set_task_column(Status::ALL.iter().position(|s| *s == card.status).unwrap_or(0) as i32);
+        }
+        if let Some((task, notes)) = details {
+            state.set_task_body(task.body.as_str().into());
+            state.set_task_summary(task.summary.as_str().into());
+            state.set_task_files(task.files.as_str().into());
+            update(&self.rows.task_notes, notes.iter().map(note_row).collect());
+        }
+        state.set_task_loaded(details.is_some());
+        state.set_task_id(card.map_or(0, |c| c.id as i32));
+        state.set_loaded(true);
+    }
+}
+
+fn model<T: Clone + 'static>(rows: &Rc<VecModel<T>>) -> ModelRc<T> {
+    ModelRc::from(rows.clone())
+}
+
+fn update<T: Clone + PartialEq + 'static>(model: &VecModel<T>, rows: Vec<T>) {
+    if model.row_count() != rows.len() {
+        return model.set_vec(rows);
+    }
+    for (i, row) in rows.into_iter().enumerate() {
+        if model.row_data(i).as_ref() != Some(&row) {
+            model.set_row_data(i, row);
+        }
+    }
+}
+
+fn card_row(card: &Card, hue: i32) -> CardRow {
+    CardRow {
+        id: card.id as i32,
+        title: card.title.as_str().into(),
+        area: card.area.as_str().into(),
+        hue,
+        notes: card.notes as i32,
+        returned: card.returned(),
+    }
+}
+
+fn note_row(note: &Note) -> NoteRow {
+    NoteRow { id: note.id as i32, text: note.body.as_str().into(), owner: note.author == Author::Owner }
+}
+
+/// Areas in alphabetical order with the number of tasks that are not accepted yet.
+fn areas(cards: &[Card], hue: impl Fn(&str) -> i32) -> Vec<AreaRow> {
+    let mut names: Vec<&str> = cards.iter().map(|c| c.area.as_str()).collect();
+    names.sort_unstable();
+    names.dedup();
+    let open = |name: &str| cards.iter().filter(|c| c.area == name && c.status != Status::Done).count();
+    names.into_iter().map(|name| AreaRow { name: name.into(), hue: hue(name), open: open(name) as i32 }).collect()
+}
+
+/// Colours of all areas. A name keeps its own hue unless an alphabetically earlier area
+/// already took it; colours only repeat when there are more areas than hues.
+fn hues(shown: &Snapshot) -> HashMap<String, i32> {
+    const HUES: u32 = 12;
+    let cards = shown.cards.iter().map(|c| &c.area);
+    let names: BTreeSet<&String> = cards.chain(shown.digests.iter().map(|d| &d.area)).collect();
+    let mut taken = [false; HUES as usize];
+    let mut hues = HashMap::new();
+    for name in names {
+        let hash = name.bytes().fold(2166136261u32, |h, b| (h ^ u32::from(b)).wrapping_mul(16777619));
+        let own = (hash >> 8) % HUES;
+        // Steps of five visit all twelve hues and keep neighbours far apart.
+        let free = (0..HUES).map(|step| (own + step * 5) % HUES).find(|h| !taken[*h as usize]).unwrap_or(own);
+        taken[free as usize] = true;
+        hues.insert(name.clone(), (free * 30 + 15) as i32);
+    }
+    hues
+}

@@ -1,0 +1,223 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Label, Muted, Heading, Icon, Dot, IconButton, TextButton, Prose, Field } from "controls.slint";
+import { State, Actions, NoteRow } from "state.slint";
+
+component Section inherits VerticalLayout {
+    in property <string> title;
+    spacing: 6px;
+    Muted { text: root.title; }
+    @children
+}
+
+component Notes inherits VerticalLayout {
+    in property <[NoteRow]> notes;
+    in property <int> task;
+    in property <string> placeholder;
+    spacing: 6px;
+
+    for note in root.notes: Rectangle {
+        border-radius: 6px;
+        background: Theme.card;
+        border-width: 1px;
+        border-color: Theme.border;
+        HorizontalLayout {
+            padding: 4px;
+            padding-left: 10px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                padding-top: 6px;
+                padding-bottom: 6px;
+                spacing: 2px;
+                if !note.owner: Muted { text: @tr("Agent"); }
+                Prose { text: note.text; }
+            }
+            VerticalLayout {
+                alignment: start;
+                IconButton {
+                    label: @tr("Delete note");
+                    icon: @image-url("icons/close.svg");
+                    explain: false;
+                    clicked => { Actions.delete-note(note.id); }
+                }
+            }
+        }
+    }
+    Field {
+        label: @tr("New note");
+        placeholder: root.placeholder;
+        key: root.task;
+        multiline: true;
+        draft: true;
+        saved(task, text) => { Actions.add-note(task, text); }
+    }
+}
+
+component TaskPanel inherits VerticalLayout {
+    spacing: 14px;
+
+    HorizontalLayout {
+        spacing: 6px;
+        height: Theme.control;
+        VerticalLayout {
+            alignment: center;
+            Dot { hue: State.task-hue; }
+        }
+        Field {
+            horizontal-stretch: 1;
+            label: @tr("Area");
+            plain: true;
+            key: State.task-id;
+            value: State.task-area;
+            saved(task, text) => { Actions.edit-area(task, text); }
+        }
+        Muted { text: "#" + State.task-id; }
+        VerticalLayout {
+            alignment: center;
+            IconButton {
+                label: @tr("Delete task");
+                icon: @image-url("icons/trash.svg");
+                clicked => { Actions.delete-task(State.task-id); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            IconButton {
+                label: @tr("Close");
+                icon: @image-url("icons/close.svg");
+                explain: false;
+                clicked => { Actions.open-task(0); }
+            }
+        }
+    }
+
+    Field {
+        label: @tr("Title");
+        plain: true;
+        multiline: true;
+        font-size: Theme.title;
+        font-weight: 600;
+        key: State.task-id;
+        value: State.task-title;
+        saved(task, text) => { Actions.edit-title(task, text); }
+    }
+
+    if State.task-column >= 2: HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        if State.task-column == 2: TextButton {
+            label: @tr("Accept");
+            icon: @image-url("icons/check.svg");
+            main: true;
+            clicked => { Actions.move(State.task-id, 3); }
+        }
+        TextButton {
+            label: @tr("Send back");
+            clicked => { Actions.move(State.task-id, 0); }
+        }
+    }
+
+    if State.task-loaded: VerticalLayout {
+        spacing: 18px;
+        if State.task-summary != "": Section {
+            title: @tr("Outcome");
+            Prose { text: State.task-summary; }
+        }
+        if State.task-files != "": Section {
+            title: @tr("Files");
+            Prose { text: State.task-files; }
+        }
+        Section {
+            title: @tr("Description");
+            Field {
+                label: @tr("Description");
+                placeholder: @tr("What should be done, and how to tell it is done");
+                multiline: true;
+                key: State.task-id;
+                value: State.task-body;
+                saved(task, text) => { Actions.edit-body(task, text); }
+            }
+        }
+        Section {
+            title: @tr("Notes");
+            Notes {
+                notes: State.task-notes;
+                task: State.task-id;
+                placeholder: @tr("Hint or correction for the agent…");
+            }
+        }
+    }
+}
+
+component ProjectPanel inherits VerticalLayout {
+    spacing: 18px;
+
+    VerticalLayout {
+        Label {
+            text: State.project-name;
+            font-size: Theme.title;
+            font-weight: 600;
+            overflow: elide;
+        }
+        Muted {
+            text: State.project-root;
+            overflow: elide;
+        }
+    }
+    Section {
+        title: @tr("Keep in mind, always");
+        Notes {
+            notes: State.project-notes;
+            task: 0;
+            placeholder: @tr("A rule every agent has to follow…");
+        }
+    }
+    Section {
+        title: @tr("Overview");
+        Field {
+            label: @tr("Overview");
+            placeholder: @tr("Agents describe the project here");
+            multiline: true;
+            key: State.project-id;
+            value: State.overview;
+            saved(_, text) => { Actions.edit-overview(text); }
+        }
+    }
+    for digest in State.digests: VerticalLayout {
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            VerticalLayout {
+                alignment: center;
+                Dot { hue: digest.hue; }
+            }
+            Muted { text: digest.area; }
+        }
+        Prose { text: digest.text; }
+    }
+}
+
+export component Panel inherits Rectangle {
+    background: Theme.panel;
+
+    Rectangle {
+        x: 0;
+        width: 1px;
+        background: Theme.border;
+    }
+    ScrollView {
+        x: 1px;
+        width: parent.width - 1px;
+        content-width: self.width;
+        content-height: content.preferred-height;
+        content := VerticalLayout {
+            width: parent.width;
+            padding: 16px;
+            padding-right: 20px;
+            alignment: start;
+            if State.task-id != 0: TaskPanel { }
+            if State.task-id == 0: ProjectPanel { }
+        }
+    }
+}

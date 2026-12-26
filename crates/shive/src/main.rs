@@ -1,0 +1,108 @@
+#![windows_subsystem = "windows"]
+
+mod board;
+mod worker;
+
+use board::Board;
+use slint::{ComponentHandle, DataTransfer, SharedString};
+use std::cell::RefCell;
+
+slint::include_modules!();
+
+thread_local! {
+    /// Lives on the UI thread only; the storage thread reaches it through the event loop.
+    static BOARD: RefCell<Option<Board>> = const { RefCell::new(None) };
+}
+
+fn with_board(action: impl FnOnce(&mut Board)) {
+    BOARD.with_borrow_mut(|board| board.as_mut().map(action));
+}
+
+fn main() -> Result<(), slint::PlatformError> {
+    let app = App::new()?;
+    // The interface follows the language of Windows unless told otherwise.
+    if let Ok(language) = std::env::var("SHIVE_LANG") {
+        let _ = slint::select_bundled_translation(&language);
+    }
+    let worker = worker::Worker::start(|event| {
+        let _ = slint::invoke_from_event_loop(move || with_board(|b| b.handle(event)));
+    });
+    BOARD.set(Some(Board::new(&app, worker)));
+    connect(&app);
+
+    app.window().on_close_requested({
+        let app = app.as_weak();
+        move || {
+            // Moving the focus saves the text being typed, but only after this event.
+            if let Some(app) = app.upgrade() {
+                app.invoke_end_edit();
+            }
+            slint::Timer::single_shot(std::time::Duration::from_millis(1), || {
+                let _ = slint::quit_event_loop();
+            });
+            slint::CloseRequestResponse::KeepWindowShown
+        }
+    });
+
+    app.show()?;
+    slint::run_event_loop_until_quit()?;
+    app.hide()?;
+    if let Some(board) = BOARD.take() {
+        board.finish();
+    }
+    Ok(())
+}
+
+fn connect(app: &App) {
+    app.global::<Focus>().on_release({
+        let app = app.as_weak();
+        move || app.upgrade().into_iter().for_each(|app| app.invoke_end_edit())
+    });
+
+    let actions = app.global::<Actions>();
+    actions.on_open_project(|id| with_board(|b| b.open_project(id.into())));
+    actions.on_choose_folder(choose_folder);
+    actions.on_remove_project(|| with_board(Board::remove_project));
+    actions.on_agent_command(agent_command);
+    actions.on_command_copied(|| with_board(|b| b.toast(ToastKind::CommandCopied, String::new(), None)));
+
+    actions.on_show_area(|area| with_board(|b| b.show_area(area.into())));
+    actions.on_search(|query| with_board(|b| b.search(query.into())));
+
+    actions.on_add_task(|title| with_board(|b| b.add_task(title.into())));
+    actions.on_open_task(|id| with_board(|b| b.open_task(id.into())));
+    actions.on_move(|id, column| with_board(|b| b.move_task(id.into(), column as usize, None)));
+    actions.on_drag_data(|id| DataTransfer::from(SharedString::from(id.to_string())));
+    actions.on_drop(|data, column, slot| {
+        // Anything else that is dropped here, such as text from another app, is not a task.
+        if let Some(id) = data.plain_text().ok().and_then(|text| text.parse().ok()) {
+            with_board(|b| b.drop_task(id, column as usize, slot as usize));
+        }
+    });
+    actions.on_edit_title(|id, text| with_board(|b| b.edit_title(id.into(), text.into())));
+    actions.on_edit_area(|id, text| with_board(|b| b.edit_area(id.into(), text.into())));
+    actions.on_edit_body(|id, text| with_board(|b| b.edit_body(id.into(), text.into())));
+    actions.on_delete_task(|id| with_board(|b| b.delete_task(id.into())));
+
+    actions.on_add_note(|task, text| with_board(|b| b.add_note(task.into(), text.into())));
+    actions.on_delete_note(|id| with_board(|b| b.delete_note(id.into())));
+    actions.on_edit_overview(|text| with_board(|b| b.edit_overview(text.into())));
+
+    actions.on_toast_action(|id| with_board(|b| b.toast_action(id)));
+    actions.on_dismiss_toast(|id| with_board(|b| b.dismiss_toast(id)));
+}
+
+/// The dialog runs its own message loop, so it gets its own thread.
+fn choose_folder() {
+    std::thread::spawn(|| {
+        if let Some(folder) = rfd::FileDialog::new().pick_folder() {
+            let _ = slint::invoke_from_event_loop(move || with_board(|b| b.open_folder(folder)));
+        }
+    });
+}
+
+/// Registers the MCP server that is installed next to this executable.
+fn agent_command() -> SharedString {
+    let server = std::env::current_exe().unwrap_or_default().with_file_name("shive-mcp.exe");
+    format!("claude mcp add --scope user shive -- \"{}\"", server.display()).into()
+}

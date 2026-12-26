@@ -1,0 +1,10 @@
+[package]
+name = "shive-core"
+description = "The Shive board: storage and task rules shared by the app and the MCP server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+rusqlite = { version = "0.44", features = ["bundled"] }
