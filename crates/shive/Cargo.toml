@@ -1,0 +1,22 @@
+[package]
+name = "shive"
+description = "Shive desktop app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+shive-core.workspace = true
+rfd = "0.18"
+# Already part of Slint, which uses it for the same purpose.
+sys-locale = "0.3"
+# Only the software renderer: it needs no GPU context, which would cost tens of megabytes.
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "accessibility"] }
+
+[features]
+# Lets the E2E suite drive the window. Never part of a release.
+test-driver = ["slint/mcp"]
+
+[build-dependencies]
+slint-build = "1.19"

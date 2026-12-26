@@ -1,0 +1,309 @@
+import { Theme, Focus } from "theme.slint";
+
+export component Label inherits Text {
+    color: Theme.text;
+    font-size: Theme.body;
+    vertical-alignment: center;
+}
+
+export component Muted inherits Label {
+    color: Theme.muted;
+    font-size: Theme.small;
+}
+
+export component Heading inherits Label {
+    font-weight: 600;
+}
+
+export component Icon inherits Image {
+    width: 16px;
+    height: 16px;
+    colorize: Theme.muted;
+    accessible-role: none;
+}
+
+export component Dot inherits Rectangle {
+    in property <int> hue;
+    width: 8px;
+    height: 8px;
+    border-radius: 4px;
+    background: Theme.area(hue);
+}
+
+// Everything clickable is built on this: hover, press, selection, keyboard, accessibility.
+export component Pressable inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected;
+    in property <color> base: transparent;
+    in property <color> outline: transparent;
+    callback clicked();
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.clicked(); }
+
+    border-radius: Theme.radius;
+    background: root.base;
+    border-width: 1px;
+    border-color: root.outline;
+
+    scope := FocusScope {
+        focus-on-click: false;
+        focus-gained => { Focus.epoch += 1; }
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == Key.Space {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    touch := TouchArea {
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down {
+                Focus.release();
+            }
+        }
+        clicked => { root.clicked(); }
+    }
+
+    Rectangle {
+        border-radius: root.border-radius;
+        background: touch.pressed ? Theme.pressed
+            : root.selected ? Theme.selected
+            : touch.has-hover ? Theme.hover
+            : transparent;
+        border-width: scope.has-focus ? 2px : 0px;
+        border-color: Theme.text;
+        animate background { duration: Theme.quick; }
+    }
+
+    @children
+}
+
+export component TextButton inherits Pressable {
+    in property <bool> main;
+    in property <image> icon;
+
+    height: Theme.control;
+    horizontal-stretch: 0;
+    base: root.main ? Theme.text : Theme.selected;
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 6px;
+        alignment: center;
+        if root.icon.width > 0: VerticalLayout {
+            alignment: center;
+            Icon {
+                source: root.icon;
+                colorize: root.main ? Theme.board : Theme.text;
+            }
+        }
+        Label {
+            text: root.label;
+            color: root.main ? Theme.board : Theme.text;
+        }
+    }
+}
+
+// The icon alone does not explain itself, so its name is also the tooltip.
+export component IconButton inherits Pressable {
+    in property <image> icon;
+    in property <bool> explain: true;
+
+    width: 28px;
+    height: 28px;
+
+    Icon { source: root.icon; }
+    if root.explain: Rectangle {
+        Tooltip {
+            Rectangle {
+                background: Theme.card;
+                border-radius: 6px;
+                border-width: 1px;
+                border-color: Theme.border;
+                HorizontalLayout {
+                    padding: 8px;
+                    Label { text: root.label; }
+                }
+            }
+        }
+    }
+}
+
+// Read-only text that can be selected and copied.
+export component Prose inherits TextInput {
+    read-only: true;
+    single-line: false;
+    wrap: word-wrap;
+    color: Theme.text;
+    font-size: Theme.body;
+    line-height-factor: 1.1;
+    selection-background-color: Theme.muted.with-alpha(35%);
+    selection-foreground-color: Theme.text;
+    changed has-focus => {
+        if self.has-focus {
+            Focus.epoch += 1;
+        }
+    }
+}
+
+// The only editable text. Clicking away or Enter (Ctrl+Enter when multi-line) saves, Esc
+// restores the old text, and saving an empty field restores it as well.
+export component Field inherits Rectangle {
+    in property <string> label;
+    in property <string> placeholder;
+    in property <string> value;
+    // What the text belongs to. A save always carries the key the edit began with.
+    in property <int> key;
+    in property <bool> multiline;
+    // Drafts start empty and are cleared once saved.
+    in property <bool> draft;
+    // Live fields report every change instead of saving, and keep their text.
+    in property <bool> live;
+    // Plain fields look like text until they are hovered or edited.
+    in property <bool> plain;
+    in property <length> font-size: Theme.body;
+    in property <int> font-weight: 400;
+    in property <image> icon;
+    callback saved(int, string);
+    callback edited(string);
+
+    property <bool> editing;
+    property <string> before;
+    property <int> before-key;
+
+    forward-focus: input;
+
+    function reset() {
+        input.text = root.draft ? "" : root.value;
+    }
+
+    function finish() {
+        if root.editing {
+            root.editing = false;
+            if root.live {
+                return;
+            }
+            if input.text != root.before && input.text != "" {
+                root.saved(root.before-key, input.text);
+                if root.draft {
+                    root.reset();
+                }
+            } else {
+                input.text = root.before;
+            }
+        }
+    }
+
+    min-height: Theme.control;
+    vertical-stretch: 0;
+
+    changed value => {
+        if !root.editing {
+            root.reset();
+        }
+    }
+    changed key => {
+        root.finish();
+        root.reset();
+    }
+    property <int> epoch: Focus.epoch;
+    changed epoch => {
+        if !input.has-focus {
+            root.finish();
+        }
+    }
+
+    Rectangle {
+        // The frame of a plain field sticks out, so that its text lines up with its surroundings.
+        property <length> outset: root.plain ? 6px : 0px;
+        x: -self.outset;
+        width: parent.width + 2 * self.outset;
+        border-radius: 6px;
+        background: root.plain && !root.editing ? (hover.has-hover ? Theme.hover : transparent) : Theme.field;
+        border-width: 1px;
+        border-color: input.has-focus ? Theme.text : root.plain ? transparent : Theme.border;
+    }
+
+    hover := TouchArea {
+        mouse-cursor: text;
+        clicked => { input.focus(); }
+    }
+
+    HorizontalLayout {
+        padding-left: root.plain ? 0px : 10px;
+        padding-right: self.padding-left;
+        padding-top: root.multiline ? 7px : 0px;
+        padding-bottom: self.padding-top;
+        spacing: 8px;
+        if root.icon.width > 0: VerticalLayout {
+            alignment: center;
+            Icon { source: root.icon; }
+        }
+        input := TextInput {
+            accessible-role: text-input;
+            accessible-label: root.label;
+            accessible-placeholder-text: root.placeholder;
+            single-line: !root.multiline;
+            wrap: root.multiline ? word-wrap : no-wrap;
+            vertical-alignment: root.multiline ? top : center;
+            color: Theme.text;
+            font-size: root.font-size;
+            font-weight: root.font-weight;
+            line-height-factor: root.multiline ? 1.1 : 1;
+            selection-background-color: Theme.muted.with-alpha(35%);
+            selection-foreground-color: Theme.text;
+            init => { root.reset(); }
+            changed has-focus => {
+                if self.has-focus {
+                    Focus.epoch += 1;
+                    if !root.editing {
+                        root.before = self.text;
+                        root.before-key = root.key;
+                        root.editing = true;
+                    }
+                }
+            }
+            edited => { root.edited(self.text); }
+            accepted => {
+                if root.draft {
+                    // Stay in the field, so several items can be typed in a row.
+                    root.finish();
+                    root.before = "";
+                    root.before-key = root.key;
+                    root.editing = true;
+                } else {
+                    Focus.release();
+                }
+            }
+            key-pressed(event) => {
+                if event.text == Key.Escape {
+                    self.text = root.before;
+                    root.edited(self.text);
+                    Focus.release();
+                    return accept;
+                }
+                if event.text == Key.Return && event.modifiers.control {
+                    Focus.release();
+                    return accept;
+                }
+                reject
+            }
+            if input.text == "" && input.preedit-text == "": Muted {
+                x: 0;
+                y: 0;
+                width: 100%;
+                height: root.multiline ? self.preferred-height : parent.height;
+                font-size: root.font-size;
+                text: root.placeholder;
+                overflow: elide;
+                accessible-role: none;
+            }
+        }
+    }
+}

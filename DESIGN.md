@@ -1,0 +1,116 @@
+# Shive design rules
+
+Rules for every feature and change. They describe how Shive behaves, not what it contains: the current layout, tokens, components and wording are in [`docs/ui.md`](docs/ui.md), the contracts in [`openspec/specs`](openspec/specs). Deviations need a decision of the owner, recorded in the spec of the change.
+
+## Simplicity
+
+- The board is the app. One window with a top bar, four columns and one panel. No settings screen, no wizards, no dialogs that block the board.
+- The panel always shows context: the selected task, or the project when nothing is selected.
+- Layout and hierarchy explain the screen. No secondary labels or descriptions where position and contrast are enough.
+- The most frequent actions need the fewest steps: adding a task is typing and Enter, accepting one is a single click.
+- Prefer Undo over asking. Nothing the owner can do needs a confirmation, because everything can be reversed.
+
+## Optimistic UI
+
+### Division of work
+
+- The UI thread changes state, works on data in memory and draws. Nothing else.
+- All I/O and every computation that could exceed a frame run on the storage thread (`worker.rs`). What counts is the worst realistic case, not the usual one.
+- Budget: at most 16 ms of UI thread work per event, visible reaction within 100 ms.
+
+### Immediate reaction
+
+- An action changes the screen without waiting for the disk. If the result depends on background work, show the intent first (selection, new column) and fill in the content later.
+- Writes go to the storage thread in one ordered queue. A failed write is reported in a toast with *Try again*; nothing is reverted silently.
+
+### Content that is not ready
+
+- An area without content shows a skeleton of its final layout with a calm pulse, without an artificial delay or minimum time. What is known already, such as a task title, is shown at once.
+- A spinner is never the only content of an area.
+- Changes made by agents appear by themselves. There is no refresh button.
+
+### Navigation
+
+- Navigation never waits, never cancels running work and is never disabled. A newer request replaces an older one that has not been answered.
+- Updates from outside never move the focus, the scroll position or a text that is being edited.
+
+## Texts and languages
+
+- Every text of the interface is translatable and changes at once when the language changes. Languages are named in their own language.
+- What people and agents wrote is never translated.
+- Layouts leave room for longer words; long texts are cut with an ellipsis, not clipped.
+
+## One language of interaction
+
+### States
+
+- Everything clickable reacts to the pointer; nothing else does. Selection is a stronger state than hover, pressed is stronger than both.
+- States are overlays of the text colour with fixed opacity (`Theme.hover`, `selected`, `pressed`), so they look the same on every surface and in both themes.
+- Controls are built on `Pressable`. It provides hover, press, keyboard and accessibility; a new control does not draw its own.
+
+### Pointer
+
+- The arrow stays over buttons and cards, as in native Windows apps. Text fields use the text cursor. There is no hand cursor.
+
+### Tooltips
+
+- Only an icon that does not explain itself has a tooltip, and the text is its name. Close, plain text buttons and fields have none.
+- The tooltip text is the accessible name.
+
+### Colour
+
+- The app follows the light or dark mode of Windows.
+- The chrome is monochrome. Colours come only from `Theme`: red for errors, orange for work that was sent back, blue for information. The Windows accent colour is not used.
+- Areas are content and may be colourful. The colour is never the only carrier of information: the name stands next to the dot.
+- Text has a contrast of at least 4.5:1 on its surface.
+
+### Controls
+
+- Controls come from `controls.slint`. Of the standard widgets only `ScrollView` and `ListView` are used, with the thin Fluent scroll bar.
+- Buttons are plain or main. At most one main button is visible in an area.
+- Controls are 32 px high, the top bar 52 px. Spacing uses multiples of 2 px, corners have a radius of 6 or 8 px.
+- Keyboard focus is a clear ring in the text colour. Everything can be reached with Tab and used with Enter or Space.
+- Lists reserve room for the scroll bar, so content does not shift when it appears.
+
+### Menus
+
+- Choices and context menus use the menu of the toolkit (`ContextMenuArea`), which brings keyboard and accessibility support. Opening a menu does not change the selection.
+- A drag shows where the card will land. Everything a drag can do is also in the context menu.
+
+## Where messages go
+
+1. **Empty state** – nothing is wrong, there is just nothing to show. Says what to do next and offers it.
+2. **Skeleton** – content is being loaded.
+3. **Neutral mark on the element** – a state of one element without an error, such as *sent back*.
+4. **Toast** – every error and every result that needs words.
+
+The text of an error never stands next to an element or in a field, a message never appears in two places, and there are no message boxes or system notifications.
+
+### Toasts
+
+- One stack in the bottom right corner of the window, newest at the bottom, 360 px wide, above everything else. It never takes the focus.
+- The title names the event, the text gives the cause, at most one button offers the next step.
+- Events disappear after 10 seconds; hovering pauses that. A failed write stays until it is repeated or closed.
+- The same message is not repeated but counted (×N).
+
+## Editing text
+
+Every editable text is a `Field`. All of them end an edit in the same way:
+
+| Action | Single line | Multiple lines |
+| --- | --- | --- |
+| Click elsewhere, Tab, close the window | saves | saves |
+| Enter | saves | new line |
+| Ctrl+Enter | saves | saves |
+| Esc | restores the text | restores the text |
+
+- Saving an empty field restores the old text.
+- The click that ends an edit also does what it was meant for: *Send back* first saves the note being typed.
+- The quick-add field keeps the focus after Enter, so several tasks can be typed in a row.
+- Search filters while typing, keeps its text and has nothing to save.
+- Switching to another window does not end an edit.
+
+## Applying the rules
+
+- Every change of the interface follows these rules and updates [`docs/ui.md`](docs/ui.md) in the same pull request. Review checks both.
+- `scripts\check.ps1 -Part Lint` rejects colour literals and standard widgets outside the shared files.

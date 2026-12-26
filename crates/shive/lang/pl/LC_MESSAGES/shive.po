@@ -1,0 +1,148 @@
+msgid ""
+msgstr ""
+"Language: pl\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "Open folder…"
+msgstr "Otwórz folder…"
+
+msgid "Copy command that connects an agent"
+msgstr "Kopiuj polecenie łączące agenta"
+
+msgid "Remove this project from Shive"
+msgstr "Usuń ten projekt z Shive"
+
+msgid "Project: {}"
+msgstr "Projekt: {}"
+
+msgid "All"
+msgstr "Wszystkie"
+
+msgid "Search"
+msgstr "Szukaj"
+
+msgid "Search tasks"
+msgstr "Szukaj zadań"
+
+msgid "Choose a project or connect an agent"
+msgstr "Wybierz projekt albo połącz agenta"
+
+msgid "A project is a folder. An agent working in one adds it by itself."
+msgstr "Projekt to folder. Agent, który w nim pracuje, doda go sam."
+
+msgid "Copy agent command"
+msgstr "Kopiuj polecenie agenta"
+
+msgid "Move to"
+msgstr "Przenieś do"
+
+msgid "To do"
+msgstr "Do zrobienia"
+
+msgid "In progress"
+msgstr "W toku"
+
+msgid "To review"
+msgstr "Do sprawdzenia"
+
+msgid "Done"
+msgstr "Gotowe"
+
+msgid "Area"
+msgstr "Obszar"
+
+msgid "Delete task"
+msgstr "Usuń zadanie"
+
+msgid "Loading…"
+msgstr "Wczytywanie…"
+
+msgid "New task"
+msgstr "Nowe zadanie"
+
+msgid "Add a task…"
+msgstr "Dodaj zadanie…"
+
+msgid "Agent"
+msgstr "Agent"
+
+msgid "Delete note"
+msgstr "Usuń notatkę"
+
+msgid "New note"
+msgstr "Nowa notatka"
+
+msgid "Close"
+msgstr "Zamknij"
+
+msgid "Title"
+msgstr "Tytuł"
+
+msgid "Accept"
+msgstr "Zatwierdź"
+
+msgid "Send back"
+msgstr "Zwróć do poprawy"
+
+msgid "Outcome"
+msgstr "Wynik"
+
+msgid "Files"
+msgstr "Pliki"
+
+msgid "Description"
+msgstr "Opis"
+
+msgid "What should be done, and how to tell it is done"
+msgstr "Co zrobić i po czym poznać, że jest gotowe"
+
+msgid "Notes"
+msgstr "Notatki"
+
+msgid "Hint or correction for the agent…"
+msgstr "Wskazówka lub korekta dla agenta…"
+
+msgid "Keep in mind, always"
+msgstr "Zasady dla agentów"
+
+msgid "A rule every agent has to follow…"
+msgstr "Zasada, której ma się trzymać każdy agent…"
+
+msgid "Overview"
+msgstr "Opis projektu"
+
+msgid "Agents describe the project here"
+msgstr "Tu agenci opisują projekt"
+
+msgid "Problem with the board file"
+msgstr "Problem z plikiem tablicy"
+
+msgid "Folder not added"
+msgstr "Nie dodano folderu"
+
+msgid "Task deleted"
+msgstr "Usunięto zadanie"
+
+msgid "Note deleted"
+msgstr "Usunięto notatkę"
+
+msgid "Project removed"
+msgstr "Usunięto projekt z Shive"
+
+msgid "Command copied"
+msgstr "Skopiowano polecenie"
+
+msgid "Try again"
+msgstr "Ponów"
+
+msgid "Undo"
+msgstr "Cofnij"
+
+msgid "Paste it into a terminal to connect Claude Code."
+msgstr "Wklej je w terminalu, aby połączyć Claude Code."
+
+msgid "Language"
+msgstr "Język"
+
+msgid "Same as Windows"
+msgstr "Jak w Windows"

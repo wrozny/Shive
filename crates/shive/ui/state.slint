@@ -1,0 +1,81 @@
+// The boundary between the interface and Rust: `State` flows in, `Actions` flow out.
+
+export struct ProjectRow { id: int, name: string }
+export struct LanguageRow { code: string, name: string }
+export struct AreaRow { name: string, hue: int, open: int }
+export struct CardRow { id: int, title: string, area: string, hue: int, notes: int, returned: bool }
+export struct NoteRow { id: int, text: string, owner: bool }
+export struct DigestRow { area: string, hue: int, text: string }
+
+export enum ToastKind { not-saved, task-deleted, note-deleted, project-removed, command-copied, not-a-project }
+export struct ToastRow { id: int, kind: ToastKind, detail: string, count: int }
+
+export global State {
+    // False until the board has been read for the first time.
+    in property <bool> loaded;
+    in property <[LanguageRow]> languages;
+    // Empty when the interface follows Windows.
+    in property <string> language;
+    in property <[ProjectRow]> projects;
+    // 0 when there is no project.
+    in property <int> project-id;
+    in property <string> project-name;
+    in property <string> project-root;
+    in property <string> overview;
+    in property <[NoteRow]> project-notes;
+    in property <[DigestRow]> digests;
+    in property <[AreaRow]> areas;
+    // Empty when all areas are shown.
+    in property <string> area;
+
+    in property <[CardRow]> todo;
+    in property <[CardRow]> doing;
+    in property <[CardRow]> review;
+    in property <[CardRow]> done;
+
+    // 0 when the panel shows the project instead of a task.
+    in property <int> task-id;
+    // False while only the title of the task is known.
+    in property <bool> task-loaded;
+    in property <string> task-title;
+    in property <int> task-column;
+    in property <string> task-area;
+    in property <int> task-hue;
+    in property <string> task-body;
+    in property <string> task-summary;
+    in property <string> task-files;
+    in property <[NoteRow]> task-notes;
+
+    in property <[ToastRow]> toasts;
+}
+
+export global Actions {
+    callback open-project(int);
+    callback choose-folder();
+    callback remove-project();
+    pure callback agent-command() -> string;
+    callback command-copied();
+    callback choose-language(string);
+
+    callback show-area(string);
+    callback search(string);
+
+    callback add-task(string);
+    // 0 closes the task.
+    callback open-task(int);
+    callback move(int, int);
+    pure callback drag-data(int) -> data-transfer;
+    callback drop(data-transfer, int, int);
+    callback edit-title(int, string);
+    callback edit-area(int, string);
+    callback edit-body(int, string);
+    callback delete-task(int);
+
+    // The first argument is the task, or 0 for the whole project.
+    callback add-note(int, string);
+    callback delete-note(int);
+    callback edit-overview(string);
+
+    callback toast-action(int);
+    callback dismiss-toast(int);
+}

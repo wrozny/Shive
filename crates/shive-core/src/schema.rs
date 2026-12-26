@@ -1,0 +1,66 @@
+use rusqlite::{Connection, TransactionBehavior};
+
+/// Each entry upgrades the board by one version. Entries only ever add tables or columns,
+/// so an older Shive can keep working on a board that a newer one has upgraded.
+const MIGRATIONS: &[&str] = &[
+    "
+    CREATE TABLE project (
+        id INTEGER PRIMARY KEY,
+        name TEXT NOT NULL,
+        root TEXT NOT NULL COLLATE NOCASE,
+        overview TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+        opened_at INTEGER NOT NULL DEFAULT 0,
+        deleted_at INTEGER
+    );
+    CREATE TABLE task (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        project_id INTEGER NOT NULL REFERENCES project(id) ON DELETE CASCADE,
+        title TEXT NOT NULL,
+        body TEXT NOT NULL DEFAULT '',
+        area TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'todo',
+        position INTEGER NOT NULL DEFAULT 0,
+        summary TEXT NOT NULL DEFAULT '',
+        files TEXT NOT NULL DEFAULT '',
+        digested INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+        deleted_at INTEGER
+    );
+    CREATE INDEX task_board ON task(project_id, status, position);
+    CREATE TABLE note (
+        id INTEGER PRIMARY KEY,
+        project_id INTEGER NOT NULL REFERENCES project(id) ON DELETE CASCADE,
+        task_id INTEGER REFERENCES task(id) ON DELETE CASCADE,
+        author TEXT NOT NULL,
+        body TEXT NOT NULL,
+        created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+        deleted_at INTEGER
+    );
+    CREATE INDEX note_place ON note(project_id, task_id);
+    CREATE INDEX note_task ON note(task_id);
+    CREATE TABLE digest (
+        project_id INTEGER NOT NULL REFERENCES project(id) ON DELETE CASCADE,
+        area TEXT NOT NULL,
+        body TEXT NOT NULL,
+        PRIMARY KEY (project_id, area)
+    ) WITHOUT ROWID;
+",
+    "
+    CREATE TABLE setting (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
+",
+];
+
+pub fn upgrade(db: &mut Connection) -> rusqlite::Result<()> {
+    let version = |db: &Connection| db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0));
+    if version(db)? as usize >= MIGRATIONS.len() {
+        return Ok(());
+    }
+    // Several processes may open a fresh board at once: re-check under the write lock.
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    for (i, sql) in MIGRATIONS.iter().enumerate().skip(version(&tx)? as usize) {
+        tx.execute_batch(sql)?;
+        tx.pragma_update(None, "user_version", i as i64 + 1)?;
+    }
+    tx.commit()
+}

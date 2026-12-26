@@ -1,0 +1,83 @@
+import { Theme } from "theme.slint";
+import { Label, Muted, Heading, Icon, IconButton, TextButton, Prose } from "controls.slint";
+import { State, Actions, ToastRow, ToastKind } from "state.slint";
+
+component Toast inherits Rectangle {
+    in property <ToastRow> toast;
+    property <bool> failed: toast.kind == ToastKind.not-saved || toast.kind == ToastKind.not-a-project;
+    property <string> title: toast.kind == ToastKind.not-saved ? @tr("Problem with the board file")
+        : toast.kind == ToastKind.not-a-project ? @tr("Folder not added")
+        : toast.kind == ToastKind.task-deleted ? @tr("Task deleted")
+        : toast.kind == ToastKind.note-deleted ? @tr("Note deleted")
+        : toast.kind == ToastKind.project-removed ? @tr("Project removed")
+        : @tr("Command copied");
+    property <string> action: toast.kind == ToastKind.not-saved ? @tr("Try again")
+        : toast.kind == ToastKind.not-a-project || toast.kind == ToastKind.command-copied ? ""
+        : @tr("Undo");
+
+    width: 360px;
+    border-radius: Theme.radius;
+    background: Theme.card;
+    border-width: 1px;
+    border-color: Theme.border;
+    drop-shadow-blur: 16px;
+    drop-shadow-offset-y: 4px;
+    drop-shadow-color: Theme.shadow;
+    accessible-role: text;
+    accessible-label: root.title;
+    accessible-description: root.toast.detail;
+
+    hover := TouchArea { }
+    // A failed save stays until it is retried or dismissed.
+    Timer {
+        interval: 10s;
+        running: root.toast.kind != ToastKind.not-saved && !hover.has-hover;
+        triggered => { Actions.dismiss-toast(root.toast.id); }
+    }
+
+    HorizontalLayout {
+        padding: 12px;
+        padding-right: 8px;
+        spacing: 10px;
+        VerticalLayout {
+            padding-top: 6px;
+            alignment: start;
+            Icon {
+                source: root.failed ? @image-url("icons/error.svg") : @image-url("icons/info.svg");
+                colorize: root.failed ? Theme.error : Theme.info;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 8px;
+            Heading {
+                height: 28px;
+                text: root.toast.count > 1 ? root.title + " ×" + root.toast.count : root.title;
+            }
+            Prose {
+                text: root.toast.kind == ToastKind.command-copied ? @tr("Paste it into a terminal to connect Claude Code.") : root.toast.detail;
+            }
+            if root.action != "": HorizontalLayout {
+                alignment: start;
+                TextButton {
+                    label: root.action;
+                    clicked => { Actions.toast-action(root.toast.id); }
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: start;
+            IconButton {
+                label: @tr("Close");
+                icon: @image-url("icons/close.svg");
+                explain: false;
+                clicked => { Actions.dismiss-toast(root.toast.id); }
+            }
+        }
+    }
+}
+
+export component Toasts inherits VerticalLayout {
+    spacing: 8px;
+    for toast in State.toasts: Toast { toast: toast; }
+}
