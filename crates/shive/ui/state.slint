@@ -19,7 +19,7 @@ export struct QuestionRow { id: int, text: string, options: [string], answer: st
 export struct NoteRow { id: int, text: string, owner: bool }
 export struct DigestRow { area: string, hue: int, text: string }
 
-export enum ToastKind { not-saved, task-deleted, note-deleted, project-removed, area-removed, area-exists, command-copied, not-a-project }
+export enum ToastKind { not-saved, task-deleted, note-deleted, project-removed, project-hidden, area-removed, area-exists, command-copied, not-a-project }
 export struct ToastRow { id: int, kind: ToastKind, detail: string, count: int }
 
 export global State {
@@ -79,6 +79,8 @@ export global Actions {
     callback choose-folder();
     callback close-project();
     callback remove-project(int);
+    // Takes a project off the lists and changes nothing else.
+    callback hide-project(int);
     pure callback agent-command() -> string;
     callback command-copied();
     // Their places in the lists of the settings.

@@ -31,7 +31,7 @@ fn card(r: &Row) -> rusqlite::Result<Card> {
 }
 
 fn project(r: &Row) -> rusqlite::Result<Project> {
-    Ok(Project { id: r.get(0)?, name: r.get(1)?, root: r.get(2)?, overview: r.get(3)? })
+    Ok(Project { id: r.get(0)?, name: r.get(1)?, root: r.get(2)?, overview: r.get(3)?, hidden: r.get(4)? })
 }
 
 fn rule<T>(text: impl Into<String>) -> Result<T> {
@@ -126,7 +126,7 @@ impl Store {
     /// All projects, the one used last first. A project counts as used when it is added.
     pub fn projects(&self) -> Result<Vec<Project>> {
         let mut q = self.db.prepare_cached(
-            "SELECT id, name, root, overview FROM project WHERE deleted_at IS NULL \
+            "SELECT id, name, root, overview, hidden FROM project WHERE deleted_at IS NULL \
              ORDER BY max(opened_at, created_at * 1000) DESC, id DESC",
         )?;
         Ok(q.query_map([], project)?.collect::<rusqlite::Result<_>>()?)
@@ -155,14 +155,15 @@ impl Store {
         created.ok_or_else(|| Error::Storage("project was not saved".into()))
     }
 
-    /// Remembers what the window shows: a project, or the start screen for `None`.
+    /// Remembers what the window shows: a project, or the start screen for `None`. Showing a
+    /// hidden project brings it back.
     pub fn set_shown_project(&mut self, project: Option<i64>) -> Result<()> {
         let tx = self.write()?;
         tx.execute(
             "REPLACE INTO setting (key, value) VALUES ('project', ?)",
             [project.unwrap_or_default().to_string()],
         )?;
-        tx.execute("UPDATE project SET opened_at = unixepoch('subsec') * 1000 WHERE id = ?", [project])?;
+        tx.execute("UPDATE project SET opened_at = unixepoch('subsec') * 1000, hidden = 0 WHERE id = ?", [project])?;
         Ok(tx.commit()?)
     }
 
@@ -177,6 +178,11 @@ impl Store {
 
     pub fn set_overview(&self, project: i64, overview: &str) -> Result<()> {
         self.db.execute("UPDATE project SET overview = ? WHERE id = ?", params![overview.trim(), project])?;
+        Ok(())
+    }
+
+    pub fn set_project_hidden(&self, id: i64, hidden: bool) -> Result<()> {
+        self.db.execute("UPDATE project SET hidden = ? WHERE id = ?", params![hidden, id])?;
         Ok(())
     }
 
@@ -546,7 +552,7 @@ fn missing<T>(id: i64) -> Result<T> {
 }
 
 fn find_root(db: &Connection, root: &Path) -> Result<Option<Project>> {
-    let sql = "SELECT id, name, root, overview FROM project WHERE root = ? AND deleted_at IS NULL";
+    let sql = "SELECT id, name, root, overview, hidden FROM project WHERE root = ? AND deleted_at IS NULL";
     Ok(db.query_row(sql, [root.to_string_lossy()], project).optional()?)
 }
 

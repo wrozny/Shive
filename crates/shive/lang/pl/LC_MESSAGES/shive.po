@@ -96,6 +96,12 @@ msgstr "Usunięto obszar"
 msgid "This area already exists"
 msgstr "Taki obszar już istnieje"
 
+msgid "Take off the list"
+msgstr "Usuń z listy"
+
+msgid "Taken off the list"
+msgstr "Usunięto z listy"
+
 msgid "Untitled"
 msgstr "Bez tytułu"
 

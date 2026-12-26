@@ -570,8 +570,8 @@ def window_language(env):
 def window_projects(env):
     """desktop-app / Projects: projects are closed, listed, reopened and removed.
 
-    Steps: with two projects close the open one; let an agent add a third; restart; remove one
-    and undo; open another.
+    Steps: with two projects close the open one; let an agent add a third; restart; take one off
+    the list; undo; open it.
     Expected: the start screen stays until a project is chosen, lists the one used last first,
     and the board of a reopened project is unchanged.
     """
@@ -596,9 +596,10 @@ def window_projects(env):
     top = lambda name: window.wait(lambda: window.all(name, "Button")[0])["absolutePosition"]["y"]
     assert top("Beta") < top("Alpha"), "the project used last comes first"
     before = agent.call("brief")
-    remove = min(window.all("Remove this project from Shive", "Button"), key=lambda e: abs(e["absolutePosition"]["y"] - top("Alpha")))
+    remove = min(window.all("Take off the list", "Button"), key=lambda e: abs(e["absolutePosition"]["y"] - top("Alpha")))
     window.tool("click_element", elementHandle=remove["handle"])
     window.hides("Alpha", "Button")
+    assert agent.call("brief") == before
     window.click("Undo")
     window.shows("Recent projects", "List")
     window.click("Alpha")
@@ -668,7 +669,6 @@ def window_recent_projects(env):
         window.hides("More projects…")
 
     open_all()
-    window.hides("Remove this project from Shive")
     window.key(window.ESCAPE)
     window.hides("Recent projects", "Groupbox")
     open_all()
@@ -678,6 +678,56 @@ def window_recent_projects(env):
     window.click(f"Project {oldest:02}")
     window.shows(f"Task {oldest:02}", "Button")
     window.hides("Recent projects", "Groupbox")
+
+
+@case
+def window_hide_project(env):
+    """desktop-app / Projects: a project is taken off the lists, keeps its tasks and comes back by Undo.
+
+    Steps: with three projects open the list beside the menu and press the x of one; then the x of
+    another in the same list; undo one; let an agent work on the other; restart on the start screen.
+    Expected: the menu stays open; the open project has no x; the project an agent works on stays
+    off the list, also after the restart, and has its new task; the other one is back.
+    """
+    agents = {name: env.agent(env.folder(name)) for name in ("Alpha", "Beta", "Gamma")}
+    for name, agent in agents.items():
+        plan(agent, f"In {name}")
+    window = env.window()
+    window.click("Project: Gamma")
+    window.click("Recent projects")
+    window.shows("Alpha", "Button")
+    window.wait(lambda: len(window.all("Take off the list", "Button")) == 2)
+
+    def press(name):
+        row = window.all(name, "Button")[0]["absolutePosition"]["y"]
+        cross = min(window.all("Take off the list", "Button"), key=lambda e: abs(e["absolutePosition"]["y"] - row))
+        window.tool("click_element", elementHandle=cross["handle"])
+        window.hides(name, "Button")
+
+    press("Alpha")
+    window.shows("Settings", "Button")
+    window.shows("Beta", "Button")
+    window.shows("Gamma", "Button")
+    press("Beta")
+    window.hides("Take off the list")
+    window.key(window.ESCAPE)
+    window.hides("Settings", "Button")
+    plan(agents["Alpha"], "More")
+    undo = max(window.all("Undo", "Button"), key=lambda e: e["absolutePosition"]["y"])
+    window.tool("click_element", elementHandle=undo["handle"])
+    window.click("Project: Gamma")
+    window.click("Recent projects")
+    window.shows("Beta", "Button")
+    window.hides("Alpha", "Button")
+    window.click("Close project")
+    window.shows("Recent projects", "List")
+    time.sleep(0.3)
+    window.process.kill()
+    window = env.window()
+    window.shows("Beta", "Button")
+    window.hides("Alpha", "Button")
+    brief = agents["Alpha"].call("brief")
+    assert "In Alpha" in brief and "More" in brief, brief
 
 
 @case

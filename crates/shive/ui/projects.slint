@@ -6,7 +6,6 @@ import { State, Actions, ProjectRow } from "state.slint";
 
 component ProjectItem inherits Pressable {
     in property <ProjectRow> project;
-    in property <bool> removable;
     label: root.project.name;
 
     HorizontalLayout {
@@ -35,12 +34,12 @@ component ProjectItem inherits Pressable {
                 overflow: elide;
             }
         }
-        if root.removable: VerticalLayout {
+        if root.project.id != State.project-id: VerticalLayout {
             alignment: center;
             IconButton {
-                label: @tr("Remove this project from Shive");
-                icon: @image-url("icons/trash.svg");
-                clicked => { Actions.remove-project(root.project.id); }
+                label: @tr("Take off the list");
+                icon: @image-url("icons/close.svg");
+                clicked => { Actions.hide-project(root.project.id); }
             }
         }
     }
@@ -49,8 +48,6 @@ component ProjectItem inherits Pressable {
 // All projects with their folders, the one used last first. Scrolls when taller than `limit`.
 export component ProjectList inherits Rectangle {
     in property <length> limit;
-    // Offers to remove projects. Only where the toast with *Undo* is within reach.
-    in property <bool> removable;
     callback opened();
 
     property <length> pitch: 56px;
@@ -74,7 +71,6 @@ export component ProjectList inherits Rectangle {
                 // Room for the scroll bar.
                 width: parent.width - 14px;
                 project: project;
-                removable: root.removable;
                 clicked => {
                     Actions.open-project(project.id);
                     root.opened();
