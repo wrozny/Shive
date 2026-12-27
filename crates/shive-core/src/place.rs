@@ -17,17 +17,20 @@ pub fn board_path() -> PathBuf {
 /// repository, or `dir` itself outside Git. Linked worktrees map to the main checkout, so
 /// agents working in parallel worktrees share one board.
 pub fn project_root(dir: &Path) -> PathBuf {
+    let checkout = checkout_root(dir);
+    main_checkout(&checkout).unwrap_or(checkout)
+}
+
+/// The top folder of the checkout containing `dir`, linked or main, or `dir` itself outside Git.
+pub(crate) fn checkout_root(dir: &Path) -> PathBuf {
     let dir = plain(&dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf()));
-    for candidate in dir.ancestors() {
-        let git = candidate.join(".git");
-        if git.is_dir() {
-            return candidate.to_path_buf();
-        }
-        if git.is_file() {
-            return main_checkout(&git).unwrap_or_else(|| candidate.to_path_buf());
-        }
-    }
-    dir
+    let root = dir.ancestors().find(|folder| folder.join(".git").exists());
+    root.map(Path::to_path_buf).unwrap_or(dir)
+}
+
+/// Whether `dir` is in a linked worktree and not in a main checkout.
+pub(crate) fn is_linked(dir: &Path) -> bool {
+    main_checkout(&checkout_root(dir)).is_some()
 }
 
 /// Whether a folder may become a project on its own. Packaged MCP clients start servers in
@@ -38,9 +41,10 @@ pub(crate) fn is_workspace(root: &Path) -> bool {
     !(above_home || inside("SystemRoot") || inside("ProgramFiles") || inside("ProgramFiles(x86)"))
 }
 
-/// A worktree's `.git` file reads `gitdir: <main>/.git/worktrees/<name>`.
-fn main_checkout(git_file: &Path) -> Option<PathBuf> {
-    let text = std::fs::read_to_string(git_file).ok()?;
+/// The checkout a linked worktree belongs to. Its `.git` is a file that reads
+/// `gitdir: <main>/.git/worktrees/<name>`.
+fn main_checkout(checkout: &Path) -> Option<PathBuf> {
+    let text = std::fs::read_to_string(checkout.join(".git")).ok()?;
     let gitdir = text.strip_prefix("gitdir:")?.trim().replace('\\', "/");
     let main = &gitdir[..gitdir.find("/.git/worktrees/")?];
     Some(plain(&Path::new(main).canonicalize().ok()?))

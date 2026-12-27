@@ -109,7 +109,7 @@ Behaviour is verified **only by automatic E2E scenarios or by manual acceptance 
 
 ## Delivery
 
-- Create worktrees in `.worktrees/<feature>` from the current `origin/main`. Never remove a worktree or undo changes that others work on.
+- Create worktrees in `.worktrees/<feature>` from the current `origin/main`. Tell Shive the folder: `worktree` in `start_task`, or in `update_task` when the task is already yours. Never remove a worktree or undo changes that others work on.
 - Before opening a pull request run `git fetch` and rebase on `origin/main`. After resolving conflicts repeat the affected scenarios and push with `--force-with-lease`.
 - Merge only with green checks. Never bypass them and never use `--admin`. Report the pull request URL and the results of the checks.
 - After the merge remove your own worktree, branch and test leftovers, then update `main`.

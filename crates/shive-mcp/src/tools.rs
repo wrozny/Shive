@@ -30,12 +30,12 @@ pub fn definitions() -> Value {
         tool(
             "brief",
             true,
-            "Call first. Everything needed to start working: overview, owner notes, active and next tasks, what each \
-             area contains. With `area`: its full digest.",
+            "Call first. Everything needed to start working: overview, owner notes, tasks, areas. With `area`: its \
+             full digest.",
             &[],
             json!({ "area": string, "project": project }),
         ),
-        tool("get_task", true, "One task in full: description, notes, outcome.", &["id"], json!({ "id": id })),
+        tool("get_task", true, "One task in full.", &["id"], json!({ "id": id })),
         tool(
             "search",
             true,
@@ -46,8 +46,7 @@ pub fn definitions() -> Value {
         tool(
             "add_tasks",
             false,
-            "Append tasks to the plan in working order, in the language of the conversation. Each must be finishable \
-             and checkable on its own.",
+            "Append tasks to the plan in working order. Each must be finishable and checkable on its own.",
             &["tasks"],
             json!({
                 "tasks": {
@@ -73,7 +72,7 @@ pub fn definitions() -> Value {
             false,
             "Claim a task and read it in full. Fails if another agent has it.",
             &["id"],
-            json!({ "id": id }),
+            json!({ "id": id, "worktree": { "type": "string", "description": "Full path of your checkout." } }),
         ),
         tool(
             "finish_task",
@@ -127,7 +126,7 @@ pub fn definitions() -> Value {
             &["id"],
             json!({
                 "id": id, "title": string, "body": string, "area": string, "priority": priority,
-                "before": id, "release": flag,
+                "worktree": string, "before": id, "release": flag,
             }),
         ),
         tool(
@@ -141,8 +140,8 @@ pub fn definitions() -> Value {
             "write_digest",
             false,
             "Replace the digest of an area with one that also contains the outcomes in `covers`; those tasks then \
-             leave brief. Describe the current state, not history. First line: one sentence. Without `area`: the \
-             overview of the whole app.",
+             leave brief. Current state, not history. First line: one sentence. Without `area`: the overview of \
+             the app.",
             &["text"],
             json!({
                 "text": string, "area": string,
@@ -240,11 +239,12 @@ fn add_tasks(store: &mut Store, args: &Value) -> Result<String> {
 }
 
 fn start_task(store: &mut Store, args: &Value) -> Result<String> {
-    let task = store.start(id(args, "id")?)?;
+    let here = std::env::current_dir().unwrap_or_default();
+    let task = store.start(id(args, "id")?, optional(args, "worktree").map(Path::new), &here)?;
     let notes = store.notes(task.project_id, Some(task.card.id))?;
     // Agents are often sent straight to a task, so the standing rules come along.
     let standing = store.notes(task.project_id, None)?;
-    Ok(text::task(&task, &notes) + &text::owner_notes(&standing) + &text::approach(&task.card))
+    Ok(text::task(&task, &notes) + &text::owner_notes(&standing) + &text::approach(&task))
 }
 
 fn finish_task(store: &mut Store, args: &Value) -> Result<String> {
@@ -283,6 +283,7 @@ fn update_task(store: &mut Store, args: &Value) -> Result<String> {
         body: optional(args, "body").map(Into::into),
         area: optional(args, "area").map(Into::into),
         priority: priority(args)?,
+        worktree: optional(args, "worktree").map(Into::into),
         ..TaskEdit::default()
     };
     store.edit_task(id, &edit)?;

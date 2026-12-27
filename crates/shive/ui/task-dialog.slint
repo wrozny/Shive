@@ -86,7 +86,7 @@ export component TaskDialog inherits DialogBase {
             vertical-stretch: 1;
             spacing: 14px;
             if State.task-loaded: Side {
-                if State.task-summary != "": TaskOutcome { }
+                if State.task-worked: TaskOutcome { }
                 TaskDescription { }
             }
             if State.task-loaded: Side {

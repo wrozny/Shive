@@ -1,5 +1,7 @@
 """Scenarios played by agents over MCP."""
 
+import re
+import shutil
 import sqlite3
 import subprocess
 import threading
@@ -244,7 +246,7 @@ def mcp_upgrade(env):
     folder = env.folder("Old")
     plan(env.agent(folder), "Kept")
     board = sqlite3.connect(env.home / "shive.db", isolation_level=None)
-    for column in ("priority", "unsure", "remember", "done_at", "archived_at", "handed"):
+    for column in ("priority", "unsure", "remember", "done_at", "archived_at", "handed", "worktree"):
         board.execute(f"ALTER TABLE task DROP COLUMN {column}")
     board.execute("DROP TABLE question")
     board.execute("DROP TABLE area")
@@ -272,6 +274,7 @@ def mcp_upgrade_order(env):
     board = sqlite3.connect(env.home / "shive.db", isolation_level=None)
     board.execute("UPDATE task SET priority = CASE title WHEN 'Later' THEN -1 WHEN 'Now' THEN 1 ELSE 0 END")
     # The version before the one that stopped sorting.
+    board.execute("ALTER TABLE task DROP COLUMN worktree")
     board.execute("PRAGMA user_version = 8")
     board.close()
     agent = env.agent(folder)
@@ -320,20 +323,84 @@ def mcp_language(env):
     assert f"## Next\n#{task} [core] Dodać eksport żółtych zadań" in agent.call("brief")
 
 
-@case
-def mcp_worktree(env):
-    """agent-mcp / Project identity: a linked worktree and a subfolder share the main board."""
-    main = env.path / "Main"
+def repository(env, name, *worktrees):
+    """Creates a repository and its linked worktrees, given by their paths relative to it."""
+    main = env.path / name
     git = lambda *args: subprocess.run(  # noqa: E731
         ["git", "-c", "user.name=e2e", "-c", "user.email=e2e@localhost", *args], check=True, capture_output=True
     )
     git("init", str(main))
     git("-C", str(main), "commit", "--allow-empty", "-m", "start")
-    git("-C", str(main), "worktree", "add", str(main / ".worktrees" / "feature"))
+    linked = [(main / path).resolve() for path in worktrees]
+    for path in linked:
+        git("-C", str(main), "worktree", "add", str(path))
+    return main, *linked
+
+
+@case
+def mcp_worktree(env):
+    """agent-mcp / Project identity: a linked worktree and a subfolder share the main board."""
+    main, feature = repository(env, "Main", ".worktrees/feature")
     (main / "src").mkdir()
     [task] = plan(env.agent(main), "Shared")
-    assert f"#{task}" in env.agent(main / ".worktrees" / "feature").call("brief")
+    assert f"#{task}" in env.agent(feature).call("brief")
     assert f"#{task}" in env.agent(main / "src").call("brief")
+
+
+@case
+def mcp_task_worktree(env):
+    """agent-mcp / Worktree of a task, board / Worktree of a task: the board knows where a task is worked on.
+
+    Steps: start tasks from a server in the main checkout without a worktree, with one, and with folders
+    that do not belong to the project; name the worktree later, by a subfolder and in another spelling;
+    finish, remove the worktree; release and start again elsewhere; start from a server in a worktree,
+    also a task of another project.
+    Expected: only a named folder or the linked worktree of the server is recorded, always as the top
+    folder of the checkout; otherwise the answer asks for it; wrong folders change nothing; the last
+    start counts.
+    """
+    main, export, outside = repository(env, "Main", ".worktrees/export", "../Outside")
+    (export / "src").mkdir()
+    agent = env.agent(main)
+    first, second, third, fourth = plan(agent, "First", "Second", "Third", "Fourth")
+    hint = "pass its path to update_task as `worktree`"
+    known = lambda task: re.findall("^Worktree: (.*)$", agent.call("get_task", id=task), re.MULTILINE)  # noqa: E731
+
+    assert hint in agent.call("start_task", id=first)
+    assert known(first) == []
+    other = env.folder("Other")
+    for wrong in (str(other), ".worktrees/export", str(main / "missing"), ""):
+        assert "full path" in agent.refused("start_task", id=second, worktree=wrong), wrong
+        assert "full path" in agent.refused("update_task", id=first, worktree=wrong, title="Changed"), wrong
+    assert "(todo)" in agent.call("get_task", id=second)
+    assert "First (doing)" in agent.call("get_task", id=first) and known(first) == []
+
+    agent.call("update_task", id=first, worktree=str(export / "src"))
+    assert known(first) == [str(export)]
+    agent.call("update_task", id=first, worktree=str(main))
+    assert known(first) == [str(main)]
+    agent.call("update_task", id=first, worktree=str(export).upper().replace("\\", "/"))
+    assert known(first) == [str(export)]
+    agent.call("update_task", id=first, body="Changed")
+    agent.call("finish_task", id=first, summary="Done.")
+    shutil.rmtree(export)
+    assert known(first) == [str(export)]
+
+    answer = agent.call("start_task", id=second, worktree=str(outside))
+    assert f"Worktree: {outside}\n" in answer and hint not in answer
+    agent.call("update_task", id=second, release=True)
+    assert known(second) == [str(outside)]
+    assert hint in agent.call("start_task", id=second)
+    assert known(second) == []
+
+    inside = env.agent(outside)
+    assert hint not in inside.call("start_task", id=third)
+    assert known(third) == [str(outside)]
+    inside.call("start_task", id=fourth, worktree=str(main))
+    assert known(fourth) == [str(main)]
+    [foreign] = plan(env.agent(other), "Foreign")
+    assert hint in inside.call("start_task", id=foreign)
+    assert known(foreign) == []
 
 
 @case

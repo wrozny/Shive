@@ -4,7 +4,7 @@ import re
 import sqlite3
 import time
 
-from cases_mcp import plan
+from cases_mcp import plan, repository
 from harness import BIN, GUI, Frame, ToolError, case, close_window, cpu_seconds, memory_mb
 
 
@@ -1547,6 +1547,55 @@ def window_large_view_saves(env):
     window.key(window.ESCAPE)
     window.hides(dialog, "Groupbox")
     assert f"\n{text}\n" in agent.call("get_task", id=task)
+
+
+@case
+def window_task_worktree(env):
+    """desktop-app / Worktree of a task: the owner sees in which checkout an agent took a task up.
+
+    Steps: open a task; let an agent start it, name its worktree, finish it and correct the folder to one
+    outside of the project and to the main checkout; look at it in the large view; another agent starts
+    a task without telling where.
+    Expected: the section appears by itself, before there is an outcome, and stays; folders of the
+    project are shown relative to it, others in full; nothing is shown while it is unknown.
+    """
+    main, export, outside = repository(env, "Shop", ".worktrees/export", "../Outside")
+    agent = env.agent(main)
+    task, silent = plan(agent, "Export", "Silent")
+    window = env.window()
+
+    def prose(view=window):
+        handles = view.find(matchElementTypeName="Prose")
+        return [view.tool("get_element_properties", elementHandle=h).get("accessibleValue") for h in handles]
+
+    window.click("Export")
+    window.shows("Description")
+    assert not window.all("Worktree")
+    agent.call("start_task", id=task)
+    window.shows("Export", "Button", within="In progress")
+    assert not window.all("Worktree")
+    agent.call("update_task", id=task, worktree=str(export))
+    window.shows("Worktree")
+    window.wait(lambda: prose() == [r".worktrees\export"])
+    assert not window.all("Outcome")
+    agent.call("finish_task", id=task, summary="Result.", files=["a.rs - code"])
+    window.wait(lambda: sorted(prose()) == sorted(["Result.", r".worktrees\export", "a.rs - code"]))
+    tops = [window.all(title)[0]["absolutePosition"]["y"] for title in ("Outcome", "Worktree", "Files")]
+    assert tops == sorted(tops)
+
+    window.click("Open large view")
+    large = window.inside(f"Task #{task}")
+    large.shows("Worktree")
+    agent.call("update_task", id=task, worktree=str(outside))
+    window.wait(lambda: str(outside) in prose(large))
+    agent.call("update_task", id=task, worktree=str(main))
+    window.wait(lambda: "Main project folder" in prose(large))
+    large.click("Close")
+
+    agent.call("start_task", id=silent)
+    window.click("Silent")
+    window.hides("Outcome")
+    window.hides("Worktree")
 
 
 @case

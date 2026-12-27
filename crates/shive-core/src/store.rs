@@ -1,5 +1,6 @@
+use crate::place::{checkout_root, is_linked, is_workspace, project_root};
 use crate::{Author, Card, DEFAULT_AREA, Digest, Error, NewQuestion, NewTask, Note, Priority, Project, Question};
-use crate::{Result, Spot, Status, Task, TaskEdit, landing, place::is_workspace, project_root, schema};
+use crate::{Result, Spot, Status, Task, TaskEdit, landing, schema};
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
 use std::{path::Path, time::Duration};
 
@@ -281,12 +282,13 @@ impl Store {
         let title = edit.title.as_deref().map(clean_title).transpose()?;
         let tx = self.write()?;
         let project = load_task(&tx, id)?.project_id;
+        let worktree = edit.worktree.as_deref().map(|folder| named_checkout(&tx, project, folder)).transpose()?;
         // A digest describes one area, so an outcome that changes area is no longer covered.
         tx.execute(
             "UPDATE task SET title = ifnull(?2, title), body = ifnull(?3, body), \
              digested = iif(?4 IS NULL OR ?4 = area, digested, 0), area = ifnull(?4, area), \
-             priority = ifnull(?5, priority), unsure = ifnull(?6, unsure), remember = ifnull(?7, remember) \
-             WHERE id = ?1",
+             priority = ifnull(?5, priority), unsure = ifnull(?6, unsure), remember = ifnull(?7, remember), \
+             worktree = ifnull(?8, worktree) WHERE id = ?1",
             params![
                 id,
                 title,
@@ -294,7 +296,8 @@ impl Store {
                 edit.area.as_deref().map(area_name),
                 edit.priority.map(Priority::number),
                 edit.unsure,
-                edit.remember
+                edit.remember,
+                worktree
             ],
         )?;
         if let Some(area) = &edit.area {
@@ -311,9 +314,13 @@ impl Store {
     }
 
     /// Claims a task for the calling agent. Exactly one of several concurrent callers wins.
-    pub fn start(&mut self, id: i64) -> Result<Task> {
+    ///
+    /// `worktree` is a folder of the checkout the agent says it works in. Without it, `here`, the
+    /// folder of its server, counts if that is a linked worktree. The main checkout proves
+    /// nothing: clients start servers there for agents that work elsewhere.
+    pub fn start(&mut self, id: i64, worktree: Option<&Path>, here: &Path) -> Result<Task> {
         let tx = self.write()?;
-        let card = load_task(&tx, id)?.card;
+        let Task { card, project_id, .. } = load_task(&tx, id)?;
         if card.asks() {
             return waits(id);
         }
@@ -331,6 +338,12 @@ impl Store {
                 return rule(format!("#{id} is already finished. Only the owner can send it back."));
             }
         }
+        let worktree = match worktree {
+            Some(folder) => named_checkout(&tx, project_id, folder)?,
+            None if is_linked(here) => checkout(&tx, project_id, here)?.unwrap_or_default(),
+            None => String::new(),
+        };
+        tx.execute("UPDATE task SET worktree = ? WHERE id = ?", params![worktree, id])?;
         let task = load_task(&tx, id)?;
         tx.commit()?;
         Ok(task)
@@ -641,9 +654,28 @@ fn find_root(db: &Connection, root: &Path) -> Result<Option<Project>> {
     Ok(db.query_row(&sql, [root.to_string_lossy()], project).optional()?)
 }
 
+/// The checkout that contains a folder, if both exist and belong to the project.
+fn checkout(db: &Connection, project: i64, folder: &Path) -> Result<Option<String>> {
+    if !folder.is_absolute() || !folder.is_dir() {
+        return Ok(None);
+    }
+    let owner = find_root(db, &project_root(folder))?.filter(|p| p.id == project);
+    Ok(owner.map(|_| checkout_root(folder).to_string_lossy().into_owned()))
+}
+
+/// Like [`checkout`], for a folder an agent has named.
+fn named_checkout(db: &Connection, project: i64, folder: &Path) -> Result<String> {
+    checkout(db, project, folder)?.ok_or_else(|| {
+        Error::Rule(format!(
+            "{} is not a folder of this project. Pass the full path of the checkout you work in, or leave `worktree` out.",
+            folder.display()
+        ))
+    })
+}
+
 fn load_task(db: &Connection, id: i64) -> Result<Task> {
     let sql = format!(
-        "SELECT {CARD}, t.project_id, t.body, t.summary, t.files FROM task t \
+        "SELECT {CARD}, t.project_id, t.body, t.summary, t.files, t.worktree FROM task t \
          JOIN project p ON p.id = t.project_id \
          WHERE t.id = ? AND t.deleted_at IS NULL AND p.deleted_at IS NULL"
     );
@@ -656,6 +688,7 @@ fn load_task(db: &Connection, id: i64) -> Result<Task> {
                 body: r.get("body")?,
                 summary: r.get("summary")?,
                 files: r.get("files")?,
+                worktree: r.get("worktree")?,
                 questions: Vec::new(),
             })
         })

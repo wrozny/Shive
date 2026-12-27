@@ -50,7 +50,7 @@ component TaskPanel inherits VerticalLayout {
     if State.task-loaded: VerticalLayout {
         spacing: 18px;
         if State.task-questions.length > 0: TaskQuestions { }
-        if State.task-summary != "": TaskOutcome { }
+        if State.task-worked: TaskOutcome { }
         TaskDescription { }
         TaskNotes { }
     }

@@ -7,8 +7,10 @@ mod place;
 mod schema;
 mod store;
 
-pub use place::{board_path, project_root};
+pub use place::board_path;
 pub use store::{Store, area_name};
+
+use std::path::PathBuf;
 
 /// Area used when a task is created without one.
 pub const DEFAULT_AREA: &str = "general";
@@ -227,6 +229,8 @@ pub struct Task {
     pub summary: String,
     /// One `path - what is there` per line.
     pub files: String,
+    /// The checkout in which an agent took it up last, empty while that is unknown.
+    pub worktree: String,
     /// What agents asked the owner, oldest first.
     pub questions: Vec<Question>,
 }
@@ -279,4 +283,6 @@ pub struct TaskEdit {
     pub priority: Option<Priority>,
     pub unsure: Option<bool>,
     pub remember: Option<bool>,
+    /// Any folder of the checkout an agent works in.
+    pub worktree: Option<PathBuf>,
 }

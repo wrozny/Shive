@@ -238,12 +238,16 @@ export component TaskQuestions inherits VerticalLayout {
     }
 }
 
-// What an agent has handed in. Belongs on the screen once it has.
+// What an agent has handed in and where. Belongs on the screen while `State.task-worked`.
 export component TaskOutcome inherits VerticalLayout {
     spacing: 18px;
-    Section {
+    if State.task-summary != "": Section {
         title: @tr("Outcome");
         Prose { text: State.task-summary; }
+    }
+    if State.task-worktree != "": Section {
+        title: @tr("Worktree");
+        Prose { text: State.task-worktree == "." ? @tr("Main project folder") : State.task-worktree; }
     }
     if State.task-files != "": Section {
         title: @tr("Files");

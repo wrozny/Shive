@@ -64,6 +64,7 @@ pub fn task(task: &Task, notes: &[Note]) -> String {
         let _ = write!(out, ", {}", card.priority.as_str());
     }
     out += ")\n";
+    section(&mut out, "Worktree: ", &task.worktree);
     section(&mut out, "", &task.body);
     if card.returned() {
         out += "\nThe owner sent this back for changes. Check the owner notes and the previous outcome.\n";
@@ -93,7 +94,8 @@ pub fn task(task: &Task, notes: &[Note]) -> String {
 
 /// How to take a task that is being started. Agents are often sent straight to one, so this
 /// repeats the core of the server instructions.
-pub fn approach(card: &Card) -> String {
+pub fn approach(task: &Task) -> String {
+    let card = &task.card;
     let mut out = String::from("\n## How to take it\n");
     out += if card.unsure {
         "The owner is not sure about this one. Do not build it: work out the best solution and propose it with ask_owner, \
@@ -104,6 +106,10 @@ pub fn approach(card: &Card) -> String {
     };
     if card.remember {
         out += "The owner wants this remembered: note decisions and pitfalls that later agents need.\n";
+    }
+    if task.worktree.is_empty() {
+        out += "The owner sees where a task is worked on: once you have your checkout, pass its path to update_task as \
+                `worktree`.\n";
     }
     out
 }
