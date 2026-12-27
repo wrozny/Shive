@@ -189,9 +189,9 @@ impl Card {
         self.title.is_empty() || self.status == Status::Todo && !self.handed
     }
 
-    /// The owner has looked at it and handed it over once more.
-    pub fn handed_back(&self) -> bool {
-        self.status == Status::Todo && !self.with_owner() && !self.asks() && self.came_back()
+    /// It is to be done, but an agent has already worked on it and something was not right yet.
+    pub fn worked_on(&self) -> bool {
+        self.status == Status::Todo && !self.asks() && self.came_back()
     }
 
     /// Whether it still counts as handed over in another column. What comes back from the

@@ -63,7 +63,7 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 ### Colour
 
 - The app follows the light or dark mode of Windows unless the owner chooses one in the settings.
-- The chrome is monochrome. Colours come only from `Theme`: red for errors and for questions to the owner, yellow for tasks that went back to the agents, blue for information. The Windows accent colour is not used.
+- The chrome is monochrome. Colours come only from `Theme`: red for errors and for questions to the owner, yellow for tasks that came back and were already worked on, blue for information. The Windows accent colour is not used.
 - Areas are content and may be colourful. The colour is never the only carrier of information: the name stands next to the dot.
 - Text has a contrast of at least 4.5:1 on its surface.
 

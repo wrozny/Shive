@@ -267,8 +267,8 @@ msgstr "Przekazano agentowi"
 msgid "Not handed over yet"
 msgstr "Jeszcze nie przekazane"
 
-msgid "Back with the agent"
-msgstr "Wróciło do agenta"
+msgid "An agent has already worked on this"
+msgstr "Agent już nad tym pracował"
 
 msgid "Waiting for your answer"
 msgstr "Czeka na Twoją odpowiedź"
