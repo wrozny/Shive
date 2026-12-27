@@ -21,8 +21,19 @@ export global NoteDrag {
     in-out property <length> pointer;
     // Where on the note the owner took hold of it.
     in-out property <length> grab;
+    // Whether the pointer has moved since the drag began.
+    in-out property <bool> moved;
     // After a drop the rows already are where the notes were shown, so nothing may glide.
     in-out property <bool> settled;
+
+    public function follow(y: length) {
+        if self.held && !self.moved {
+            // A press counts as a drag only after 10 px. Without them the note would jump.
+            self.grab += (y - self.pointer).clamp(-10px, 10px);
+            self.moved = true;
+        }
+        self.pointer = y;
+    }
 
     public function drop() {
         self.held = false;
@@ -177,6 +188,7 @@ export component NoteList inherits Rectangle {
                     NoteDrag.height = slot.height;
                     NoteDrag.grab = grab;
                     NoteDrag.pointer = slot.y + grab;
+                    NoteDrag.moved = false;
                     NoteDrag.landing = false;
                     NoteDrag.settled = false;
                     NoteDrag.held = true;
@@ -191,7 +203,7 @@ export component NoteList inherits Rectangle {
         height: parent.height + 120px;
         enabled: NoteDrag.held;
         can-drop(event) => {
-            NoteDrag.pointer = self.y + event.position.y;
+            NoteDrag.follow(self.y + event.position.y);
             DragAction.move
         }
         dropped(event) => {

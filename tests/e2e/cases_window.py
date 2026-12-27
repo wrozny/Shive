@@ -5,7 +5,7 @@ import sqlite3
 import time
 
 from cases_mcp import plan
-from harness import BIN, GUI, Frame, case, close_window, cpu_seconds, memory_mb
+from harness import BIN, GUI, Frame, ToolError, case, close_window, cpu_seconds, memory_mb
 
 
 @case
@@ -135,6 +135,43 @@ def window_drag_moves_cards(env):
     assert (window.top("Task 3"), window.top("Lower")) == (before["Task 2"], room)
     window.shows("Task 2", "Button", within="In progress")
     assert window.top("Task 2") == before["Lower"]
+
+
+@case
+def window_drag_smooth(env):
+    """desktop-app / Dragging: from the first moment the card moves with the pointer, without jumps.
+
+    Steps: again and again drag a card steadily by 30 px, which leaves it in its place, and look
+    where it is on the way.
+    Expected: it is never farther away than the pointer, also when the last drag has just ended,
+    and it is seen close to its place too. A card that sticks to its place first and then jumps to
+    the pointer is never seen in between.
+    """
+    agent = env.agent(env.folder("Smooth"))
+    plan(agent, "One", "Two")
+    window = env.window()
+    window.shows("One", "Button")
+    time.sleep(0.5)
+    card = window.all("One", "Button")[0]
+    x, y = (card["absolutePosition"][axis] + card["size"][size] / 2 for axis, size in (("x", "width"), ("y", "height")))
+    ways = []
+    for _ in range(10):
+        way = []
+        for _ in window.dragging("One", x, y + 30):
+            for handle in window.held():
+                try:
+                    held = window.tool("get_element_properties", elementHandle=handle)
+                except ToolError:
+                    continue  # It has just landed.
+                way.append(round(held["absolutePosition"]["y"] - card["absolutePosition"]["y"]))
+        window.wait(lambda: not window.held())
+        ways.append(way)
+    assert any(ways), "the card was never seen in the hand"
+    assert all(0 <= offset <= 30 for way in ways for offset in way), ways
+    # On its way back it glides, so only the way there counts.
+    there = [way[: way.index(max(way)) + 1] for way in ways if way]
+    between = [way for way in there if any(3 <= offset <= 12 for offset in way[:-1])]
+    assert len(between) > len(ways) / 2, ways
 
 
 @case
