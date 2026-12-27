@@ -1,10 +1,15 @@
+use crate::folder::{Seen, brings_tasks};
 use crate::place::{checkout_root, is_linked, is_workspace, new_root, project_root};
 use crate::{
     Author, Card, DEFAULT_AREA, Digest, Error, FolderProblem, NewQuestion, NewTask, Note, Priority, Project, Question,
 };
 use crate::{Result, Spot, Status, Task, TaskEdit, first_line, landing, schema};
-use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
-use std::{path::Path, time::Duration};
+use rusqlite::{Connection, ErrorCode, OptionalExtension, Row, Transaction, TransactionBehavior, params};
+use std::{
+    collections::HashMap,
+    path::Path,
+    time::{Duration, Instant},
+};
 
 /// Columns read by [`card`], in order. The beginning of a summary is enough to find its first line.
 const CARD: &str = "t.id, t.title, t.area, t.status, substr(t.summary, 1, 600), \
@@ -12,6 +17,9 @@ const CARD: &str = "t.id, t.title, t.area, t.status, substr(t.summary, 1, 600), 
     t.priority, t.unsure, t.remember, (SELECT count(*) FROM question q WHERE q.task_id = t.id), \
     (SELECT count(*) FROM question q WHERE q.task_id = t.id AND q.answer = ''), \
     t.archived_at, t.handed";
+
+/// How long to wait for other processes that write.
+const PATIENCE: Duration = Duration::from_secs(5);
 
 /// How long an accepted task stays on the board, in seconds.
 const ON_BOARD: i64 = 24 * 60 * 60;
@@ -39,7 +47,7 @@ fn card(r: &Row) -> rusqlite::Result<Card> {
 }
 
 const PROJECT: &str = "p.id, p.name, p.root, p.overview, p.hidden, \
-    (SELECT count(*) FROM task t WHERE t.project_id = p.id AND t.deleted_at IS NULL)";
+    (SELECT count(*) FROM task t WHERE t.project_id = p.id AND t.deleted_at IS NULL), ifnull(p.shared, 0)";
 
 fn project(r: &Row) -> rusqlite::Result<Project> {
     Ok(Project {
@@ -49,6 +57,7 @@ fn project(r: &Row) -> rusqlite::Result<Project> {
         overview: r.get(3)?,
         hidden: r.get(4)?,
         tasks: r.get(5)?,
+        shared: r.get(6)?,
     })
 }
 
@@ -73,7 +82,9 @@ fn clean_title(title: &str) -> Result<String> {
 
 /// One connection to the board. Not shared between threads; open one per thread.
 pub struct Store {
-    db: Connection,
+    pub(crate) db: Connection,
+    /// Project folders as they were when they last said the same as the board.
+    pub(crate) seen: HashMap<i64, Seen>,
 }
 
 impl Store {
@@ -82,14 +93,12 @@ impl Store {
             std::fs::create_dir_all(dir).map_err(|e| Error::Storage(format!("{}: {e}", dir.display())))?;
         }
         let mut db = Connection::open(path)?;
-        db.busy_timeout(Duration::from_secs(5))?;
+        db.busy_timeout(PATIENCE)?;
+        use_wal(&db)?;
         // The small page cache keeps idle MCP servers tiny; the board fits in it anyway.
-        db.execute_batch(
-            "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; \
-             PRAGMA foreign_keys = ON; PRAGMA cache_size = -512;",
-        )?;
+        db.execute_batch("PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA cache_size = -512;")?;
         schema::upgrade(&mut db)?;
-        Ok(Store { db })
+        Ok(Store { db, seen: HashMap::new() })
     }
 
     /// Changes whenever another connection has written to the board.
@@ -106,7 +115,7 @@ impl Store {
         )?)
     }
 
-    fn write(&mut self) -> Result<Transaction<'_>> {
+    pub(crate) fn write(&mut self) -> Result<Transaction<'_>> {
         Ok(self.db.transaction_with_behavior(TransactionBehavior::Immediate)?)
     }
 
@@ -159,9 +168,14 @@ impl Store {
         Ok(q.query_map([], project)?.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// The project whose root contains `dir`, if it is already on the board.
-    pub fn find_project(&self, dir: &Path) -> Result<Option<Project>> {
-        find_root(&self.db, &project_root(dir))
+    /// The project whose root contains `dir`, if it is already on the board or brings its tasks
+    /// along.
+    pub fn find_project(&mut self, dir: &Path) -> Result<Option<Project>> {
+        let root = project_root(dir);
+        match find_root(&self.db, &root)? {
+            None if brings_tasks(&root) && is_workspace(&root) => self.open_project(&root).map(Some),
+            found => Ok(found),
+        }
     }
 
     /// Like [`Store::find_project`], but adds the project when it is missing.
@@ -175,11 +189,23 @@ impl Store {
             return Err(Error::Folder(FolderProblem::System, root.display().to_string()));
         }
         let path = root.to_string_lossy();
-        let name = root.file_name().map_or(path.clone(), |n| n.to_string_lossy());
-        tx.execute("INSERT INTO project (name, root) VALUES (?, ?)", params![name, path])?;
+        // A deleted project whose folder kept the tasks comes back with their numbers.
+        let back = brings_tasks(&root)
+            && tx.execute(
+                "UPDATE project SET deleted_at = NULL WHERE id = \
+                 (SELECT max(id) FROM project WHERE root = ? AND shared = 1)",
+                [&path],
+            )? > 0;
+        if !back {
+            let name = root.file_name().map_or(path.clone(), |n| n.to_string_lossy());
+            tx.execute("INSERT INTO project (name, root) VALUES (?, ?)", params![name, path])?;
+        }
         let created = find_root(&tx, &root)?;
         tx.commit()?;
-        created.ok_or_else(|| Error::Storage("project was not saved".into()))
+        if let Some(created) = &created {
+            self.sync(created.id)?;
+        }
+        find_root(&self.db, &root)?.ok_or_else(|| Error::Storage("project was not saved".into()))
     }
 
     /// Makes the folder of a new project in `place` and opens it. Tells whether the folder was
@@ -494,12 +520,7 @@ impl Store {
     /// All areas of a project in alphabetical order. An older Shive remembers none, so those
     /// of tasks and digests are added.
     pub fn areas(&self, project: i64) -> Result<Vec<String>> {
-        let mut q = self.db.prepare_cached(
-            "SELECT name FROM area WHERE project_id = ?1 \
-             UNION SELECT area FROM task WHERE project_id = ?1 AND deleted_at IS NULL \
-             UNION SELECT area FROM digest WHERE project_id = ?1 ORDER BY 1",
-        )?;
-        Ok(q.query_map([project], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
+        area_names(&self.db, project)
     }
 
     pub fn add_area(&self, project: i64, name: &str) -> Result<()> {
@@ -627,6 +648,20 @@ impl Store {
     }
 }
 
+/// Several processes may open a fresh board at once. SQLite does not wait for the others while it
+/// changes the journal, so this does.
+fn use_wal(db: &Connection) -> Result<()> {
+    let start = Instant::now();
+    loop {
+        match db.execute_batch("PRAGMA journal_mode = WAL") {
+            Err(e) if e.sqlite_error_code() == Some(ErrorCode::DatabaseBusy) && start.elapsed() < PATIENCE => {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            result => return Ok(result?),
+        }
+    }
+}
+
 /// Hides a row or brings it back; [`Store::purge`] removes hidden rows after a week.
 fn set_deleted(db: &Connection, table: &str, id: i64, deleted: bool) -> Result<()> {
     let sql = format!("UPDATE {table} SET deleted_at = iif(?, unixepoch(), NULL) WHERE id = ?");
@@ -647,13 +682,22 @@ fn insert_task(db: &Connection, project: i64, title: &str, task: &NewTask, hande
     Ok(db.last_insert_rowid())
 }
 
+pub(crate) fn area_names(db: &Connection, project: i64) -> Result<Vec<String>> {
+    let mut q = db.prepare_cached(
+        "SELECT name FROM area WHERE project_id = ?1 \
+         UNION SELECT area FROM task WHERE project_id = ?1 AND deleted_at IS NULL \
+         UNION SELECT area FROM digest WHERE project_id = ?1 ORDER BY 1",
+    )?;
+    Ok(q.query_map([project], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
+}
+
 /// Areas outlive their last task, so that the owner can go on choosing them.
-fn remember_area(db: &Connection, project: i64, area: &str) -> Result<()> {
+pub(crate) fn remember_area(db: &Connection, project: i64, area: &str) -> Result<()> {
     db.execute("INSERT OR IGNORE INTO area (project_id, name) VALUES (?, ?)", params![project, area])?;
     Ok(())
 }
 
-fn insert_note(db: &Connection, project: i64, task: Option<i64>, author: Author, body: &str) -> Result<()> {
+pub(crate) fn insert_note(db: &Connection, project: i64, task: Option<i64>, author: Author, body: &str) -> Result<()> {
     db.execute(
         "INSERT INTO note (project_id, task_id, author, body, position) VALUES (?1, ?2, ?3, ?4, \
          (SELECT max(ifnull(position, id)) + 1 FROM note WHERE project_id = ?1 AND task_id IS ?2))",
@@ -727,7 +771,7 @@ fn load_task(db: &Connection, id: i64) -> Result<Task> {
     Ok(task)
 }
 
-fn place(tx: &Transaction, id: i64, status: Status, spot: Spot) -> Result<()> {
+pub(crate) fn place(tx: &Transaction, id: i64, status: Status, spot: Spot) -> Result<()> {
     let task = load_task(tx, id)?;
     let mut column: Vec<i64> = tx
         .prepare_cached(&format!(

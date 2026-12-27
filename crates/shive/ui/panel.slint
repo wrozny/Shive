@@ -4,6 +4,7 @@ import { Label, Muted, Dot, IconButton, Section } from "controls.slint";
 import { Field } from "field.slint";
 import { Markdown } from "markdown.slint";
 import { NoteList, NewNote } from "notes.slint";
+import { ShareOption } from "share.slint";
 import { State, Actions } from "state.slint";
 import { TaskArea, TaskTitle, DeleteTask, Decision, HandOver, TaskPriority, UnsureMark, RememberMark, TaskQuestions, TaskOutcome, TaskDescription, TaskNotes } from "task.slint";
 
@@ -71,6 +72,10 @@ component ProjectPanel inherits VerticalLayout {
         Muted {
             text: State.project-root;
             overflow: elide;
+        }
+        ShareOption {
+            checked: State.project-shared;
+            toggled => { Actions.share-project(!State.project-shared); }
         }
     }
     Section {

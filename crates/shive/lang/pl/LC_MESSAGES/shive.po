@@ -420,3 +420,27 @@ msgstr "Nie ma dostępu do {}."
 
 msgid "This place belongs to the project {}. Choose one outside of it."
 msgstr "To miejsce należy do projektu {}. Wybierz inne, poza nim."
+
+msgid "Tasks in the project folder"
+msgstr "Zadania w folderze projektu"
+
+msgid "Shive also writes tasks and notes to the folder .shive, so they travel with the project. Everyone who gets the folder can read them, also in a public repository. An agent in the cloud only needs to be pointed to .shive."
+msgstr "Shive zapisuje zadania i notatki także w folderze .shive, więc wędrują razem z projektem. Przeczyta je każdy, kto dostanie ten folder, także w publicznym repozytorium. Agentowi w chmurze wystarczy wskazać .shive."
+
+msgid "Confirming deletes all data of this project in Shive. The folder on the disk stays as it is, with the tasks in .shive: opening it brings them back."
+msgstr "Potwierdzenie usuwa wszystkie dane tego projektu w Shive. Folder na dysku zostaje bez zmian, razem z zadaniami w .shive: po jego otwarciu wrócą."
+
+msgid "Tasks removed from the folder"
+msgstr "Usunięto zadania z folderu"
+
+msgid "The folder .shive is gone"
+msgstr "Zniknął folder .shive"
+
+msgid "Tasks not written to the folder"
+msgstr "Nie zapisano zadań w folderze"
+
+msgid "They stay on the board."
+msgstr "Na tablicy zostały."
+
+msgid "Perhaps this branch does not have it. The tasks stay on the board. To write them to the folder again, turn the option off and on."
+msgstr "Może nie ma go na tej gałęzi. Zadania zostały na tablicy. Żeby zapisać je w folderze od nowa, wyłącz i włącz tę opcję."

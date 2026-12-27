@@ -7,7 +7,7 @@ import sqlite3
 import subprocess
 import time
 
-from cases_mcp import plan, repository
+from cases_mcp import files, plan, repository, share
 from harness import BIN, GUI, Frame, ToolError, case, close_window, cpu_seconds, memory_mb
 
 
@@ -2345,3 +2345,141 @@ def visible_window_minimize(env):
         window.shows("One", "Button")
         if state == "Maximize":
             window.click("Maximize")
+
+
+OPTION = "Tasks in the project folder"
+
+
+@case
+def window_folder_option(env):
+    """desktop-app / Option for the project folder: on, off and Undo, without touching other files.
+
+    Steps: turn the option on in the panel; write a task; put a file of somebody else
+    into `.shive`; turn the option off, choose "Undo", turn it off again with nothing else in the folder.
+    Expected: off by default and nothing made; on writes the tasks at once and later changes too; off
+    leaves only the other file; "Undo" brings the same bytes back; at the end the folder is gone.
+    """
+    folder = env.folder("Shop")
+    plan(env.agent(folder), "Before")
+    window = env.window()
+    window.shows("Before", "Button")
+    assert not window.all(OPTION, "Checkbox")[0].get("accessibleChecked") and not (folder / ".shive").exists()
+    window.click(OPTION, "Checkbox")
+    window.wait(lambda: (folder / ".shive" / "tasks" / "1.md").exists())
+    window.write_task("Typed here")
+    window.wait(lambda: b"Typed here" in files(folder).get("tasks/2.md", b""))
+    assert b"draft: yes" in files(folder)["tasks/2.md"]
+    window.key(window.ESCAPE)
+    window.shows(OPTION, "Checkbox")
+    (folder / ".shive" / "mine.txt").write_text("mine")
+    before = files(folder)
+    window.click(OPTION, "Checkbox")
+    window.wait(lambda: list(files(folder)) == ["mine.txt"])
+    window.shows("Typed here", "Button")
+    window.click("Undo")
+    window.wait(lambda: files(folder) == before)
+    (folder / ".shive" / "mine.txt").unlink()
+    window.click(OPTION, "Checkbox")
+    window.wait(lambda: not (folder / ".shive").exists())
+    window.shows("Before", "Button")
+
+
+@case
+def window_folder_changes(env):
+    """desktop-app / Option for the project folder: the window follows the files and says when they are gone.
+
+    Steps: open a folder that brings a task along; change its file; take the folder away and bring it back.
+    Expected: the option is on by itself, the change shows without a click, a message says that the folder
+    is gone, the board keeps the task, and what was written meanwhile is in the folder afterwards.
+    """
+    folder = env.folder("Shop")
+    share(folder, "Corner shop")
+    tasks = folder / ".shive" / "tasks"
+    tasks.mkdir()
+    (tasks / "7.md").write_text("---\nstatus: todo\narea: ui\n---\n# Carried\n", encoding="utf-8")
+    plan(env.agent(env.folder("Other")), "Elsewhere")
+    window = env.window(SHIVE_CHOOSES=str(folder))
+    window.click("Project: Other")
+    window.click("Open project…")
+    window.shows("Project: Corner shop")
+    window.shows("Carried", "Button")
+    window.click(OPTION, "Checkbox")
+    window.wait(lambda: not (folder / ".shive").exists())
+    window.click("Undo")
+    window.wait(lambda: (tasks / "7.md").exists())
+    text = (tasks / "7.md").read_text(encoding="utf-8")
+    (tasks / "7.md").write_text(text.replace("Carried", "Changed outside"), encoding="utf-8")
+    window.shows("Changed outside", "Button")
+    (folder / ".shive").rename(folder / "away")
+    window.shows("The folder .shive is gone")
+    window.write_task("Meanwhile")
+    window.shows("Changed outside", "Button")
+    assert not (folder / ".shive").exists()
+    (folder / "away").rename(folder / ".shive")
+    window.wait(lambda: any(b"Meanwhile" in text for text in files(folder).values()))
+
+
+@case
+def window_folder_delete(env):
+    """desktop-app / Option for the project folder: a deleted project comes back from its folder.
+
+    Steps: share a project, delete it in the settings, open its folder again.
+    Expected: the question says that the folder keeps the tasks; they return with their numbers.
+    """
+    folder = env.folder("Shop")
+    share(folder, "Shop")
+    [task] = plan(env.agent(folder), "Kept in the folder")
+    window = env.window(SHIVE_CHOOSES=str(folder))
+    window.click("Project: Shop")
+    window.click("Settings")
+    window.click("Danger")
+    window.click("Delete…")
+    window.shows("Delete this project?", "Groupbox")
+    window.shows("Confirm", "Button")
+    window.click("Confirm")
+    window.shows("Project removed")
+    assert (folder / ".shive" / "tasks" / f"{task}.md").exists()
+    window.click("Open project…")
+    window.shows("Kept in the folder", "Button")
+    assert f"#{task} " in env.agent(folder).call("brief")
+
+
+@case
+def window_folder_create(env):
+    """desktop-app / Option for the project folder: a new project can begin with it.
+
+    Steps: create a project with the option; write a task.
+    Expected: `.shive` is there at once, and then has the task.
+    """
+    plan(env.agent(env.folder("Before")), "Old")
+    window = env.window()
+    window.click("Project: Before")
+    window.click("Create project…")
+    dialog = window.inside("Create project")
+    dialog.type("Name", "Travel")
+    dialog.click(OPTION, "Checkbox")
+    dialog.click("Create")
+    window.shows("Project: Travel")
+    window.wait(lambda: "project.md" in files(env.path / "Travel"))
+    window.write_task("Pack")
+    window.wait(lambda: any(b"Pack" in text for text in files(env.path / "Travel").values()))
+
+
+@case
+def window_folder_refused(env):
+    """desktop-app / Option for the project folder: what cannot be written is said, and the option is off.
+
+    Steps: `.shive` is a file, so no folder can be made; turn the option on; remove the file; try again.
+    Expected: a message with the reason, the option off, the file untouched; then it works.
+    """
+    folder = env.folder("Shop")
+    plan(env.agent(folder), "Task")
+    (folder / ".shive").write_text("mine")
+    window = env.window()
+    window.click(OPTION, "Checkbox")
+    window.shows("Tasks not written to the folder")
+    window.wait(lambda: not window.all(OPTION, "Checkbox")[0].get("accessibleChecked"))
+    assert (folder / ".shive").read_text() == "mine"
+    (folder / ".shive").unlink()
+    window.click(OPTION, "Checkbox")
+    window.wait(lambda: (folder / ".shive" / "tasks" / "1.md").exists())

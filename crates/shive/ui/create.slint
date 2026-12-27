@@ -2,6 +2,7 @@ import { Theme } from "theme.slint";
 import { Label, Muted, TextButton } from "controls.slint";
 import { Dialog } from "dialog.slint";
 import { Field } from "field.slint";
+import { ShareOption } from "share.slint";
 import { State, Actions } from "state.slint";
 
 // Makes a folder and opens it as a project. It has a button at its end, unlike other dialogs,
@@ -20,7 +21,7 @@ export component CreateDialog inherits Dialog {
 
     function create() {
         if root.folder != "" {
-            Actions.create-project(State.new-place, root.name);
+            Actions.create-project(State.new-place, root.name, share.checked);
         }
     }
 
@@ -59,6 +60,9 @@ export component CreateDialog inherits Dialog {
         vertical-alignment: top;
         // Two lines, so that the dialog stays where it is while a name is typed.
         min-height: 36px;
+    }
+    share := ShareOption {
+        toggled => { self.checked = !self.checked; }
     }
     HorizontalLayout {
         alignment: end;

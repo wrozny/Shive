@@ -163,7 +163,9 @@ export component SettingsDialog inherits Dialog {
                 width: root.width;
                 height: root.height;
                 title: @tr("Delete this project?");
-                text: @tr("Confirming deletes all data of this project in Shive: tasks, notes and everything agents wrote about it. The folder on the disk and its files stay as they are.");
+                text: root.doomed.shared
+                    ? @tr("Confirming deletes all data of this project in Shive. The folder on the disk stays as it is, with the tasks in .shive: opening it brings them back.")
+                    : @tr("Confirming deletes all data of this project in Shive: tasks, notes and everything agents wrote about it. The folder on the disk and its files stay as they are.");
                 subject: root.doomed.name;
                 detail: @tr("{} · tasks: {}", root.doomed.root, root.doomed.tasks);
                 confirmed => {

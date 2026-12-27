@@ -174,7 +174,12 @@ impl Tools {
             "write_digest" => write_digest,
             _ => return None,
         };
-        Some(self.store().and_then(|store| run(store, args)))
+        Some(self.store().and_then(|store| {
+            sync(store, args);
+            let answer = run(store, args);
+            sync(store, args);
+            answer
+        }))
     }
 
     fn store(&mut self) -> Result<&mut Store> {
@@ -183,6 +188,16 @@ impl Tools {
         }
         Ok(self.store.as_mut().expect("opened above"))
     }
+}
+
+/// Makes the project of a call and its folder the same. The board works without the folder too, so
+/// a failure must not stop the agent; the window tells the owner about it.
+fn sync(store: &mut Store, args: &Value) {
+    let here = find_project(store, args).ok().flatten().map(|project| project.id);
+    let task = args["id"].as_i64().or(args["task"].as_i64());
+    here.into_iter().for_each(|project| drop(store.sync(project)));
+    let other = task.and_then(|task| store.task(task).ok()).map(|task| task.project_id);
+    other.filter(|other| Some(*other) != here).into_iter().for_each(|project| drop(store.sync(project)));
 }
 
 fn brief(store: &mut Store, args: &Value) -> Result<String> {
@@ -323,7 +338,7 @@ fn write_digest(store: &mut Store, args: &Value) -> Result<String> {
 
 // Arguments
 
-fn find_project(store: &Store, args: &Value) -> Result<Option<Project>> {
+fn find_project(store: &mut Store, args: &Value) -> Result<Option<Project>> {
     match optional(args, "project") {
         Some(name) => named_project(store, name).map(Some),
         None => store.find_project(&current_dir()?),
@@ -342,7 +357,7 @@ fn open_project(store: &mut Store, args: &Value) -> Result<Project> {
     }
 }
 
-fn named_project(store: &Store, name: &str) -> Result<Project> {
+fn named_project(store: &mut Store, name: &str) -> Result<Project> {
     if Path::new(name).is_absolute()
         && let Some(project) = store.find_project(Path::new(name))?
     {
