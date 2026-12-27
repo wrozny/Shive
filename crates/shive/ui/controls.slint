@@ -263,6 +263,8 @@ export component Prose inherits TextInput {
     read-only: true;
     single-line: false;
     wrap: word-wrap;
+    // A long word is broken instead of widening what is around it.
+    min-width: 0px;
     color: Theme.text;
     font-size: Theme.body;
     line-height-factor: 1.1;
@@ -333,6 +335,7 @@ export component Field inherits Rectangle {
     }
 
     function begin() {
+        Focus.typed = Focus.epoch;
         if !root.editing {
             root.before = input.text;
             root.before-key = root.key;

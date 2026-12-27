@@ -4073,6 +4073,7 @@ dependencies = [
 name = "shive"
 version = "0.1.0"
 dependencies = [
+ "pulldown-cmark",
  "rfd",
  "shive-core",
  "slint",

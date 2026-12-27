@@ -2,6 +2,7 @@
 
 mod board;
 mod language;
+mod markdown;
 mod worker;
 
 use board::Board;
@@ -97,6 +98,7 @@ fn connect(app: &App) {
     actions.on_archive_task(|id| with_board(|b| b.archive_task(id.into())));
     actions.on_archive_done(|| with_board(Board::archive_done));
     actions.on_restore_task(|id| with_board(|b| b.restore_task(id.into())));
+    actions.on_copy_outcome(|| with_board(Board::copy_outcome));
     actions.on_delete_task(|id| with_board(|b| b.delete_task(id.into())));
 
     actions.on_add_note(|task, text| with_board(|b| b.add_note(task.into(), text.into())));

@@ -44,6 +44,10 @@ export global Theme {
     out property <length> body: 13px;
     out property <length> small: 12px;
     out property <length> title: 18px;
+    // Within a text. The smallest heading is as large as the text.
+    out property <length> heading1: 17px;
+    out property <length> heading2: 15px;
+    out property <string> mono: "Consolas";
     out property <duration> quick: 120ms;
     // Cards that change their place.
     out property <duration> glide: 160ms;
@@ -59,6 +63,9 @@ export global Theme {
 // half-written note survives Alt+Tab.
 export global Focus {
     in-out property <int> epoch;
+    // The epoch in which the current edit began or went on. Any later one has ended it.
+    in-out property <int> typed: -1;
+    out property <bool> typing: root.typed == root.epoch;
     // Rises when an edit ends while a dialog is open, which then takes the focus itself.
     in-out property <int> to-dialog;
     // Ends the current edit. Handled in Rust, because only the window can move the focus.

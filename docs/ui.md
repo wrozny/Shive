@@ -11,6 +11,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 ![Questions of an agent](images/questions-light.png)
 ![A task that is not handed over yet](images/hand-over-light.png)
 ![A task in the large view](images/large-view-light.png)
+![A formatted outcome](images/outcome-light.png)
 
 ## Window
 
@@ -24,6 +25,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 | Panel, 380 px | `panel.slint` | The selected task or the project |
 | Large view | `task-dialog.slint` | Dialog with the selected task, 32 px from the sides of the window, at most 1200 px wide |
 | Parts of a task | `task.slint` | Everything the panel and the large view show of a task |
+| Formatted texts | `markdown.slint` | Outcome, digests and questions as Markdown, in blocks prepared by `markdown.rs` |
 | Toasts | `toasts.slint` | Bottom right corner, above *Hand over to agent* and in front of dialogs |
 | Menus | `menu.slint` | 260 px wide, moved to stay inside the window, scrolling when taller than it |
 | Dialogs | `dialog.slint` | Card above everything below the top bar, which is dimmed |
@@ -49,6 +51,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 - **Menu of Done** – *Archive all*, on a right-click beside the cards while there are some.
 - **Project panel** – name and folder, standing notes for agents, overview, one digest per area.
 - **Task panel** – area, number, large view, delete, close; title; *Accept* and *Send back* for finished tasks, *Archive* or *Bring back* for accepted ones; priority (*Urgent*, *Normal*, *Whenever*) and the marks *I'm not sure about this* and *Remember this*, each with an explanation; questions with their answers; outcome, *Worktree* and files written by the agent; description; notes. *Worktree* tells in which checkout an agent took the task up last: relative to the folder of the project, in full outside of it, or *Main project folder*. It appears as soon as the agent tells it, and is missing while Shive does not know.
+- **Formatted text** – headings, lists with bullets, numbers or boxes, 20 px per level, tables with a head, quotes with a line on the left, code on a surface of its own, links. A table is as wide as its content asks for and scrolls sideways when even its longest words do not fit. Every block can be selected on its own; the button beside *Outcome* copies all of it as the agent wrote it.
 - **Large view** – the task of the panel in a dialog. In the head, which does not scroll: area, number, *Accept*, *Send back*, *Archive*, *Bring back* or *Hand over to agent*, delete, close; title; priority and marks. Below it two columns that scroll on their own: outcome, worktree, files and description on the left, questions and notes on the right. It stays open after a decision and closes when the task leaves the panel.
 - **With the owner** – a new task, and one that comes back to *To do* from *To review* or *Done*. Agents do not see it. *Hand over to agent* floats in the bottom right corner of the panel once the task has a title and no open question; toasts stay above it.
 - **Draft** – a task without a title: *Untitled* in muted text. Without any text it disappears when it is left.
@@ -77,6 +80,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 | Find | `Ctrl+F`, area chips |
 | Close the task | `Esc` or × |
 | Read a task in the large view | The two arrows at the top of the panel; `Esc` leads back to the panel |
+| Copy an outcome | The button beside *Outcome*; a part of it by selecting and `Ctrl+C` |
 | Edit a note | Click its text |
 | Move a note | Drag its handle, or click it for *Move up* and *Move down* |
 | Archive a task | Panel or right-click in *Done*; *Undo* in the toast. Happens by itself after 24 hours in *Done* |
@@ -94,7 +98,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 
 ## Tokens
 
-All in `theme.slint`. Surfaces from back to front: `board`, `panel`, `card`, and `field` for text input. Behind a dialog: `scrim`, black with 50 %. Text: `text`, `muted`. Overlays: `hover` 7 %, `selected` 12 %, `pressed` 18 %. Signals: `error`, `warning`, `info`. Durations: `quick` 120 ms for states, `glide` 160 ms for cards that appear or change their place. Sizes: text 13 px, small 12 px, title 18 px, control 32 px, menu row 28 px, radius 8 px. Font: the Windows system font.
+All in `theme.slint`. Surfaces from back to front: `board`, `panel`, `card`, and `field` for text input. Behind a dialog: `scrim`, black with 50 %. Text: `text`, `muted`. Overlays: `hover` 7 %, `selected` 12 %, `pressed` 18 %. Signals: `error`, `warning`, `info`. Durations: `quick` 120 ms for states, `glide` 160 ms for cards that appear or change their place. Sizes: text 13 px, small 12 px, title 18 px, headings within a text 17, 15 and 13 px, control 32 px, menu row 28 px, radius 8 px. Font: the Windows system font, `mono` for blocks of code.
 
 An area takes one of twelve hues, derived from its name. If an alphabetically earlier area already has that hue, the next free one is used.
 
@@ -107,7 +111,7 @@ An area takes one of twelve hues, derived from its name. If an alphabetically ea
 | New task / Untitled | Nowe zadanie / Bez tytułu |
 | Archive / Archive all / Archived tasks / Bring back | Archiwizuj / Archiwizuj wszystko / Archiwum zadań / Przywróć na tablicę |
 | Open large view | Otwórz duży widok |
-| Outcome | Wynik |
+| Outcome / Copy outcome | Wynik / Kopiuj wynik |
 | Worktree / Main project folder | Worktree / Główny katalog projektu |
 | Keep in mind, always | Zasady dla agentów |
 | Area / Add area / Remove area | Obszar / Dodaj obszar / Usuń obszar |

@@ -1,6 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
-import { Label, Muted, Dot, IconButton, Prose, Section, Field } from "controls.slint";
+import { Label, Muted, Dot, IconButton, Section, Field } from "controls.slint";
+import { Markdown } from "markdown.slint";
 import { NoteList, NewNote } from "notes.slint";
 import { State, Actions } from "state.slint";
 import { TaskArea, TaskTitle, DeleteTask, Decision, HandOver, TaskPriority, UnsureMark, RememberMark, TaskQuestions, TaskOutcome, TaskDescription, TaskNotes } from "task.slint";
@@ -98,7 +99,7 @@ component ProjectPanel inherits VerticalLayout {
             }
             Muted { text: digest.area; }
         }
-        Prose { text: digest.text; }
+        Markdown { blocks: digest.text; }
     }
 }
 

@@ -22,6 +22,7 @@ component Toast inherits Rectangle {
         : toast.kind == ToastKind.project-hidden ? @tr("Taken off the list")
         : toast.kind == ToastKind.area-removed ? @tr("Area removed")
         : toast.kind == ToastKind.area-exists ? @tr("This area already exists")
+        : toast.kind == ToastKind.outcome-copied ? @tr("Outcome copied")
         : @tr("Command copied");
     property <string> message: toast.kind == ToastKind.command-copied ? @tr("Paste it into a terminal to connect Claude Code.")
         : toast.kind == ToastKind.project-hidden ? @tr("{} – its tasks stay.", toast.detail)
@@ -29,7 +30,7 @@ component Toast inherits Rectangle {
         : toast.detail;
     property <string> action: toast.kind == ToastKind.not-saved ? @tr("Try again")
         : toast.kind == ToastKind.not-a-project || toast.kind == ToastKind.area-exists
-            || toast.kind == ToastKind.command-copied ? ""
+            || toast.kind == ToastKind.command-copied || toast.kind == ToastKind.outcome-copied ? ""
         : @tr("Undo");
 
     width: 360px;

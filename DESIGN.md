@@ -53,7 +53,7 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 
 ### Pointer
 
-- The arrow stays over buttons and cards, as in native Windows apps. Text fields use the text cursor. There is no hand cursor.
+- The arrow stays over buttons and cards, as in native Windows apps. Text fields use the text cursor. The hand cursor belongs to links in a text and to nothing else.
 
 ### Tooltips
 
@@ -113,6 +113,14 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 - A dragged card is the card itself, held where the owner took it. It follows the pointer without jumps from the first moment on. Its place closes, the cards around the pointer make room, and after the drop the card glides into the gap.
 - What is on the screen before the drop is what stays after it. In an ordered column the card adapts to its new neighbours, not the other way round. A card dropped outside the columns goes back.
 - Notes are dragged in the same way, by a handle, because their text can be selected and edited.
+
+## Formatted texts
+
+- What agents wrote and the owner only reads is a `Markdown` from `markdown.slint`: outcomes, digests, questions. What can be edited is shown as it is typed.
+- The format serves reading, not decoration: headings differ by size and weight, lists by their indent, code by its font and surface. No colours besides those of the text and of links.
+- Nothing is left out. What Shive does not know stays text, markup included.
+- A text never widens its surroundings. Lines wrap, only a table with too many columns scrolls sideways.
+- Only addresses of the web are links, and they open in the browser. Other targets are shown as text.
 
 ## Where messages go
 

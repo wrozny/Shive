@@ -46,10 +46,15 @@ export component App inherits Window {
     // applies it later and by then has taken the state of the window from Windows again.
     callback minimize();
 
-    function copy-command() {
-        clipboard.text = Actions.agent-command();
+    public function copy(text: string) {
+        clipboard.text = text;
         clipboard.select-all();
         clipboard.copy();
+        clipboard.text = "";
+    }
+
+    function copy-command() {
+        root.copy(Actions.agent-command());
         Actions.command-copied();
     }
 
