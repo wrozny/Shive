@@ -93,6 +93,8 @@ fn connect(app: &App) {
     actions.on_set_unsure(|id, unsure| with_board(|b| b.set_unsure(id.into(), unsure)));
     actions.on_set_remember(|id, remember| with_board(|b| b.set_remember(id.into(), remember)));
     actions.on_answer(|question, text| with_board(|b| b.answer(question.into(), text.into())));
+    actions.on_archive_task(|id| with_board(|b| b.archive_task(id.into())));
+    actions.on_restore_task(|id| with_board(|b| b.restore_task(id.into())));
     actions.on_delete_task(|id| with_board(|b| b.delete_task(id.into())));
 
     actions.on_add_note(|task, text| with_board(|b| b.add_note(task.into(), text.into())));

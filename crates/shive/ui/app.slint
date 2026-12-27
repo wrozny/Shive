@@ -7,6 +7,7 @@ import { Panel } from "panel.slint";
 import { StartScreen } from "start.slint";
 import { DialogKind } from "dialog.slint";
 import { ProjectsDialog } from "projects.slint";
+import { ArchiveDialog } from "archive.slint";
 import { SettingsDialog } from "settings.slint";
 import { Toasts } from "toasts.slint";
 
@@ -33,7 +34,7 @@ export component App inherits Window {
 
     // Saves whatever is being typed.
     public function end-edit() {
-        if settings.is-open || projects.is-open {
+        if settings.is-open || projects.is-open || archive.is-open {
             Focus.to-dialog += 1;
         } else {
             keys.focus();
@@ -56,6 +57,8 @@ export component App inherits Window {
             settings.show();
         } else if kind == DialogKind.projects {
             projects.show();
+        } else if kind == DialogKind.archive {
+            archive.show();
         }
     }
 
@@ -136,6 +139,11 @@ export component App inherits Window {
     }
 
     settings := SettingsDialog {
+        y: Theme.bar;
+        width: root.width;
+        height: root.height - Theme.bar;
+    }
+    archive := ArchiveDialog {
         y: Theme.bar;
         width: root.width;
         height: root.height - Theme.bar;

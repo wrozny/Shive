@@ -102,6 +102,21 @@ msgstr "Usuń z listy"
 msgid "Taken off the list"
 msgstr "Usunięto z listy"
 
+msgid "Archive"
+msgstr "Archiwizuj"
+
+msgid "Bring back"
+msgstr "Przywróć na tablicę"
+
+msgid "Archived tasks"
+msgstr "Archiwum zadań"
+
+msgid "Task archived"
+msgstr "Zadanie w archiwum"
+
+msgid "Nothing here yet. Accepted tasks move here after 24 hours."
+msgstr "Jeszcze nic tu nie ma. Zatwierdzone zadania trafiają tu po 24 godzinach."
+
 msgid "Untitled"
 msgstr "Bez tytułu"
 

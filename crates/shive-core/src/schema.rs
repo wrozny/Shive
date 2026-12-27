@@ -75,6 +75,11 @@ const MIGRATIONS: &[&str] = &[
     "
     ALTER TABLE project ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;
 ",
+    "
+    ALTER TABLE task ADD COLUMN done_at INTEGER;
+    ALTER TABLE task ADD COLUMN archived_at INTEGER;
+    UPDATE task SET done_at = unixepoch() WHERE status = 'done';
+",
 ];
 
 pub fn upgrade(db: &mut Connection) -> rusqlite::Result<()> {

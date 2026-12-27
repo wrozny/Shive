@@ -1,0 +1,77 @@
+import { ListView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Label, Muted, Dot, Pressable, IconButton } from "controls.slint";
+import { Dialog } from "dialog.slint";
+import { State, Actions, CardRow } from "state.slint";
+
+component ArchivedTask inherits Pressable {
+    in property <CardRow> card;
+    label: root.card.title;
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 6px;
+        spacing: 12px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Label {
+                text: root.card.title;
+                overflow: elide;
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                VerticalLayout {
+                    alignment: center;
+                    Dot { hue: root.card.hue; }
+                }
+                Muted {
+                    horizontal-stretch: 1;
+                    text: root.card.area;
+                    overflow: elide;
+                }
+            }
+        }
+        Muted { text: "#" + root.card.id; }
+        VerticalLayout {
+            alignment: center;
+            IconButton {
+                label: @tr("Bring back");
+                icon: @image-url("icons/unarchive.svg");
+                clicked => { Actions.restore-task(root.card.id); }
+            }
+        }
+    }
+}
+
+// Choosing a task shows it in the panel.
+export component ArchiveDialog inherits Dialog {
+    title: @tr("Archived tasks");
+
+    property <length> pitch: 52px;
+    if State.archive.length == 0: Muted {
+        text: @tr("Nothing here yet. Accepted tasks move here after 24 hours.");
+        wrap: word-wrap;
+    }
+    if State.archive.length > 0: Rectangle {
+        height: min(State.archive.length * root.pitch, root.height - 120px);
+        accessible-role: list;
+        accessible-label: @tr("Archived tasks");
+        ListView {
+            for card in State.archive: Rectangle {
+                height: root.pitch;
+                ArchivedTask {
+                    x: 0;
+                    // Room for the scroll bar.
+                    width: parent.width - 14px;
+                    card: card;
+                    clicked => {
+                        Actions.open-task(card.id);
+                        root.close();
+                    }
+                }
+            }
+        }
+    }
+}

@@ -254,6 +254,16 @@ component TaskPanel inherits VerticalLayout {
             label: @tr("Send back");
             clicked => { Actions.move(State.task-id, 0); }
         }
+        if State.task-column == 3 && !State.task-archived: TextButton {
+            label: @tr("Archive");
+            icon: @image-url("icons/archive.svg");
+            clicked => { Actions.archive-task(State.task-id); }
+        }
+        if State.task-archived: TextButton {
+            label: @tr("Bring back");
+            icon: @image-url("icons/unarchive.svg");
+            clicked => { Actions.restore-task(State.task-id); }
+        }
     }
 
     Options { }

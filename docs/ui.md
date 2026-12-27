@@ -6,6 +6,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 ![Dark theme](images/board-dark.png)
 ![Start screen](images/start-light.png)
 ![Settings](images/settings-light.png)
+![Archived tasks](images/archive-light.png)
 ![Questions of an agent](images/questions-light.png)
 
 ## Window
@@ -24,6 +25,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 | Settings | `settings.slint` | Dialog of 760 × 480 px, tabs on the left, one row per setting |
 | Check mark, explanation | `controls.slint` | `Check`, and `InfoButton` with a text of 260 px |
 | Drop-down list | `select.slint` | Field with the current option, opens a menu of its width |
+| Archive | `archive.slint` | Dialog of 520 px with the archived tasks |
 | Projects | `projects.slint` | The list of all projects, on the start screen and as a dialog of 520 px |
 
 `state.slint` is the boundary to Rust: `State` flows in, `Actions` flow out.
@@ -32,12 +34,13 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 
 - **Start** – pulsing placeholder cards until the board is read, usually for less than a frame.
 - **Start screen** – logo, *Open project…*, *Copy agent command*, the recent projects with their folders, and *Settings*. The first project an agent adds opens by itself; later ones only join the list.
-- **Project menu** – *Open project…*, *Recent projects*, *Close project*, *Copy agent command*, *Remove this project from Shive*, *Settings*.
+- **Project menu** – *Open project…*, *Recent projects*, *Close project*, *Archived tasks*, *Copy agent command*, *Remove this project from Shive*, *Settings*.
 - **Recent projects** – list beside the project menu: the ten projects used last, and *More projects…* when there are more, which opens the list of all of them as a dialog. Opens by pointing or clicking.
 - **Settings** – dialog with the tab *Personalization*: language, and theme (*Same as Windows*, *Light*, *Dark*).
-- **Card menu** – *Move to* with the four columns, *Priority*, *Area* with all areas, *Delete task*.
+- **Archived tasks** – dialog with the archived tasks of the project, the latest first. A click opens one in the panel, the arrow brings it back.
+- **Card menu** – *Move to* with the four columns, *Priority*, *Area* with all areas, *Archive* in *Done*, *Delete task*.
 - **Project panel** – name and folder, standing notes for agents, overview, one digest per area.
-- **Task panel** – area, number, delete, close; title; *Accept* and *Send back* for finished tasks; priority and the marks *I'm not sure about this* and *Remember this*, each with an explanation; questions with their answers; outcome and files written by the agent; description; notes.
+- **Task panel** – area, number, delete, close; title; *Accept* and *Send back* for finished tasks, *Archive* or *Bring back* for accepted ones; priority and the marks *I'm not sure about this* and *Remember this*, each with an explanation; questions with their answers; outcome and files written by the agent; description; notes.
 - **Draft** – a task without a title: *Untitled* in muted text, unseen by agents. Without any text it disappears when it is left.
 - **Waiting for an answer** – the notes with the proposal move above the questions, *Accept* and *Send back* are gone. The last answer sends the task to the top of its priority in *To do*, where the answers can still be changed. Once an agent works on it they are plain text.
 - **Card** – title in at most two lines, area with its dot, double arrow up for high and arrow down for low priority, red triangle in *To review* and while a question is open, orange arrow when sent back, number of notes, task number.
@@ -61,6 +64,8 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 | Move or maximize the window | Drag or double-click an empty part of the top bar |
 | Find | `Ctrl+F`, area chips |
 | Close the task | `Esc` or × |
+| Archive a task | Panel or right-click in *Done*; *Undo* in the toast. Happens by itself after 24 hours in *Done* |
+| Look into the archive | Project menu → *Archived tasks* |
 | Delete | Right-click or panel; *Undo* in the toast. Removed for good after a week |
 | Take a project off the lists | × beside it, wherever projects are listed; *Undo* in the toast. Nothing is deleted, and opening its folder brings it back |
 | Remove a project with its data | Project menu; *Undo* in the toast |
@@ -84,6 +89,7 @@ An area takes one of twelve hues, derived from its name. If an alphabetically ea
 | To do / In progress / To review / Done | Do zrobienia / W toku / Do sprawdzenia / Gotowe |
 | Accept / Send back | Zatwierdź / Zwróć do poprawy |
 | New task / Untitled | Nowe zadanie / Bez tytułu |
+| Archive / Archived tasks / Bring back | Archiwizuj / Archiwum zadań / Przywróć na tablicę |
 | Outcome | Wynik |
 | Keep in mind, always | Zasady dla agentów |
 | Area / Add area / Remove area | Obszar / Dodaj obszar / Usuń obszar |

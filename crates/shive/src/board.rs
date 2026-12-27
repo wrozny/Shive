@@ -43,6 +43,7 @@ struct Rows {
     task_notes: Rc<VecModel<NoteRow>>,
     task_questions: Rc<VecModel<QuestionRow>>,
     digests: Rc<VecModel<DigestRow>>,
+    archive: Rc<VecModel<CardRow>>,
     toasts: Rc<VecModel<ToastRow>>,
 }
 
@@ -75,6 +76,7 @@ impl Board {
         state.set_task_notes(model(&rows.task_notes));
         state.set_task_questions(model(&rows.task_questions));
         state.set_digests(model(&rows.digests));
+        state.set_archive(model(&rows.archive));
         state.set_toasts(model(&rows.toasts));
         let languages = LANGUAGES.map(|(_, name)| SharedString::from(name));
         state.set_languages(ModelRc::new(VecModel::from(languages.to_vec())));
@@ -299,6 +301,7 @@ impl Board {
             cards.iter().filter(|c| c.status == status).map(|c| (c.id, c.priority)).collect();
         let (place, priority) = landing(&column, &card, status, spot);
         (card.status, card.priority) = (status, priority);
+        card.archived_at = card.archived_at.filter(|_| status == Status::Done);
         let next = column.get(place).and_then(|(next, _)| cards.iter().position(|c| c.id == *next));
         cards.insert(next.unwrap_or(cards.len()), card);
         self.render();
@@ -378,6 +381,26 @@ impl Board {
         } else {
             self.render();
         }
+    }
+
+    pub fn archive_task(&mut self, id: i64) {
+        let Some(card) = self.card(id) else { return };
+        // The latest until the storage thread says when it was.
+        card.archived_at = Some(i64::MAX);
+        let title = card.title.clone();
+        self.run(move |store| store.set_archived(id, true));
+        self.toast(ToastKind::TaskArchived, title, Some(Arc::new(move |store| store.set_archived(id, false))));
+        if self.view.task == Some(id) {
+            self.open_task(0);
+        } else {
+            self.render();
+        }
+    }
+
+    pub fn restore_task(&mut self, id: i64) {
+        self.card(id).into_iter().for_each(|c| c.archived_at = None);
+        self.render();
+        self.run(move |store| store.set_archived(id, false));
     }
 
     // Notes
@@ -467,7 +490,8 @@ impl Board {
 
     fn passes(&self, shown: &Snapshot, card: &Card) -> bool {
         // A search cannot find a draft, but the owner has just added it.
-        (self.area.is_empty() || card.area == self.area)
+        card.archived_at.is_none()
+            && (self.area.is_empty() || card.area == self.area)
             && (card.draft() || shown.hits.as_ref().is_none_or(|hits| hits.contains(&card.id)))
     }
 
@@ -503,6 +527,9 @@ impl Board {
             });
             update(rows, cards.collect());
         }
+        let mut archive: Vec<&Card> = shown.cards.iter().filter(|c| c.archived_at.is_some()).collect();
+        archive.sort_by_key(|c| std::cmp::Reverse((c.archived_at, c.id)));
+        update(&self.rows.archive, archive.into_iter().map(|c| card_row(c, hue(&c.area))).collect());
         let queue = shown.cards.iter().filter(|c| c.status == Status::Todo && self.passes(shown, c));
         let draft = queue.enumerate().find(|(_, c)| c.draft() && Some(c.id) == self.view.task);
         state.set_draft_row(draft.map_or(-1, |(row, _)| row as i32));
@@ -531,6 +558,7 @@ impl Board {
             state.set_task_unsure(card.unsure);
             state.set_task_remember(card.remember);
             state.set_task_asks(card.asks());
+            state.set_task_archived(card.archived_at.is_some());
             state.set_task_column(Status::ALL.iter().position(|s| *s == card.status).unwrap_or(0) as i32);
         }
         if let Some((task, notes)) = details {

@@ -112,7 +112,10 @@ component CardMenu inherits Menu {
     property <[string]> columns: [@tr("To do"), @tr("In progress"), @tr("To review"), @tr("Done")];
     property <[string]> priorities: [@tr("High"), @tr("Normal"), @tr("Low")];
     property <int> first-area: root.columns.length + root.priorities.length;
-    rows: root.first-area + State.areas.length + 1;
+    property <int> last: root.first-area + State.areas.length;
+    // Accepted tasks can be archived as well.
+    property <bool> archivable: root.column == 3;
+    rows: root.last + (root.archivable ? 2 : 1);
 
     MenuHeading { text: @tr("Move to"); }
     for name[i] in root.columns: MenuItem {
@@ -146,6 +149,12 @@ component CardMenu inherits Menu {
         }
     }
     MenuSeparator { }
+    if root.archivable: MenuItem {
+        index: root.last;
+        label: @tr("Archive");
+        icon: @image-url("icons/archive.svg");
+        chosen => { Actions.archive-task(root.card.id); }
+    }
     MenuItem {
         index: root.rows - 1;
         label: @tr("Delete task");

@@ -8,7 +8,11 @@ const CARD: &str = "t.id, t.title, t.area, t.status, \
     substr(t.summary, 1, instr(t.summary || char(10), char(10)) - 1), \
     (SELECT count(*) FROM note n WHERE n.task_id = t.id AND n.deleted_at IS NULL), t.digested, \
     t.priority, t.unsure, t.remember, (SELECT count(*) FROM question q WHERE q.task_id = t.id), \
-    (SELECT count(*) FROM question q WHERE q.task_id = t.id AND q.answer = '')";
+    (SELECT count(*) FROM question q WHERE q.task_id = t.id AND q.answer = ''), \
+    t.archived_at";
+
+/// How long an accepted task stays on the board, in seconds.
+const ON_BOARD: i64 = 24 * 60 * 60;
 
 /// Board order. Only the queue is sorted by priority; unknown states are shown there as well.
 const ORDER: &str = "iif(t.status IN ('doing', 'review', 'done'), 0, -t.priority), t.position, t.id";
@@ -27,6 +31,7 @@ fn card(r: &Row) -> rusqlite::Result<Card> {
         remember: r.get(9)?,
         questions: r.get(10)?,
         open_questions: r.get(11)?,
+        archived_at: r.get(12)?,
     })
 }
 
@@ -398,6 +403,34 @@ impl Store {
         Ok(tx.commit()?)
     }
 
+    /// Takes an accepted task off the board or brings it back, where its time starts again.
+    pub fn set_archived(&self, id: i64, archived: bool) -> Result<()> {
+        self.db.execute(
+            "UPDATE task SET archived_at = iif(?2, unixepoch(), NULL), done_at = iif(?2, done_at, unixepoch()) \
+             WHERE id = ?1 AND status = 'done'",
+            params![id, archived],
+        )?;
+        Ok(())
+    }
+
+    /// Archives what was accepted long enough ago and tells when the next task is due, as a
+    /// Unix time.
+    pub fn archive_old(&self) -> Result<Option<i64>> {
+        let next = "SELECT min(done_at) + ?1, min(done_at) + ?1 <= unixepoch() FROM task \
+                    WHERE status = 'done' AND archived_at IS NULL AND deleted_at IS NULL";
+        let next = || self.db.query_row(next, [ON_BOARD], |r| Ok((r.get(0)?, r.get::<_, Option<bool>>(1)?)));
+        let (due, overdue) = next()?;
+        if overdue != Some(true) {
+            return Ok(due);
+        }
+        self.db.execute(
+            "UPDATE task SET archived_at = unixepoch() WHERE status = 'done' AND archived_at IS NULL \
+             AND done_at + ? <= unixepoch()",
+            [ON_BOARD],
+        )?;
+        Ok(next()?.0)
+    }
+
     pub fn set_task_deleted(&self, id: i64, deleted: bool) -> Result<()> {
         set_deleted(&self.db, "task", id, deleted)
     }
@@ -606,7 +639,9 @@ fn place(tx: &Transaction, id: i64, status: Status, spot: Spot) -> Result<()> {
     // Reopened work invalidates the digest that described it as finished.
     let reopened = matches!(status, Status::Todo | Status::Doing);
     tx.execute(
-        "UPDATE task SET status = ?2, digested = iif(?3, 0, digested), priority = ifnull(?4, priority) WHERE id = ?1",
+        "UPDATE task SET status = ?2, digested = iif(?3, 0, digested), priority = ifnull(?4, priority), \
+         done_at = iif(?2 = 'done', iif(status = 'done', done_at, unixepoch()), NULL), \
+         archived_at = iif(?2 = 'done', archived_at, NULL) WHERE id = ?1",
         params![id, status.as_str(), reopened, changed.map(Priority::number)],
     )?;
     let mut renumber = tx.prepare_cached("UPDATE task SET position = ?2 WHERE id = ?1 AND position <> ?2")?;
