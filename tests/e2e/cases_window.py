@@ -566,11 +566,12 @@ def type_name(window, name):
 def window_areas(env):
     """desktop-app / Managing areas, Choosing an area: areas are added, chosen, renamed and removed.
 
-    Steps: add an area, cancel another one with Esc; give it to a task in the panel; add a digest;
+    Steps: add an area, cancel another one with Esc; press "+" while a name is typed; give it to a task in the panel; add a digest;
     choose the area, rename it while an agent adds a task in a new one; try the name of another
     area; empty the old one, remove it and undo.
     Expected: agents know the area at once; the task, its digest and the filter follow the new name;
-    the taken name is refused with a message; only the empty area offers to be removed.
+    the name is typed in the chip itself, whatever agents add meanwhile; the taken name is refused
+    with a message; only the empty area offers to be removed.
     """
     agent = env.agent(env.folder("Areas"))
     [task] = plan(agent, "Card")
@@ -582,8 +583,18 @@ def window_areas(env):
     window.click("Add area")
     for character in "x" + window.ESCAPE:
         window.key(character)
-    window.shows("Add area")
+    window.hides("Name of the area", "TextInput")
     window.hides("x", "Button")
+    window.click("Add area")
+    window.key("y")
+    window.click("Add area")
+    window.shows("y", "Button")
+    window.shows("Name of the area", "TextInput")
+    window.key(window.ESCAPE)
+    window.click("y", button="Right")
+    window.click("Remove area")
+    window.click("Close", "Button")
+    window.hides("Area removed")
 
     window.click("Card")
     window.click("Area", "Combobox")
@@ -598,11 +609,18 @@ def window_areas(env):
     window.click("mobile app", button="Right")
     window.shows("Rename")
     window.hides("Remove area")
+    left, right = window.span(window.all("mobile app", "Button")[0])
     window.click("Rename")
-    window.shows("Name of the area", "TextInput")
+
+    def typed():
+        return window.span(window.wait(lambda: window.all("Name of the area", "TextInput")[0]))
+
+    assert left < typed()[0] and typed()[1] <= right, "the name is edited in its chip"
+    window.hides("mobile app", "Button")
     window.key("P")
     plan(agent, "Elsewhere", area="aaa")
     window.shows("aaa", "Button")
+    window.wait(lambda: typed()[0] > window.span(window.all("aaa", "Button")[0])[1])
     for character in "hone" + window.RETURN:
         window.key(character)
     window.shows("phone", "Button")
@@ -630,9 +648,9 @@ def window_areas(env):
 def window_many_areas(env):
     """desktop-app / Many areas: areas that do not fit are reached by a list, and the chosen one is in view.
 
-    Steps: with two areas look for the list; with 30 areas open it and choose the last one.
+    Steps: with two areas look for the list; with 30 areas open it and choose the last one; add one.
     Expected: the list is offered only when it is needed; the area is chosen and between the menu
-    of the project and the search.
+    of the project and the search, and so is the field for the name of the new one.
     """
     agent = env.agent(env.folder("Many"))
     plan(agent, "First", area="area 00")
@@ -648,6 +666,10 @@ def window_many_areas(env):
     window.shows("Last", "Button", within="To do")
     search = window.all("Search", "TextInput")[0]["absolutePosition"]["x"]
     window.wait(lambda: any(100 < window.span(chip)[0] and window.span(chip)[1] < search for chip in window.all("zone", "Button")))
+
+    window.click("Add area")
+    left, right = window.span(window.wait(lambda: window.all("Name of the area", "TextInput")[0]))
+    window.wait(lambda: 100 < left and right < search)
 
 
 @case

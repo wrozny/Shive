@@ -11,7 +11,7 @@ Renaming to a name that exists is refused. It would merge two areas and their di
 
 ## Typing a name
 
-The name is typed in the bar, in a `Field` that takes the place of the *+*, also when an area is renamed; its chip is marked meanwhile. A field in the place of the chip itself would lose the text when an agent adds an area, because that rebuilds the chips. The edit ends like every other edit. A small window with a field would lose the text when the owner clicks beside it, which saves everywhere else.
+The name is typed in the chip itself, or in a new one behind the others, as described in the change `edit-area-in-place`. The edit ends like every other edit. A small window with a field would lose the text when the owner clicks beside it, which saves everywhere else.
 
 ## Too many areas
 

@@ -143,6 +143,7 @@ Every editable text is a `Field`. All of them end an edit in the same way:
 | Ctrl+Enter | saves | saves |
 | Esc | restores the text | restores the text |
 
+- A text is edited where it stands. No second field appears for it somewhere else, and nothing around it jumps.
 - Saving an empty field restores the old text.
 - The click that ends an edit also does what it was meant for: *Send back* first saves the note being typed.
 - A title is a single line, even where it wraps: Enter saves it.

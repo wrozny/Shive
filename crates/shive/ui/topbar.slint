@@ -27,12 +27,53 @@ component AreaChip inherits Pressable {
     }
 }
 
+// The chip of an area while its name is typed, in the place of the name.
+component AreaNameChip inherits Rectangle {
+    // Empty for a new area.
+    in property <string> name;
+    in property <int> hue;
+    in property <int> count;
+    callback saved(string);
+    callback ended();
+
+    height: Theme.control;
+    border-radius: Theme.radius;
+    background: Theme.selected;
+    border-width: 1px;
+    border-color: Theme.text;
+    // It grows with the text, and a new one starts at the end of the bar.
+    init => { self.ensure-visible(ScrollBehavior.instant); }
+    changed width => { self.ensure-visible(ScrollBehavior.instant); }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 6px;
+        if root.name != "": VerticalLayout {
+            alignment: center;
+            Dot { hue: root.hue; }
+        }
+        Field {
+            bare: true;
+            min-width: root.name == "" ? 110px : 24px;
+            max-width: 180px;
+            label: @tr("Name of the area");
+            placeholder: @tr("Name of the area");
+            value: root.name;
+            starts-edit: true;
+            saved(_, name) => { root.saved(name); }
+            ended => { root.ended(); }
+        }
+        if root.count > 0: Muted { text: root.count; }
+    }
+}
+
 // An area in the bar with its menu.
 component AreaTab inherits Rectangle {
     in property <AreaRow> area;
     // Its name is being edited.
     in property <bool> renamed;
     callback rename();
+    callback rename-ended();
     height: Theme.control;
 
     property <length> menu-x;
@@ -71,17 +112,26 @@ component AreaTab inherits Rectangle {
         }
     }
 
-    AreaChip {
-        label: root.area.name;
-        dotted: true;
-        hue: root.area.hue;
-        count: root.area.open;
-        selected: root.chosen || root.renamed || menu.is-open;
-        clicked => { Actions.show-area(root.chosen ? "" : root.area.name); }
-        menu-requested(x, y) => {
-            root.menu-x = x;
-            root.menu-y = y;
-            menu.show();
+    HorizontalLayout {
+        if !root.renamed: AreaChip {
+            label: root.area.name;
+            dotted: true;
+            hue: root.area.hue;
+            count: root.area.open;
+            selected: root.chosen || menu.is-open;
+            clicked => { Actions.show-area(root.chosen ? "" : root.area.name); }
+            menu-requested(x, y) => {
+                root.menu-x = x;
+                root.menu-y = y;
+                menu.show();
+            }
+        }
+        if root.renamed: AreaNameChip {
+            name: root.area.name;
+            hue: root.area.hue;
+            count: root.area.open;
+            saved(name) => { Actions.rename-area(root.area.name, name); }
+            ended => { root.rename-ended(); }
         }
     }
 }
@@ -308,6 +358,14 @@ export component TopBar inherits Rectangle {
                             root.renamed = area.name;
                             root.naming = true;
                         }
+                        rename-ended => { root.naming = false; }
+                    }
+                }
+                if root.naming && root.renamed == "": VerticalLayout {
+                    alignment: center;
+                    AreaNameChip {
+                        saved(name) => { Actions.add-area(name); }
+                        ended => { root.naming = false; }
                     }
                 }
             }
@@ -315,28 +373,13 @@ export component TopBar inherits Rectangle {
         if root.has-project: VerticalLayout {
             alignment: center;
             padding-left: 4px;
-            if !root.naming: IconButton {
+            IconButton {
                 label: @tr("Add area");
                 icon: @image-url("icons/plus.svg");
                 clicked => {
                     root.renamed = "";
                     root.naming = true;
                 }
-            }
-            if root.naming: Field {
-                width: 150px;
-                label: @tr("Name of the area");
-                placeholder: @tr("Name of the area");
-                value: root.renamed;
-                starts-edit: true;
-                saved(_, name) => {
-                    if root.renamed == "" {
-                        Actions.add-area(name);
-                    } else {
-                        Actions.rename-area(root.renamed, name);
-                    }
-                }
-                ended => { root.naming = false; }
             }
         }
         // Keeps its place while all areas fit, so that it does not take the room it is about.

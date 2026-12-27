@@ -61,8 +61,8 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 | Change the priority | Panel, or right-click → *Priority*. The card stays in its place |
 | Answer an agent | Click an option, or type an own answer and press Ctrl+Enter |
 | Change the area | Right-click → an area, or the list at the top of the panel |
-| Add an area | *+* behind the areas, a name, Enter |
-| Rename an area | Right-click on it → *Rename*. Its colour follows the name |
+| Add an area | *+* behind the areas adds a chip in which the name is typed, Enter |
+| Rename an area | Right-click on it → *Rename*, then type in the chip itself. Its colour follows the name |
 | Remove an area | Right-click on it → *Remove area*, once it has no tasks and no digest; *Undo* in the toast |
 | Reach an area that does not fit | Turn the wheel over the areas, or the arrow behind them |
 | Open the card menu by keyboard | Menu key or `Shift+F10` |
