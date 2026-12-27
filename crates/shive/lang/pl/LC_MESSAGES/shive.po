@@ -255,6 +255,18 @@ msgstr "Wysoki priorytet"
 msgid "Low priority"
 msgstr "Niski priorytet"
 
+msgid "Hand over to agent"
+msgstr "Przekaż agentowi"
+
+msgid "Handed over to agent"
+msgstr "Przekazano agentowi"
+
+msgid "Not handed over yet"
+msgstr "Jeszcze nie przekazane"
+
+msgid "Back with the agent"
+msgstr "Wróciło do agenta"
+
 msgid "Waiting for you"
 msgstr "Czeka na Ciebie"
 

@@ -189,12 +189,25 @@ pub struct Card {
     pub open_questions: i64,
     /// When the task left the board for the archive.
     pub archived_at: Option<i64>,
+    /// The owner has said everything, so agents may take it.
+    pub handed: bool,
 }
 
 impl Card {
-    /// The owner has not given it a title yet, so it is not ready for agents.
-    pub fn draft(&self) -> bool {
-        self.title.is_empty()
+    /// The owner is still writing or correcting it, so agents do not see it.
+    pub fn with_owner(&self) -> bool {
+        self.title.is_empty() || self.status == Status::Todo && !self.handed
+    }
+
+    /// The owner has looked at it and handed it over once more.
+    pub fn handed_back(&self) -> bool {
+        self.status == Status::Todo && !self.with_owner() && !self.asks() && self.came_back()
+    }
+
+    /// Whether it still counts as handed over in another column. What comes back from the
+    /// owner waits until the corrections are written; what an agent gives back does not.
+    pub fn handed_in(&self, status: Status) -> bool {
+        self.handed && !(status == Status::Todo && matches!(self.status, Status::Review | Status::Done))
     }
 
     /// The owner sent a finished task back for changes.

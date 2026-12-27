@@ -8,6 +8,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 ![Settings](images/settings-light.png)
 ![Archived tasks](images/archive-light.png)
 ![Questions of an agent](images/questions-light.png)
+![A task that is not handed over yet](images/hand-over-light.png)
 
 ## Window
 
@@ -19,7 +20,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 | Start screen | `start.slint` | Takes the place of board and panel while no project is open |
 | Board | `board.slint` | Columns *To do*, *In progress*, *To review*, *Done*; the button *New task* above the first |
 | Panel, 380 px | `panel.slint` | The selected task or the project |
-| Toasts | `toasts.slint` | Bottom right corner |
+| Toasts | `toasts.slint` | Bottom right corner, above *Hand over to agent* |
 | Menus | `menu.slint` | 260 px wide, moved to stay inside the window, scrolling when taller than it |
 | Dialogs | `dialog.slint` | Card above everything below the top bar, which is dimmed |
 | Settings | `settings.slint` | Dialog of 760 × 480 px, tabs on the left, one row per setting |
@@ -42,16 +43,18 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 - **Card menu** – *Move to* with the four columns, *Priority*, *Area* with all areas, *Archive* in *Done*, *Delete task*.
 - **Project panel** – name and folder, standing notes for agents, overview, one digest per area.
 - **Task panel** – area, number, delete, close; title; *Accept* and *Send back* for finished tasks, *Archive* or *Bring back* for accepted ones; priority and the marks *I'm not sure about this* and *Remember this*, each with an explanation; questions with their answers; outcome and files written by the agent; description; notes.
-- **Draft** – a task without a title: *Untitled* in muted text, unseen by agents. Without any text it disappears when it is left.
+- **With the owner** – a new task, and one that comes back to *To do* from *To review* or *Done*. Agents do not see it. *Hand over to agent* floats in the bottom right corner of the panel once the task has a title and no open question; toasts stay above it.
+- **Draft** – a task without a title: *Untitled* in muted text. Without any text it disappears when it is left.
 - **Note** – a field that shows its frame when pointed at; *Agent* above a note written by one. The six dots on the right are its handle, the × deletes it.
 - **Waiting for an answer** – the notes with the proposal move above the questions, *Accept* and *Send back* are gone. The last answer sends the task to the top of its priority in *To do*, where the answers can still be changed. Once an agent works on it they are plain text.
-- **Card** – title in at most two lines, area with its dot, double arrow up for high and arrow down for low priority, red triangle in *To review* and while a question is open, orange arrow when sent back, number of notes, task number.
+- **Card** – title in at most two lines, area with its dot, double arrow up for high and arrow down for low priority, red triangle in *To review* and while a question is open, pencil while it is not handed over, yellow triangle once it is back with the agents, number of notes, task number.
 
 ## Actions
 
 | Action | How |
 | --- | --- |
 | Add a task | *New task* above *To do*, or `Ctrl+N`. An empty task opens in the panel with the cursor in the title; Enter saves it. It joins the selected area |
+| Hand a task over | *Hand over to agent* in the panel; *Undo* in the toast until an agent has started it |
 | Open or change the project | Project menu → *Open project…* or *Recent projects*, or the list on the start screen |
 | Close the project | Project menu → *Close project*. The next start shows the start screen as well |
 | Move or reorder | Drag, or right-click → a column |
@@ -102,6 +105,7 @@ An area takes one of twelve hues, derived from its name. If an alphabetically ea
 | I'm not sure about this / Remember this | Mam wątpliwości / Zapamiętaj to |
 | Questions for you / Your own answer | Pytania do Ciebie / Własna odpowiedź |
 | Waiting for you | Czeka na Ciebie |
+| Hand over to agent / Not handed over yet / Back with the agent | Przekaż agentowi / Jeszcze nie przekazane / Wróciło do agenta |
 | Open project… / Close project | Otwórz projekt… / Zamknij projekt |
 | Recent projects / More projects… | Ostatnie projekty / Więcej projektów… |
 | Settings / Personalization | Ustawienia / Personalizacja |

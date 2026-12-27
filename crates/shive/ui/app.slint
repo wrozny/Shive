@@ -133,7 +133,8 @@ export component App inherits Window {
 
     toasts := Toasts {
         x: parent.width - self.width - 16px;
-        y: parent.height - self.height - 16px;
+        // Above the button of the panel.
+        y: parent.height - self.height - (State.task-ready ? 60px : 16px);
         width: 360px;
         height: self.preferred-height;
     }

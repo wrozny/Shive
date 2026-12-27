@@ -109,9 +109,16 @@ component CardBody inherits Rectangle {
                 accessible-role: image;
                 accessible-label: @tr("Waiting for you");
             }
-            if root.card.returned: Icon {
-                source: @image-url("icons/returned.svg");
+            if root.card.with-owner && !root.card.needs-owner: Icon {
+                source: @image-url("icons/rename.svg");
+                accessible-role: image;
+                accessible-label: @tr("Not handed over yet");
+            }
+            if root.card.handed-back: Icon {
+                source: @image-url("icons/attention.svg");
                 colorize: Theme.warning;
+                accessible-role: image;
+                accessible-label: @tr("Back with the agent");
             }
             if root.card.notes > 0: Icon { source: @image-url("icons/note.svg"); }
             if root.card.notes > 0: Muted { text: root.card.notes; }

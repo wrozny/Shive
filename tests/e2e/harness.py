@@ -396,6 +396,11 @@ class Window:
             self.key(character)
         self.shows(title, "Button")
 
+    def hand_over(self):
+        """Lets agents see the open task."""
+        self.click("Hand over to agent")
+        self.hides("Hand over to agent")
+
     def screenshot(self, path):
         pathlib.Path(path).write_bytes(self.tool("take_screenshot", windowHandle=self.handle))
 

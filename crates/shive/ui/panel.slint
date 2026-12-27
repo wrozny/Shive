@@ -339,9 +339,22 @@ export component Panel inherits Rectangle {
             width: parent.width;
             padding: 16px;
             padding-right: 20px;
+            // The end of the text can be scrolled out from under the button.
+            padding-bottom: State.task-ready ? 64px : 16px;
             alignment: start;
             if State.task-id != 0: TaskPanel { }
             if State.task-id == 0: ProjectPanel { }
         }
+    }
+    if State.task-ready: TextButton {
+        width: self.preferred-width;
+        x: parent.width - self.width - 20px;
+        y: parent.height - self.height - 16px;
+        label: @tr("Hand over to agent");
+        main: true;
+        drop-shadow-blur: 16px;
+        drop-shadow-offset-y: 4px;
+        drop-shadow-color: Theme.shadow;
+        clicked => { Actions.hand-over(State.task-id); }
     }
 }

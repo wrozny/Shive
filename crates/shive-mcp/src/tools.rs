@@ -200,9 +200,9 @@ fn brief(store: &mut Store, args: &Value) -> Result<String> {
     })
 }
 
-/// Leaves out what the owner is still writing.
+/// Leaves out what the owner has not handed over.
 fn ready(mut cards: Vec<Card>) -> Vec<Card> {
-    cards.retain(|c| !c.draft());
+    cards.retain(|c| !c.with_owner());
     cards
 }
 

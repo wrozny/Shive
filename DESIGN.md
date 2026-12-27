@@ -63,7 +63,7 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 ### Colour
 
 - The app follows the light or dark mode of Windows unless the owner chooses one in the settings.
-- The chrome is monochrome. Colours come only from `Theme`: red for errors and for tasks that wait for the owner, orange for work that was sent back, blue for information. The Windows accent colour is not used.
+- The chrome is monochrome. Colours come only from `Theme`: red for errors and for tasks that wait for the owner, yellow for tasks that went back to the agents, blue for information. The Windows accent colour is not used.
 - Areas are content and may be colourful. The colour is never the only carrier of information: the name stands next to the dot.
 - Text has a contrast of at least 4.5:1 on its surface.
 
@@ -114,7 +114,7 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 
 1. **Empty state** – nothing is wrong, there is just nothing to show. Says what to do next and offers it.
 2. **Skeleton** – content is being loaded.
-3. **Mark on the element** – a state of one element without an error, such as *sent back*. The red triangle means that nothing goes on without the owner, and is used for nothing else.
+3. **Mark on the element** – a state of one element without an error, such as *not handed over yet*. The red triangle means that nothing goes on without the owner, and is used for nothing else.
 4. **Toast** – every error and every result that needs words.
 
 The text of an error never stands next to an element or in a field, a message never appears in two places, and there are no message boxes or system notifications.
@@ -146,6 +146,7 @@ Every editable text is a `Field`. All of them end an edit in the same way:
 - Saving an empty field restores the old text.
 - The click that ends an edit also does what it was meant for: *Send back* first saves the note being typed.
 - A title is a single line, even where it wraps: Enter saves it.
+- The button that finishes the work on a task floats above the text, so it is always in the same place and never scrolled away. Nothing covers it.
 - Something new opens empty with the cursor in its first field. If it is left empty, it disappears without a message.
 - Search filters while typing, keeps its text and has nothing to save.
 - Switching to another window does not end an edit.
