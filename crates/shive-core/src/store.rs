@@ -14,8 +14,8 @@ const CARD: &str = "t.id, t.title, t.area, t.status, \
 /// How long an accepted task stays on the board, in seconds.
 const ON_BOARD: i64 = 24 * 60 * 60;
 
-/// Board order. Only the queue is sorted by priority; unknown states are shown there as well.
-const ORDER: &str = "iif(t.status IN ('doing', 'review', 'done'), 0, -t.priority), t.position, t.id";
+/// The order of the cards in a column.
+const ORDER: &str = "t.position, t.id";
 
 fn card(r: &Row) -> rusqlite::Result<Card> {
     Ok(Card {
@@ -232,7 +232,7 @@ impl Store {
         Ok(hits)
     }
 
-    /// Adds tasks to `Todo`, each to the end of its priority, keeping their order. All of them or none.
+    /// Adds tasks to `Todo`, at the end and in their order. All of them or none.
     pub fn add_tasks(&mut self, project: i64, tasks: &[NewTask]) -> Result<Vec<i64>> {
         let tx = self.write()?;
         let mut ids = Vec::with_capacity(tasks.len());
@@ -267,11 +267,10 @@ impl Store {
         Ok(())
     }
 
-    /// A new priority also moves a queued task to its natural place.
     pub fn edit_task(&mut self, id: i64, edit: &TaskEdit) -> Result<()> {
         let title = edit.title.as_deref().map(clean_title).transpose()?;
         let tx = self.write()?;
-        let Task { card: old, project_id: project, .. } = load_task(&tx, id)?;
+        let project = load_task(&tx, id)?.project_id;
         // A digest describes one area, so an outcome that changes area is no longer covered.
         tx.execute(
             "UPDATE task SET title = ifnull(?2, title), body = ifnull(?3, body), \
@@ -291,13 +290,10 @@ impl Store {
         if let Some(area) = &edit.area {
             remember_area(&tx, project, &area_name(area))?;
         }
-        if old.status == Status::Todo && edit.priority.is_some_and(|p| p != old.priority) {
-            place(&tx, id, Status::Todo, Spot::Natural)?;
-        }
         Ok(tx.commit()?)
     }
 
-    /// Puts a task into a column. In `Todo` this may change its priority, see [`landing`].
+    /// Puts a task into a column.
     pub fn place(&mut self, id: i64, status: Status, spot: Spot) -> Result<()> {
         let tx = self.write()?;
         place(&tx, id, status, spot)?;
@@ -590,7 +586,7 @@ fn set_deleted(db: &Connection, table: &str, id: i64, deleted: bool) -> Result<(
     Ok(())
 }
 
-/// Adds a task to the end of its priority in `Todo`.
+/// Adds a task to the end of `Todo`.
 fn insert_task(db: &Connection, project: i64, title: &str, task: &NewTask, handed: bool) -> Result<i64> {
     let area = area_name(&task.area);
     remember_area(db, project, &area)?;
@@ -665,29 +661,25 @@ fn load_task(db: &Connection, id: i64) -> Result<Task> {
 
 fn place(tx: &Transaction, id: i64, status: Status, spot: Spot) -> Result<()> {
     let task = load_task(tx, id)?;
-    let mut column: Vec<(i64, Priority)> = tx
+    let mut column: Vec<i64> = tx
         .prepare_cached(&format!(
-            "SELECT t.id, t.priority FROM task t WHERE t.project_id = ? AND t.status = ? AND t.id <> ? \
+            "SELECT t.id FROM task t WHERE t.project_id = ? AND t.status = ? AND t.id <> ? \
              AND t.deleted_at IS NULL ORDER BY {ORDER}"
         ))?
-        .query_map(params![task.project_id, status.as_str(), id], |r| {
-            Ok((r.get(0)?, Priority::from_number(r.get(1)?)))
-        })?
+        .query_map(params![task.project_id, status.as_str(), id], |r| r.get(0))?
         .collect::<rusqlite::Result<_>>()?;
-    let (at, priority) = landing(&column, &task.card, status, spot);
-    let changed = Some(priority).filter(|p| *p != task.card.priority);
-    column.insert(at, (id, priority));
+    column.insert(landing(&column, &task.card, status, spot), id);
 
     // Reopened work invalidates the digest that described it as finished.
     let reopened = matches!(status, Status::Todo | Status::Doing);
     tx.execute(
-        "UPDATE task SET status = ?2, digested = iif(?3, 0, digested), priority = ifnull(?4, priority), \
+        "UPDATE task SET status = ?2, digested = iif(?3, 0, digested), \
          done_at = iif(?2 = 'done', iif(status = 'done', done_at, unixepoch()), NULL), \
-         archived_at = iif(?2 = 'done', archived_at, NULL), handed = ?5 WHERE id = ?1",
-        params![id, status.as_str(), reopened, changed.map(Priority::number), task.card.handed_in(status)],
+         archived_at = iif(?2 = 'done', archived_at, NULL), handed = ?4 WHERE id = ?1",
+        params![id, status.as_str(), reopened, task.card.handed_in(status)],
     )?;
     let mut renumber = tx.prepare_cached("UPDATE task SET position = ?2 WHERE id = ?1 AND position <> ?2")?;
-    for (position, (other, _)) in column.iter().enumerate() {
+    for (position, other) in column.iter().enumerate() {
         renumber.execute(params![other, position as i64 + 1])?;
     }
     Ok(())

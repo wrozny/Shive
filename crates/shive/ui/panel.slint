@@ -13,6 +13,17 @@ component Section inherits VerticalLayout {
     @children
 }
 
+component Explained inherits VerticalLayout {
+    in property <string> label;
+    in property <string> explanation;
+    alignment: center;
+    horizontal-stretch: 0;
+    InfoButton {
+        label: @tr("What is “{}” for?", root.label);
+        text: root.explanation;
+    }
+}
+
 // One mark of a task with its explanation.
 component Mark inherits HorizontalLayout {
     in property <string> label;
@@ -26,13 +37,9 @@ component Mark inherits HorizontalLayout {
         checked: root.checked;
         clicked => { root.toggled(); }
     }
-    VerticalLayout {
-        alignment: center;
-        horizontal-stretch: 0;
-        InfoButton {
-            label: @tr("What is “{}” for?", root.label);
-            text: root.explanation;
-        }
+    Explained {
+        label: root.label;
+        explanation: root.explanation;
     }
     Rectangle { horizontal-stretch: 1; }
 }
@@ -41,13 +48,18 @@ component Options inherits VerticalLayout {
     spacing: 2px;
     HorizontalLayout {
         Label {
-            horizontal-stretch: 1;
+            horizontal-stretch: 0;
             text: @tr("Priority");
         }
+        Explained {
+            label: @tr("Priority");
+            explanation: @tr("Says when, not where: the card stays in its place.\n\nUrgent – before everything else.\nNormal – an ordinary task.\nWhenever – small things such as visual bugs, once nothing more important is left.\n\nAgents take equal ones from top to bottom.");
+        }
+        Rectangle { horizontal-stretch: 1; }
         Select {
             width: 150px;
             label: @tr("Priority");
-            options: [@tr("High"), @tr("Normal"), @tr("Low")];
+            options: [@tr("Urgent"), @tr("Normal"), @tr("Whenever")];
             current: State.task-priority;
             chosen(i) => { Actions.set-priority(State.task-id, i); }
         }

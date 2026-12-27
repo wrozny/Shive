@@ -9,7 +9,7 @@
 
 ## What changes
 
-- A task has a priority: high, normal or low. *To do* shows the most important tasks first, and agents work from the top to the bottom of that column.
+- A task has a priority. What it does is described in the change `priority-for-agents`.
 - *I'm not sure about this*: an agent does not build the task but proposes a solution as a note and asks. The mark is then cleared.
 - `ask_owner` hands a task with a proposal and one to four questions to the owner. Each has two to four options and room for an answer in the owner's own words. The task waits in *To review* and cannot be started or finished until everything is answered. The last answer sends it back to *To do*.
 - *Remember this*: agents are told to keep what later agents need from this task.
@@ -23,4 +23,4 @@ The owner decided on the red triangle and on the explanations. Until now `DESIGN
 - Specs: `board`, `agent-mcp`, `desktop-app`.
 - Rules: `DESIGN.md`.
 - Code: all three crates. One migration: three columns and the table `question`.
-- One queue instead of two: returned and answered tasks go to the top of their priority instead of forming a list of their own in `brief`, so that agents see the order of the window.
+- One queue instead of two: returned and answered tasks go to the top instead of forming a list of their own in `brief`.

@@ -531,20 +531,22 @@ def window_draft(env):
 def window_new_card(env):
     """desktop-app / New cards are animated: a new card moves into the column, and the owner sees it.
 
-    Steps: an agent adds an important task above others; then the owner adds one to a column that is
-    longer than the window.
+    Steps: delete the first task and undo it; then add one to a column that is longer than the window.
     Expected: the cards below glide down by one place; the column scrolls to the card of the owner.
     """
     agent = env.agent(env.folder("Grow"))
     plan(agent, *[f"Task {number}" for number in range(1, 13)])
     window = env.window(SLINT_SLOW_ANIMATIONS="8")
     before = window.wait(lambda: window.top("Task 1"))
-    agent.call("add_tasks", tasks=[{"title": "Urgent", "body": "Now", "area": "core", "priority": "high"}])
+    window.click("Task 1", button="Right")
+    window.click("Delete task", "Button")
+    window.wait(lambda: window.top("Task 2") == before)
+    window.click("Undo")
     seen, deadline = [], time.time() + 6
     while time.time() < deadline and before + 88 not in seen:
-        seen.append(window.top("Task 1"))
+        seen.append(window.top("Task 2"))
     assert any(top and before < top < before + 88 for top in seen), f"the card glides: {seen}"
-    assert seen[-1] == before + 88 and window.top("Urgent") == before, seen
+    assert seen[-1] == before + 88 and window.top("Task 1") == before, seen
 
     assert window.top("Task 12") is None
     window.click("New task")
@@ -1113,40 +1115,49 @@ def window_remove_open_project(env):
 
 @case
 def window_priority(env):
-    """desktop-app / Task options: the priority orders the column, and a dropped card stays in place.
+    """desktop-app / Task options, board / Priority: the priority says when, and no card moves because of it.
 
-    Steps: choose High for the last card in the panel, then Low for the first normal one in the card
-    menu; drag the low card to the top.
-    Expected: each time the card moves within "To do", carries its mark, and agents see the same
-    order; the dragged card stays on top and has a high priority there.
+    Steps: choose Urgent for the last card in the panel, then Whenever for the first one in the card
+    menu; drag the first card below the second and back; point at the explanation.
+    Expected: the cards carry their marks and stay where the owner puts them; agents take the urgent
+    one first and the one for whenever last, wherever it is.
     """
     agent = env.agent(env.folder("Prio"))
     plan(agent, "One", "Two", "Three")
     window = env.window()
     window.shows("Three", "Button")
 
-    def ordered(*titles):
+    def ordered(cards, queue):
         def same():
-            tops = [window.top(title) for title in titles]
-            queue = agent.call("brief").split("## Next\n")[1].split("\n\n")[0].splitlines()
-            return None not in tops and tops == sorted(tops) and [line.split()[2] for line in queue] == list(titles)
+            tops = [window.top(title) for title in cards]
+            lines = agent.call("brief").split("## Next\n")[1].split("\n\n")[0].splitlines()
+            return None not in tops and tops == sorted(tops) and [line.split()[2] for line in lines] == queue
         window.wait(same)
 
     window.click("Three")
     window.click("Priority", "Combobox")
-    window.click("High")
-    ordered("Three", "One", "Two")
-    window.shows("High priority", within="To do")
+    window.click("Urgent")
+    window.shows("Priority: urgent", within="To do")
+    ordered(["One", "Two", "Three"], ["Three", "One", "Two"])
     window.click("One", button="Right")
-    window.click("Low")
-    ordered("Three", "Two", "One")
-    window.shows("Low priority", within="To do")
+    window.click("Whenever")
+    window.shows("Priority: whenever", within="To do")
+    ordered(["One", "Two", "Three"], ["Three", "Two", "One"])
 
-    top = window.all("Three", "Button")[0]["absolutePosition"]
-    window.drag("One", top["x"] + 40, top["y"] + 5)
-    ordered("One", "Three", "Two")
-    window.hides("Low priority")
-    assert "high priority" in agent.call("get_task", id=1)
+    place = window.all("Two", "Button")[0]["absolutePosition"]
+    window.drag("One", place["x"] + 40, place["y"] + 75)
+    ordered(["Two", "One", "Three"], ["Three", "Two", "One"])
+    place = window.all("Two", "Button")[0]["absolutePosition"]
+    window.drag("One", place["x"] + 40, place["y"] + 5)
+    ordered(["One", "Two", "Three"], ["Three", "Two", "One"])
+    assert "(todo, whenever)" in agent.call("get_task", id=1)
+    window.click("What is “Priority” for?")
+    window.shows(
+        "Says when, not where: the card stays in its place.\n\nUrgent – before everything else.\n"
+        "Normal – an ordinary task.\nWhenever – small things such as visual bugs, once nothing more "
+        "important is left.\n\nAgents take equal ones from top to bottom."
+    )
+
 
 
 @case

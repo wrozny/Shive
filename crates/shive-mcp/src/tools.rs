@@ -123,7 +123,7 @@ pub fn definitions() -> Value {
         tool(
             "update_task",
             false,
-            "Correct a task, reorder it (`before` another queued task) or `release` one you cannot finish.",
+            "Correct a task, put it on the board `before` another queued task or `release` one you cannot finish.",
             &["id"],
             json!({
                 "id": id, "title": string, "body": string, "area": string, "priority": priority,
@@ -374,7 +374,7 @@ fn flag(args: &Value, key: &str) -> bool {
 fn priority(args: &Value) -> Result<Option<Priority>> {
     let Some(name) = optional(args, "priority") else { return Ok(None) };
     let known = Priority::ALL.into_iter().find(|p| p.as_str() == name);
-    known.map(Some).ok_or_else(|| invalid("priority", "high, normal or low"))
+    known.map(Some).ok_or_else(|| invalid("priority", "urgent, normal or whenever"))
 }
 
 fn required<'a>(args: &'a Value, key: &str) -> Result<&'a str> {

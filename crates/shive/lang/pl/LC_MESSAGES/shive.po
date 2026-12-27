@@ -240,20 +240,23 @@ msgstr "Ciemny"
 msgid "Priority"
 msgstr "Priorytet"
 
-msgid "High"
-msgstr "Wysoki"
+msgid "Urgent"
+msgstr "Pilne"
 
 msgid "Normal"
-msgstr "Zwykły"
+msgstr "Zwykłe"
 
-msgid "Low"
-msgstr "Niski"
+msgid "Whenever"
+msgstr "Przy okazji"
 
-msgid "High priority"
-msgstr "Wysoki priorytet"
+msgid "Priority: urgent"
+msgstr "Priorytet: pilne"
 
-msgid "Low priority"
-msgstr "Niski priorytet"
+msgid "Priority: whenever"
+msgstr "Priorytet: przy okazji"
+
+msgid "Says when, not where: the card stays in its place.\n\nUrgent – before everything else.\nNormal – an ordinary task.\nWhenever – small things such as visual bugs, once nothing more important is left.\n\nAgents take equal ones from top to bottom."
+msgstr "Mówi, kiedy zrobić zadanie. Karta zostaje na swoim miejscu.\n\nPilne – przed wszystkim innym.\nZwykłe – normalne zadanie.\nPrzy okazji – drobiazgi, na przykład błędy wizualne, gdy nie ma nic ważniejszego.\n\nRówne sobie zadania agenci biorą od góry do dołu."
 
 msgid "Hand over to agent"
 msgstr "Przekaż agentowi"

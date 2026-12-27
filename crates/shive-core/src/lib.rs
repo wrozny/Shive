@@ -67,41 +67,43 @@ impl Status {
     }
 }
 
-/// How much a task matters. Less important ones compare as smaller.
+/// When a task is to be done. It never moves a card: agents take the most urgent task first,
+/// and among equal ones the upper one. Less urgent ones compare as smaller.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Priority {
-    Low,
+    /// Small things for when nothing more important is left.
+    Whenever,
     #[default]
     Normal,
-    High,
+    Urgent,
 }
 
 impl Priority {
-    /// Most important first, as lists offer them.
-    pub const ALL: [Priority; 3] = [Priority::High, Priority::Normal, Priority::Low];
+    /// Most urgent first, as lists offer them.
+    pub const ALL: [Priority; 3] = [Priority::Urgent, Priority::Normal, Priority::Whenever];
 
     pub fn as_str(self) -> &'static str {
         match self {
-            Priority::High => "high",
+            Priority::Urgent => "urgent",
             Priority::Normal => "normal",
-            Priority::Low => "low",
+            Priority::Whenever => "whenever",
         }
     }
 
     /// Stored as a number around 0, so that a newer Shive can add finer steps.
     fn number(self) -> i64 {
         match self {
-            Priority::High => 1,
+            Priority::Urgent => 1,
             Priority::Normal => 0,
-            Priority::Low => -1,
+            Priority::Whenever => -1,
         }
     }
 
     fn from_number(number: i64) -> Priority {
         match number {
-            1.. => Priority::High,
+            1.. => Priority::Urgent,
             0 => Priority::Normal,
-            _ => Priority::Low,
+            _ => Priority::Whenever,
         }
     }
 }
@@ -109,37 +111,25 @@ impl Priority {
 /// Where in a column a task goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Spot {
-    /// Where it belongs by itself: accepted tasks at the top; in `Todo` at the top of its
-    /// priority when it comes back and at the end of it otherwise; elsewhere at the end.
+    /// Where it belongs by itself: at the top when it is accepted or comes back to `Todo`,
+    /// otherwise at the end.
     Natural,
     /// In front of another task, or the natural place when that one is not in the column.
     Before(i64),
     End,
 }
 
-/// The place of a task in a column without it, and the priority it has there. `Todo` is
-/// always in order of priority, so a task put between others takes the nearest one that fits.
+/// The place of a task in a column without it.
 ///
 /// The window shows a move before it is written, so both sides have to ask here.
-pub fn landing(column: &[(i64, Priority)], card: &Card, status: Status, spot: Spot) -> (usize, Priority) {
-    let first = |fits: &dyn Fn(Priority) -> bool| column.iter().position(|(_, p)| fits(*p)).unwrap_or(column.len());
-    let natural = || match status {
-        Status::Done => 0,
-        Status::Todo if card.came_back() => first(&|p| p <= card.priority),
-        Status::Todo => first(&|p| p < card.priority),
-        Status::Doing | Status::Review => column.len(),
-    };
-    let at = match spot {
-        Spot::Natural => natural(),
-        Spot::Before(id) => column.iter().position(|(other, _)| *other == id).unwrap_or_else(natural),
+pub fn landing(column: &[i64], card: &Card, status: Status, spot: Spot) -> usize {
+    let on_top = status == Status::Done || status == Status::Todo && card.came_back();
+    let natural = if on_top { 0 } else { column.len() };
+    match spot {
+        Spot::Natural => natural,
+        Spot::Before(id) => column.iter().position(|other| *other == id).unwrap_or(natural),
         Spot::End => column.len(),
-    };
-    if status != Status::Todo {
-        return (at, card.priority);
     }
-    let above = at.checked_sub(1).map_or(Priority::High, |i| column[i].1);
-    let below = column.get(at).map_or(Priority::Low, |(_, p)| *p);
-    (at, card.priority.max(below).min(above))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

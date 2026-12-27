@@ -17,7 +17,7 @@ For a task the owner wants remembered, `start_task` and `finish_task` SHALL tell
 ## MODIFIED Requirements
 
 ### Requirement: Handoff through brief
-`brief` SHALL give an agent without prior knowledge enough to start working: overview, all owner notes in full, tasks in progress, tasks waiting for an answer of the owner, next tasks in the order of the window with high, low and returned ones marked, all areas with the first line of their digest, and the first line of every outcome that is neither in a digest yet nor routine. It SHALL NOT contain task descriptions. Without other orders agents SHALL be told to take the first of the next tasks.
+`brief` SHALL give an agent without prior knowledge enough to start working: overview, all owner notes in full, tasks in progress, tasks waiting for an answer of the owner, next tasks with their priority and returned ones marked, all areas with the first line of their digest, and the first line of every outcome that is neither in a digest yet nor routine. It SHALL NOT contain task descriptions. Without other orders agents SHALL be told to take the first of the next tasks.
 
 #### Scenario: Handoff
 - **WHEN** one agent finishes a task and another one calls `brief`
@@ -26,7 +26,3 @@ For a task the owner wants remembered, `start_task` and `finish_task` SHALL tell
 #### Scenario: Digests
 - **WHEN** an area is requested
 - **THEN** `brief` shows the full digest of that area and only its tasks
-
-#### Scenario: Most important first
-- **WHEN** the last task of the queue gets a high priority
-- **THEN** it is the first one under *Next*

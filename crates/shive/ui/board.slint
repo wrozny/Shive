@@ -93,15 +93,15 @@ component CardBody inherits Rectangle {
                 overflow: elide;
             }
             if root.card.priority == 0: Icon {
-                source: @image-url("icons/high.svg");
+                source: @image-url("icons/urgent.svg");
                 colorize: Theme.text;
                 accessible-role: image;
-                accessible-label: @tr("High priority");
+                accessible-label: @tr("Priority: urgent");
             }
             if root.card.priority == 2: Icon {
-                source: @image-url("icons/low.svg");
+                source: @image-url("icons/whenever.svg");
                 accessible-role: image;
-                accessible-label: @tr("Low priority");
+                accessible-label: @tr("Priority: whenever");
             }
             if root.card.asks: Icon {
                 source: @image-url("icons/attention.svg");
@@ -131,7 +131,7 @@ component CardMenu inherits Menu {
     in property <CardRow> card;
     in property <int> column;
     property <[string]> columns: [@tr("To do"), @tr("In progress"), @tr("To review"), @tr("Done")];
-    property <[string]> priorities: [@tr("High"), @tr("Normal"), @tr("Low")];
+    property <[string]> priorities: [@tr("Urgent"), @tr("Normal"), @tr("Whenever")];
     property <int> first-area: root.columns.length + root.priorities.length;
     property <int> last: root.first-area + State.areas.length;
     // Accepted tasks can be archived as well.
