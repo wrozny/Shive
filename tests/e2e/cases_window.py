@@ -796,17 +796,21 @@ def visible_window_budget(env):
 def visible_window_close_saves(env):
     """desktop-app / Editing: closing the window saves the text that is being typed.
 
-    Steps: type a description in a real window and close it from outside, as Alt+F4 does.
-    Expected: the process ends and the description is on the board.
+    Steps: type a description in a real window and close it from outside, as Alt+F4 does; do the same
+    in the large view.
+    Expected: each time the process ends and the description is on the board.
     """
     agent = env.agent(env.folder("Close"))
     [task] = plan(agent, "Open end")
-    window = env.window(visible=True)
-    window.click("Open end")
-    window.type("Description", "half a thought")
-    close_window(window.process)
-    assert window.process.wait(timeout=5) == 0
-    assert "half a thought" in agent.call("get_task", id=task)
+    for text, large in (("half a thought", False), ("another half", True)):
+        window = env.window(visible=True)
+        window.click("Open end")
+        if large:
+            window.click("Open large view")
+        (window.inside(f"Task #{task}") if large else window).type("Description", text)
+        close_window(window.process)
+        assert window.process.wait(timeout=5) == 0
+        assert text in agent.call("get_task", id=task)
 
 
 @case
@@ -1337,6 +1341,156 @@ def window_answer(env):
     window.shows("Sync", "Button", within="In progress")
     window.hides("Your own answer")
     window.hides("Folder", "Button")
+
+
+@case
+def window_large_view(env):
+    """desktop-app / Large view of a task, Messages in front of dialogs: a task is handled in a dialog.
+
+    Steps: open a task with a question in the large view; let the agent add a note; edit the description
+    and a note, drag a note to the top; delete one and undo; answer; press Esc; let the agent finish the
+    task; open it again, accept it, archive it, undo; delete another task there.
+    Expected: every action does the same as in the panel; the agent's note appears by itself; "Undo"
+    leaves the dialog open; Esc leads back to the panel with the same task; a decision keeps the
+    dialog, and only a task that leaves the panel closes it.
+    """
+    agent = env.agent(env.folder("Large"))
+    task, other = plan(agent, "Sync", "Other")
+    agent.call("ask_owner", id=task, proposal="Folder", questions=[
+        {"question": "Which way?", "options": ["Shared folder", "Server"]},
+    ])
+    window = env.window()
+
+    def enlarge(title, task):
+        window.click(title)
+        window.click("Open large view")
+        return window.inside(f"Task #{task}")
+
+    def order(*names):
+        shown = lambda: [f["accessibleValue"] for f in large.all("Note", "TextInput")]
+        window.wait(lambda: shown() == list(names))
+        window.wait(lambda: notes_of(agent, task) == [f"agent: {name}" for name in names])
+
+    def undo():
+        """The newest message is the lowest one."""
+        buttons = window.wait(lambda: window.all("Undo", "Button"))
+        newest = max(buttons, key=lambda button: button["absolutePosition"]["y"])
+        window.tool("click_element", elementHandle=newest["handle"])
+
+    large = enlarge("Sync", task)
+    large.shows("Shared folder", "Button")
+    large.hides("Accept")
+    large.type("Description", "Both ways")
+    agent.call("add_note", task=task, text="Price")
+    order("Folder", "Price")
+    window.shortcut(window.RETURN)
+    window.wait(lambda: "Both ways" in agent.call("get_task", id=task))
+    large.click("Note", "TextInput")
+    window.key(window.END)
+    window.key("s")
+    window.shortcut(window.RETURN)
+    order("Folders", "Price")
+
+    first, last = large.all("Move note", "Button")
+    target = {"x": first["absolutePosition"]["x"], "y": first["absolutePosition"]["y"] + 5}
+    large.tool("drag_element", elementHandle=last["handle"], target=target)
+    order("Price", "Folders")
+    large.click("Delete note")
+    order("Folders")
+    undo()
+    order("Price", "Folders")
+
+    large.click("Server")
+    window.wait(lambda: "owner: Server" in agent.call("get_task", id=task))
+    large.hand_over()
+    window.key(window.ESCAPE)
+    window.hides(f"Task #{task}", "Groupbox")
+    window.shows("Shared folder", "Button")
+
+    agent.call("start_task", id=task)
+    agent.call("finish_task", id=task, summary="It syncs.")
+    large = enlarge("Sync", task)
+    large.shows("Outcome")
+    large.click("Accept")
+    window.shows("Sync", "Button", within="Done")
+    large.click("Archive")
+    window.hides(f"Task #{task}", "Groupbox")
+    window.hides("Outcome")
+    undo()
+    window.shows("Sync", "Button", within="Done")
+
+    large = enlarge("Other", other)
+    large.click("Delete task")
+    window.hides(f"Task #{other}", "Groupbox")
+    window.hides("Other", "Button")
+    undo()
+    window.shows("Other", "Button", within="To do")
+
+
+@case
+def window_large_view_saves(env):
+    """desktop-app / Editing, Large view of a task: leaving the dialog saves the text that is being typed.
+
+    Steps: type into the description in the large view and click an empty part of the card; type more
+    and leave with ×, then with a click beside the card; type and press Esc twice.
+    Expected: the first click saves and the dialog stays; the others save and close it; Esc gives up only
+    the last text, and the second one closes the dialog.
+    """
+    agent = env.agent(env.folder("Typing"))
+    [task] = plan(agent, "Task")
+    window = env.window()
+    window.click("Task")
+    dialog = f"Task #{task}"
+
+    def add(text):
+        if not window.all(dialog, "Groupbox"):
+            window.click("Open large view")
+        large = window.inside(dialog)
+        large.type("Description", "")
+        window.key(window.END)
+        for character in text:
+            window.key(character)
+        return large
+
+    ways = {
+        "a": lambda large: window.tool("click_element", elementHandle=large.root),
+        "b": lambda large: large.click("Close"),
+        "c": lambda _: window.tool("click_element", elementHandle=window.grip()),
+    }
+    text = "Do Task"
+    for letter, leave in ways.items():
+        leave(add(letter))
+        text += letter
+        window.wait(lambda: f"\n{text}\n" in agent.call("get_task", id=task))
+        assert bool(window.all(dialog, "Groupbox")) == (letter == "a")
+    add("x")
+    window.key(window.ESCAPE)
+    window.shows(dialog, "Groupbox")
+    window.key(window.ESCAPE)
+    window.hides(dialog, "Groupbox")
+    assert f"\n{text}\n" in agent.call("get_task", id=task)
+
+
+@case
+def window_message_waits(env):
+    """desktop-app / Messages in front of dialogs: a message does not vanish while the owner points at it.
+
+    Steps: delete a note in the large view, point at "Undo" for eleven seconds, click it.
+    Expected: the message is still there and brings the note back; the dialog stays open.
+    """
+    agent = env.agent(env.folder("Wait"))
+    [task] = plan(agent, "Task")
+    agent.call("add_note", task=task, text="One")
+    window = env.window()
+    window.click("Task")
+    window.click("Open large view")
+    large = window.inside(f"Task #{task}")
+    large.click("Delete note")
+    window.hover("Undo")
+    time.sleep(11)
+    window.click("Undo")
+    large.shows("Note", "TextInput")
+    window.wait(lambda: notes_of(agent, task) == ["agent: One"])
 
 
 @case

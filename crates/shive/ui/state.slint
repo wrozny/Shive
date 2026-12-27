@@ -78,6 +78,8 @@ export global State {
     in property <bool> task-with-owner;
     // Whether the button that hands the task over is on the screen.
     out property <bool> task-ready: task-id != 0 && task-with-owner && task-title != "" && !task-asks;
+    // Whether there is a result the owner can decide about.
+    out property <bool> task-decidable: task-column >= 2 && !task-asks;
     in property <string> task-body;
     in property <string> task-summary;
     in property <string> task-files;

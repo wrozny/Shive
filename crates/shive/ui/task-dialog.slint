@@ -1,0 +1,98 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Muted, IconButton } from "controls.slint";
+import { DialogBase } from "dialog.slint";
+import { State } from "state.slint";
+import { TaskArea, TaskTitle, DeleteTask, Decision, HandOver, TaskPriority, UnsureMark, RememberMark, TaskQuestions, TaskOutcome, TaskDescription, TaskNotes } from "task.slint";
+
+// One of the two columns, which share the width equally and scroll on their own.
+component Side inherits Rectangle {
+    preferred-width: 0px;
+    horizontal-stretch: 1;
+    ScrollView {
+        content-width: self.width;
+        content-height: content.preferred-height;
+        content := VerticalLayout {
+            width: parent.width;
+            // Room for the scroll bar.
+            padding-right: 14px;
+            padding-bottom: 20px;
+            alignment: start;
+            spacing: 18px;
+            @children
+        }
+    }
+}
+
+// The open task on nearly the whole window: what it is on the left, what was said on the right.
+export component TaskDialog inherits DialogBase {
+    title: @tr("Task #{}", State.task-id);
+    card-width: min(1200px, root.width - 64px);
+    card-height: root.room - 48px;
+
+    // The task was deleted or archived.
+    property <int> task: State.task-id;
+    changed task => {
+        if root.task == 0 {
+            root.close();
+        }
+    }
+
+    VerticalLayout {
+        padding: 20px;
+        padding-top: 14px;
+        padding-right: 14px;
+        // The columns end at the edge of the card.
+        padding-bottom: 1px;
+        spacing: 14px;
+        HorizontalLayout {
+            spacing: 6px;
+            height: Theme.control;
+            // The dot lines up with the texts below.
+            padding-left: -8px;
+            TaskArea { }
+            Muted { text: "#" + State.task-id; }
+            Rectangle { horizontal-stretch: 1; }
+            if State.task-decidable: Decision { }
+            if State.task-ready: HandOver { }
+            Rectangle { width: 4px; }
+            VerticalLayout {
+                alignment: center;
+                DeleteTask { }
+            }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    label: @tr("Close");
+                    icon: @image-url("icons/close.svg");
+                    explain: false;
+                    clicked => { root.close(); }
+                }
+            }
+        }
+        TaskTitle { }
+        HorizontalLayout {
+            spacing: 24px;
+            TaskPriority { horizontal-stretch: 0; }
+            UnsureMark { }
+            RememberMark { }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        Rectangle {
+            height: 1px;
+            background: Theme.border;
+        }
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 14px;
+            if State.task-loaded: Side {
+                if State.task-summary != "": TaskOutcome { }
+                TaskDescription { }
+            }
+            if State.task-loaded: Side {
+                if State.task-questions.length > 0: TaskQuestions { }
+                TaskNotes { }
+            }
+        }
+    }
+}

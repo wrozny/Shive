@@ -1,176 +1,12 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
-import { Label, Muted, Heading, Icon, Dot, Pressable, IconButton, InfoButton, TextButton, Check, Prose, Field } from "controls.slint";
-import { Select } from "select.slint";
-import { Menu, AreaItem } from "menu.slint";
+import { Label, Muted, Dot, IconButton, Prose, Section, Field } from "controls.slint";
 import { NoteList, NewNote } from "notes.slint";
-import { State, Actions, QuestionRow } from "state.slint";
-
-component Section inherits VerticalLayout {
-    in property <string> title;
-    spacing: 6px;
-    Muted { text: root.title; }
-    @children
-}
-
-component Explained inherits VerticalLayout {
-    in property <string> label;
-    in property <string> explanation;
-    alignment: center;
-    horizontal-stretch: 0;
-    InfoButton {
-        label: @tr("What is “{}” for?", root.label);
-        text: root.explanation;
-    }
-}
-
-// One mark of a task with its explanation.
-component Mark inherits HorizontalLayout {
-    in property <string> label;
-    in property <string> explanation;
-    in property <bool> checked;
-    callback toggled();
-    // The box lines up with the texts around it.
-    padding-left: -6px;
-    Check {
-        label: root.label;
-        checked: root.checked;
-        clicked => { root.toggled(); }
-    }
-    Explained {
-        label: root.label;
-        explanation: root.explanation;
-    }
-    Rectangle { horizontal-stretch: 1; }
-}
-
-component Options inherits VerticalLayout {
-    spacing: 2px;
-    HorizontalLayout {
-        Label {
-            horizontal-stretch: 0;
-            text: @tr("Priority");
-        }
-        Explained {
-            label: @tr("Priority");
-            explanation: @tr("Says when, not where: the card stays in its place.\n\nUrgent – before everything else.\nNormal – an ordinary task.\nWhenever – small things such as visual bugs, once nothing more important is left.\n\nAgents take equal ones from top to bottom.");
-        }
-        Rectangle { horizontal-stretch: 1; }
-        Select {
-            width: 150px;
-            label: @tr("Priority");
-            options: [@tr("Urgent"), @tr("Normal"), @tr("Whenever")];
-            current: State.task-priority;
-            chosen(i) => { Actions.set-priority(State.task-id, i); }
-        }
-    }
-    Mark {
-        label: @tr("I'm not sure about this");
-        explanation: @tr("The agent builds nothing yet. It works out a solution, proposes it in a note and asks you. The task continues after your answer.");
-        checked: State.task-unsure;
-        toggled => { Actions.set-unsure(State.task-id, !State.task-unsure); }
-    }
-    Mark {
-        label: @tr("Remember this");
-        explanation: @tr("This task matters for later ones. The agent takes care to write down what other agents will need to know about it.");
-        checked: State.task-remember;
-        toggled => { Actions.set-remember(State.task-id, !State.task-remember); }
-    }
-}
-
-component Option inherits Pressable {
-    base: Theme.card;
-    outline: Theme.border;
-    HorizontalLayout {
-        padding: 8px;
-        padding-left: 10px;
-        padding-right: 10px;
-        spacing: 8px;
-        Label {
-            horizontal-stretch: 1;
-            text: root.label;
-            wrap: word-wrap;
-        }
-        if root.selected: VerticalLayout {
-            alignment: center;
-            Icon {
-                source: @image-url("icons/check.svg");
-                colorize: Theme.text;
-            }
-        }
-    }
-}
-
-component Question inherits VerticalLayout {
-    in property <QuestionRow> question;
-    // The answer can change until an agent works with it.
-    in property <bool> changeable;
-    spacing: 6px;
-
-    Prose {
-        text: root.question.text;
-        font-weight: 600;
-    }
-    if root.changeable: VerticalLayout {
-        spacing: 6px;
-        for option[i] in root.question.options: Option {
-            label: option;
-            selected: i == root.question.chosen;
-            clicked => { Actions.answer(root.question.id, option); }
-        }
-        Field {
-            label: @tr("Your own answer");
-            placeholder: @tr("Something else…");
-            multiline: true;
-            key: root.question.id;
-            value: root.question.chosen < 0 ? root.question.answer : "";
-            saved(question, text) => { Actions.answer(question, text); }
-        }
-    }
-    if !root.changeable: Prose { text: root.question.answer; }
-}
-
-component AreaSelect inherits Pressable {
-    label: @tr("Area");
-    accessible-role: combobox;
-    accessible-value: State.task-area;
-    accessible-expandable: true;
-    accessible-expanded: list.is-open;
-    height: Theme.control;
-    horizontal-stretch: 0;
-    selected: list.is-open;
-    clicked => { list.show(); }
-
-    HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 8px;
-        spacing: 6px;
-        VerticalLayout {
-            alignment: center;
-            Dot { hue: State.task-hue; }
-        }
-        Label {
-            text: State.task-area;
-            overflow: elide;
-        }
-        VerticalLayout {
-            alignment: center;
-            Icon { source: @image-url("icons/chevron.svg"); }
-        }
-    }
-    list := Menu {
-        y: root.height + 4px;
-        rows: State.areas.length;
-        for area[i] in State.areas: AreaItem {
-            index: i;
-            area: area;
-            checked: area.name == State.task-area;
-            chosen => { Actions.edit-area(State.task-id, area.name); }
-        }
-    }
-}
+import { State, Actions } from "state.slint";
+import { TaskArea, TaskTitle, DeleteTask, Decision, HandOver, TaskPriority, UnsureMark, RememberMark, TaskQuestions, TaskOutcome, TaskDescription, TaskNotes } from "task.slint";
 
 component TaskPanel inherits VerticalLayout {
+    callback enlarge();
     spacing: 14px;
 
     HorizontalLayout {
@@ -178,16 +14,20 @@ component TaskPanel inherits VerticalLayout {
         height: Theme.control;
         // The dot lines up with the texts below.
         padding-left: -8px;
-        AreaSelect { }
+        TaskArea { }
         Rectangle { horizontal-stretch: 1; }
         Muted { text: "#" + State.task-id; }
         VerticalLayout {
             alignment: center;
             IconButton {
-                label: @tr("Delete task");
-                icon: @image-url("icons/trash.svg");
-                clicked => { Actions.delete-task(State.task-id); }
+                label: @tr("Open large view");
+                icon: @image-url("icons/enlarge.svg");
+                clicked => { root.enlarge(); }
             }
+        }
+        VerticalLayout {
+            alignment: center;
+            DeleteTask { }
         }
         VerticalLayout {
             alignment: center;
@@ -199,92 +39,20 @@ component TaskPanel inherits VerticalLayout {
             }
         }
     }
-
-    Field {
-        label: @tr("Title");
-        placeholder: @tr("What is to be done?");
-        plain: true;
-        multiline: true;
-        enter-saves: true;
-        starts-edit: State.task-title == "";
-        font-size: Theme.title;
-        font-weight: 600;
-        key: State.task-id;
-        value: State.task-title;
-        saved(task, text) => { Actions.edit-title(task, text); }
+    TaskTitle { }
+    if State.task-decidable: Decision { }
+    VerticalLayout {
+        spacing: 2px;
+        TaskPriority { }
+        UnsureMark { }
+        RememberMark { }
     }
-
-    if State.task-column >= 2 && !State.task-asks: HorizontalLayout {
-        spacing: 8px;
-        alignment: start;
-        if State.task-column == 2: TextButton {
-            label: @tr("Accept");
-            icon: @image-url("icons/check.svg");
-            main: true;
-            clicked => { Actions.move(State.task-id, 3); }
-        }
-        TextButton {
-            label: @tr("Send back");
-            clicked => { Actions.move(State.task-id, 0); }
-        }
-        if State.task-column == 3 && !State.task-archived: TextButton {
-            label: @tr("Archive");
-            icon: @image-url("icons/archive.svg");
-            clicked => { Actions.archive-task(State.task-id); }
-        }
-        if State.task-archived: TextButton {
-            label: @tr("Bring back");
-            icon: @image-url("icons/unarchive.svg");
-            clicked => { Actions.restore-task(State.task-id); }
-        }
-    }
-
-    Options { }
-
     if State.task-loaded: VerticalLayout {
         spacing: 18px;
-        // The proposal comes before the questions about it.
-        if State.task-asks: Section {
-            title: @tr("Notes");
-            NoteList { notes: State.task-notes; }
-        }
-        if State.task-questions.length > 0: Section {
-            title: @tr("Questions for you");
-            VerticalLayout {
-                spacing: 14px;
-                for question in State.task-questions: Question {
-                    question: question;
-                    changeable: State.task-asks || State.task-column == 0;
-                }
-            }
-        }
-        if State.task-summary != "": Section {
-            title: @tr("Outcome");
-            Prose { text: State.task-summary; }
-        }
-        if State.task-files != "": Section {
-            title: @tr("Files");
-            Prose { text: State.task-files; }
-        }
-        Section {
-            title: @tr("Description");
-            Field {
-                label: @tr("Description");
-                placeholder: @tr("What should be done, and how to tell it is done");
-                multiline: true;
-                key: State.task-id;
-                value: State.task-body;
-                saved(task, text) => { Actions.edit-body(task, text); }
-            }
-        }
-        Section {
-            title: State.task-asks ? @tr("New note") : @tr("Notes");
-            if !State.task-asks: NoteList { notes: State.task-notes; }
-            NewNote {
-                key: State.task-id;
-                placeholder: @tr("Hint or correction for the agent…");
-            }
-        }
+        if State.task-questions.length > 0: TaskQuestions { }
+        if State.task-summary != "": TaskOutcome { }
+        TaskDescription { }
+        TaskNotes { }
     }
 }
 
@@ -335,6 +103,8 @@ component ProjectPanel inherits VerticalLayout {
 }
 
 export component Panel inherits Rectangle {
+    // Shows the open task in the large view.
+    callback enlarge();
     background: Theme.panel;
 
     Rectangle {
@@ -354,19 +124,18 @@ export component Panel inherits Rectangle {
             // The end of the text can be scrolled out from under the button.
             padding-bottom: State.task-ready ? 64px : 16px;
             alignment: start;
-            if State.task-id != 0: TaskPanel { }
+            if State.task-id != 0: TaskPanel {
+                enlarge => { root.enlarge(); }
+            }
             if State.task-id == 0: ProjectPanel { }
         }
     }
-    if State.task-ready: TextButton {
+    if State.task-ready: HandOver {
         width: self.preferred-width;
         x: parent.width - self.width - 20px;
         y: parent.height - self.height - 16px;
-        label: @tr("Hand over to agent");
-        main: true;
         drop-shadow-blur: 16px;
         drop-shadow-offset-y: 4px;
         drop-shadow-color: Theme.shadow;
-        clicked => { Actions.hand-over(State.task-id); }
     }
 }

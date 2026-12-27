@@ -90,7 +90,7 @@ export component ProjectList inherits Rectangle {
 export component ProjectsDialog inherits Dialog {
     title: @tr("Recent projects");
     ProjectList {
-        limit: root.height - 120px;
+        limit: root.room - 120px;
         opened => { root.close(); }
     }
 }
