@@ -3,10 +3,12 @@
 //! The desktop app and every MCP server process open the same file, so all rules
 //! about what may happen to a task live here and nowhere else.
 
+mod markdown;
 mod place;
 mod schema;
 mod store;
 
+pub use markdown::{FORMATS, first_line, separates_folders};
 pub use place::board_path;
 pub use store::{Store, area_name};
 
@@ -169,7 +171,7 @@ pub struct Card {
     pub title: String,
     pub area: String,
     pub status: Status,
-    /// First line of the outcome summary, empty until the task is finished once.
+    /// First line of the outcome summary without markup, empty until the task is finished once.
     pub gist: String,
     pub notes: i64,
     /// The outcome is covered by the digest of its area, or needs none.

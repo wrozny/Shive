@@ -6,7 +6,8 @@
 //! what has no format is text.
 
 use crate::{BlockKind, BlockRow, CellRow, ColumnRow, TableRow};
-use pulldown_cmark::{Alignment, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{Alignment, Event, HeadingLevel, Parser, Tag, TagEnd};
+use shive_core::{FORMATS, separates_folders};
 use slint::{ModelRc, StyledText, VecModel};
 use std::ops::Range;
 
@@ -22,8 +23,7 @@ const BULLET: &str = "•";
 
 /// The blocks of a text. In a `strong` one the paragraphs are bold.
 pub fn blocks(text: &str, strong: bool) -> Vec<BlockRow> {
-    let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
-    let parser = Parser::new_ext(text, options);
+    let parser = Parser::new_ext(text, FORMATS);
     // The parser takes a line like `[note]: text` for the address of a link and drops it.
     let mut addresses: Vec<_> =
         parser.reference_definitions().iter().map(|(_, def)| (def.span.clone(), def.dest.to_string())).collect();
@@ -76,7 +76,7 @@ impl Builder<'_> {
             Event::Text(text) => match &mut self.code {
                 Some(code) => code.push_str(&text),
                 None => {
-                    if self.follows_path(range.start) {
+                    if separates_folders(self.source, range.start) {
                         self.line.text("\\");
                     }
                     self.line.text(&text);
@@ -185,19 +185,6 @@ impl Builder<'_> {
             }
             TagEnd::Paragraph | TagEnd::HtmlBlock => self.end_line(BlockKind::Text),
             _ => {}
-        }
-    }
-
-    /// Whether a backslash that the parser took for an escape separates the folders of a path, as
-    /// in `C:\Shive\.worktrees`.
-    fn follows_path(&self, at: usize) -> bool {
-        let Some(before) = self.source[..at].strip_suffix('\\') else { return false };
-        let word = before.rsplit(char::is_whitespace).next().unwrap_or_default();
-        let path = word.contains(":\\") || word.starts_with('%') || word.starts_with("\\\\");
-        match self.source.as_bytes().get(at) {
-            Some(b'\\' | b'|') | None => false,
-            Some(b'.') => word.contains(|c: char| !c.is_ascii_digit()),
-            Some(_) => path,
         }
     }
 

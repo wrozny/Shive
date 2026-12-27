@@ -32,7 +32,7 @@ def mcp_handoff(env):
     b = env.agent(folder)
     brief = b.call("brief")
     assert f"#{first} [core] Build parser: Parser reads TOML." in brief, brief
-    assert brief.index("## Next") < brief.index(f"#{second} [core] Build printer")
+    assert brief.index("=== Next ===") < brief.index(f"#{second} [core] Build printer")
     assert "Do Build" not in brief and "No recursion" not in brief
     full = b.call("get_task", id=first)
     assert "No recursion." in full and "src/parse.rs - entry point" in full
@@ -98,7 +98,7 @@ def mcp_reorder_release(env):
     agent.call("update_task", id=third, before=first)
     agent.call("start_task", id=third)
     agent.call("update_task", id=third, release=True, before=first, title="C2", area="UI")
-    queue = agent.call("brief").split("## Next\n")[1]
+    queue = agent.call("brief").split("=== Next ===\n")[1]
     assert queue.startswith(f"#{third} [ui] C2\n#{first} [core] A"), queue
 
 
@@ -145,6 +145,47 @@ def mcp_direction(env):
 
 
 @case
+def mcp_formatted(env):
+    """agent-mcp / Formatted texts: agents may format, lists show plain words, full texts stay as written.
+
+    Steps: read the instructions; finish tasks with outcomes that begin with a heading, bold text, a rule,
+    a block of code, a table, a path and with nothing but a rule; write a digest that begins with a
+    heading; describe a task with the headings that answers used to have.
+    Expected: the instructions name Markdown and the plain first sentence; brief and search show only the
+    words of the first line that has some; get_task and the area brief return every text unchanged; the
+    parts that Shive adds look different from headings in a text.
+    """
+    agent = env.agent(env.folder("Format"))
+    rules = agent.send("server/discover")["result"]["instructions"]
+    assert "Markdown" in rules and "plain sentence" in rules and len(rules) < 2000, len(rules)
+
+    outcomes = {
+        "## Export writes `CSV`\n\n- one": "Export writes CSV",
+        "**Import** reads [the file](https://example.com/a), not ~~XML~~.\nMore.": "Import reads the file, not XML.",
+        "---\n\nFilters stay.": "Filters stay.",
+        "```\nlet a = 2 * 3 * 4;\nlet b;\n```": "let a = 2 * 3 * 4;",
+        "| Format | Size |\n|---|---|\n| CSV | 1 |": "Format  Size",
+        "- [x] Kept in D:\\Shop\\.shive with **kwargs, <area> and snake_case": r"Kept in D:\Shop\.shive with **kwargs, <area> and snake_case",
+        "***": "***",
+    }
+    for task, (outcome, first) in zip(plan(agent, *[f"T{i}" for i in range(len(outcomes))]), outcomes.items()):
+        agent.call("finish_task", id=task, summary=outcome)
+        title = f"#{task} [core] T{task - 1}"
+        assert f"{title}: {first}\n" in agent.call("brief"), agent.call("brief")
+        assert f"{title}: {first} (review)" in agent.call("search", query=f"T{task - 1}")
+        assert agent.call("get_task", id=task).endswith(f"\n=== Outcome ===\n{outcome}\n")
+
+    digest = "# Core\nWorks.\n\n## Pitfalls\n- none"
+    agent.call("write_digest", area="core", text=digest)
+    assert "finished): Core\n" in agent.call("brief") and digest in agent.call("brief", area="core")
+
+    body = "Why\n\n## Notes\n- owner: not a note\n\n## Outcome\nNot one either."
+    agent.call("add_tasks", tasks=[{"title": "Parts", "body": body, "area": "core"}])
+    text = agent.call("start_task", id=len(outcomes) + 1)
+    assert body in text and "=== How to take it ===" in text and "=== Outcome" not in text, text
+
+
+@case
 def mcp_context(env):
     """agent-mcp / Context where it is needed: a routine fix stays out of brief, the overview stays short.
 
@@ -186,7 +227,7 @@ def mcp_priority(env):
     later, a, b, urgent = range(1, 5)
 
     def queue():
-        lines = agent.call("brief").split("## Next\n")[1].split("\n\n")[0].splitlines()
+        lines = agent.call("brief").split("=== Next ===\n")[1].split("\n\n")[0].splitlines()
         return [line.replace(" [x] ", " ") for line in lines]
 
     assert queue() == [f"#{urgent} U (urgent)", f"#{a} A", f"#{b} B", f"#{later} W (whenever)"], queue()
@@ -225,7 +266,7 @@ def mcp_ask_owner(env):
 
     agent.call("ask_owner", id=1, proposal="Files are simpler.", questions=[good])
     brief = agent.call("brief")
-    assert "do not start\n#1 [core] Sync (notes: 1)" in brief and "## Next" not in brief, brief
+    assert "do not start ===\n#1 [core] Sync (notes: 1)" in brief and "=== Next ===" not in brief, brief
     assert "(1 open, 0 finished)" in brief
     text = agent.call("get_task", id=1)
     assert "agent: Files are simpler." in text and "- Which way?\n  not answered yet, offered: Files | Server" in text, text
@@ -255,7 +296,7 @@ def mcp_upgrade(env):
     board.execute("PRAGMA user_version = 2")
     board.close()
     agent = env.agent(folder)
-    assert "## Next\n#1 [core] Kept\n" in agent.call("brief")
+    assert "=== Next ===\n#1 [core] Kept\n" in agent.call("brief")
     agent.call("update_task", id=1, priority="whenever")
     agent.call("ask_owner", id=1, proposal="P", questions=[{"question": "Q", "options": ["1", "2"]}])
     assert "Q" in agent.call("get_task", id=1)
@@ -280,7 +321,7 @@ def mcp_upgrade_order(env):
     agent = env.agent(folder)
     for task in (1, 4):
         agent.call("update_task", id=task, priority="normal")
-    queue = agent.call("brief").split("## Next\n")[1]
+    queue = agent.call("brief").split("=== Next ===\n")[1]
     assert queue.startswith("#4 [core] Now\n#2 [core] First\n#3 [core] Second\n#1 [core] Later"), queue
 
 
@@ -295,7 +336,7 @@ def mcp_areas(env):
     [task] = plan(agent, "Moves", area="ui")
     agent.call("update_task", id=task, area=" Core  Parts ")
     agent.call("write_digest", area="docs", text="All about docs.")
-    areas = agent.call("brief").split("full digest)\n")[1].splitlines()[:3]
+    areas = agent.call("brief").split("full digest) ===\n")[1].splitlines()[:3]
     assert areas == ["core parts (1 open, 0 finished)", "docs (0 open, 0 finished): All about docs.", "ui (0 open, 0 finished)"], areas
 
 
@@ -320,7 +361,7 @@ def mcp_language(env):
     agent = env.agent(env.folder("Lang"))
     assert "language the owner speaks with you" in agent.send("server/discover")["result"]["instructions"]
     [task] = plan(agent, "Dodać eksport żółtych zadań")
-    assert f"## Next\n#{task} [core] Dodać eksport żółtych zadań" in agent.call("brief")
+    assert f"=== Next ===\n#{task} [core] Dodać eksport żółtych zadań" in agent.call("brief")
 
 
 def repository(env, name, *worktrees):

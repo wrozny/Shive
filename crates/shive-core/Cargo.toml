@@ -7,4 +7,5 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+pulldown-cmark.workspace = true
 rusqlite = { version = "0.44", features = ["bundled"] }

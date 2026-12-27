@@ -34,6 +34,9 @@ Update it when that picture changes.
 - Summary of a task: for an agent that will not read your diff.
 - A fix or chore that teaches the next agent nothing needs none of this: one line and `routine`.
 
+All these texts are Markdown. Begin a summary and a digest with a plain sentence, because lists show only the first \
+line. Then use headings and lists where they help to read, and a table to compare. What fits into one sentence stays one.
+
 Write tasks, notes, summaries and digests in the language the owner speaks with you, whatever the repository uses; \
 without a conversation match the existing tasks.";
 
