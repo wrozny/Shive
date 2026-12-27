@@ -1139,8 +1139,8 @@ def window_settings(env):
     window.shows("Personalization", "Button")
     window.hides("Settings", "Button")
     assert len(window.tool("list_windows")["windowHandles"]) == 1
-    # Close, Personalization, Danger, Language, Theme, and round to Language again.
-    for _ in range(9):
+    # Close, Personalization, Danger, Language, Theme, Text size, and round to Language again.
+    for _ in range(10):
         window.key(window.TAB)
     window.key(window.RETURN)
     window.shows("Polski", "Button")
@@ -1200,6 +1200,117 @@ def window_theme(env):
     window.wait(lambda: not window.dark())
     choose("Same as Windows")
     window.wait(lambda: window.dark() == original)
+
+
+@case
+def window_text_size(env):
+    """desktop-app / Text size: the owner chooses it in the settings and with the keyboard.
+
+    Steps: choose "Very large"; press Ctrl+Minus while typing a description; go on typing; press Ctrl+0
+    and Ctrl+Minus twice in the large view; press Ctrl+Plus five times; restart.
+    Expected: the whole interface is 1.3, 1.15, 1, 0.9 and 1.3 times as large; the edit goes on and is
+    saved; the smallest and the largest size stay; the window is never smaller than the text needs, and
+    after the restart it is as much larger as the text.
+    """
+    agent = env.agent(env.folder("Size"))
+    plan(agent, "One")
+    window = env.window()
+    window.shows("One", "Button")
+    assert window.scale() == (1, (1240, 780))
+    place = window.all("One", "Button")[0]["absolutePosition"]
+    window.click("Project: Size")
+    window.click("Settings")
+    assert window.all("Text size", "Combobox")[0]["accessibleValue"] == "Normal"
+    window.click("Text size", "Combobox")
+    window.click("Very large")
+    window.wait(lambda: window.scale() == (1.3, (1326, 780)))
+    assert window.all("Text size", "Combobox")[0]["accessibleValue"] == "Very large"
+    window.key(window.ESCAPE)
+    window.hides("Settings", "Groupbox")
+
+    window.click("One")
+    window.type("Description", "")
+    window.key(window.END)
+    window.key("a")
+    window.shortcut("-")
+    window.wait(lambda: window.scale()[0] == 1.15)
+    window.key("b")
+    window.click("Open large view")
+    window.wait(lambda: "Do Oneab" in agent.call("get_task", id=1))
+    window.shortcut("0")
+    window.wait(lambda: window.scale()[0] == 1)
+    for _ in range(2):
+        window.shortcut("-")
+    window.wait(lambda: window.scale()[0] == 0.9)
+    for _ in range(5):
+        window.shortcut("=")
+    window.wait(lambda: window.scale()[0] == 1.3)
+    time.sleep(0.3)
+    window.process.kill()
+
+    window = env.window()
+    window.wait(lambda: window.scale() == (1.3, (1612, 1014)))
+    assert window.all("One", "Button")[0]["absolutePosition"] == place
+
+
+@case
+def visible_window_text_size(env):
+    """desktop-app / Text size, Room for the text: a real window follows the choice.
+
+    Steps: choose the largest text; click a card and drag another one with messages of Windows; ask for
+    the least size; tell the window that it is on a monitor with another scale; choose the normal text;
+    maximize; choose the largest one and restart.
+    Expected: the pointer meets what is shown; the least size grows and shrinks with the text; the choice
+    survives the other monitor; maximized the window keeps its size; after the restart it is on the screen.
+    """
+    agent = env.agent(env.folder("Real"))
+    first, second, third = plan(agent, "One", "Two", "Three")
+    window = env.window(visible=True)
+    window.shows("One", "Button")
+    frame = Frame(window.process)
+    windows, _ = window.scale()
+    for _ in range(2):
+        window.shortcut("+")
+    window.wait(lambda: window.scale()[0] > windows)
+    scale, size = window.scale()
+    assert size[0] >= 1020 * scale - 1 and frame.least() == (round(1020 * scale), round(540 * scale)), (scale, size)
+
+    def middle(label):
+        card = window.wait(lambda: window.all(label, "Button")[0])
+        left, right = window.span(card)
+        return round((left + right) / 2 * scale), round((card["absolutePosition"]["y"] + 20) * scale)
+
+    frame.click(*middle("Two"))
+    window.wait(lambda: window.all("Title", "TextInput")[0]["accessibleValue"] == "Two")
+    (x, start), (_, end) = middle("Three"), middle("One")
+    frame.press(x, [start + (end - 25 - start) * step // 12 for step in range(13)])
+    order = f"#{third} [core] Three\n#{first} [core] One\n#{second} [core] Two"
+    window.wait(lambda: order in agent.call("brief"))
+
+    frame.come_to_monitor(150)
+    time.sleep(0.5)
+    assert window.scale()[0] == scale, window.scale()
+    frame.come_to_monitor(round(windows * 100))
+    window.shortcut("0")
+    window.wait(lambda: window.scale()[0] == windows)
+    assert frame.least() == (round(1020 * windows), round(540 * windows))
+    frame.maximize()
+    window.shows("Restore")
+    full = window.scale()[1]
+    for _ in range(2):
+        window.shortcut("+")
+    window.wait(lambda: window.scale() == (scale, full))
+    time.sleep(0.3)
+    window.process.kill()
+
+    window = env.window(visible=True)
+    window.wait(lambda: window.scale()[0] == scale)
+    frame = Frame(window.process)
+    time.sleep(0.3)
+    left, top, right, bottom = frame.work_area()
+    outer = frame.outer()
+    assert left <= outer[0] and top <= outer[1] and outer[2] <= right and outer[3] <= bottom, outer
+    return f"{scale} of {windows}, window {outer}"
 
 
 @case

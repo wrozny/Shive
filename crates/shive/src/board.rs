@@ -5,6 +5,7 @@
 
 use crate::language::{self, LANGUAGES};
 use crate::worker::{Event, Job, Screen, Snapshot, View, Worker};
+use crate::zoom::Zoom;
 use crate::{App, AreaRow, CardRow, DigestRow, NoteRow, ProjectRow, QuestionRow, State, ToastKind, ToastRow};
 use shive_core::{Author, Card, Error, Note, Priority, Project, Question, Result, Spot, Status, Store};
 use shive_core::{TaskEdit, area_name, landing};
@@ -15,6 +16,11 @@ use std::{
     rc::Rc,
     sync::Arc,
 };
+
+/// Stored names of the sizes of the text and what they mean, in the order of the settings. A size
+/// that only a newer Shive knows is shown as the normal one.
+const TEXT_SIZES: [(&str, f32); 4] = [("small", 0.9), ("normal", 1.0), ("large", 1.15), ("largest", 1.3)];
+const NORMAL_SIZE: usize = 1;
 
 /// Stored names of the themes, in the order in which the settings list them. The first one
 /// follows Windows and also stands for a theme that only a newer Shive knows.
@@ -58,6 +64,7 @@ pub struct Board {
     /// Cards that appear with the snapshot being drawn.
     fresh: HashSet<i64>,
     rows: Rows,
+    zoom: Zoom,
     toasts: Vec<Toast>,
     last_toast: i32,
 }
@@ -90,6 +97,7 @@ impl Board {
             shown: None,
             fresh: HashSet::new(),
             rows,
+            zoom: Zoom::default(),
             toasts: Vec::new(),
             last_toast: 0,
         }
@@ -189,6 +197,20 @@ impl Board {
         shown.theme = theme.into();
         self.render();
         self.run(move |store| store.set_window_theme(theme));
+    }
+
+    /// Takes a place among the sizes, or the one next to the last.
+    pub fn choose_text_size(&mut self, place: i32) {
+        let Some(shown) = &mut self.shown else { return };
+        let (size, _) = TEXT_SIZES[(place.max(0) as usize).min(TEXT_SIZES.len() - 1)];
+        shown.text_size = size.into();
+        self.render();
+        self.run(move |store| store.set_window_text_size(size));
+    }
+
+    /// Windows has set the scale of the window.
+    pub fn rescaled(&self) {
+        self.app.upgrade().into_iter().for_each(|app| self.zoom.renew(&app));
     }
 
     // Filters
@@ -564,6 +586,9 @@ impl Board {
         language::apply(&shown.language);
         let language = LANGUAGES.iter().position(|(code, _)| *code == shown.language);
         state.set_language(language.map_or(-1, |place| place as i32));
+        let size = TEXT_SIZES.iter().position(|(name, _)| *name == shown.text_size).unwrap_or(NORMAL_SIZE);
+        state.set_text_size(size as i32);
+        self.zoom.set(&app, TEXT_SIZES[size].1);
         state.set_theme(THEMES.iter().position(|theme| *theme == shown.theme).unwrap_or(0) as i32);
 
         let hues = hues(shown);

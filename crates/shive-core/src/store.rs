@@ -128,6 +128,15 @@ impl Store {
         self.set_setting("theme", theme)
     }
 
+    /// Size of the text in the window; `None` until the owner chooses one.
+    pub fn window_text_size(&self) -> Result<Option<String>> {
+        self.setting("text_size")
+    }
+
+    pub fn set_window_text_size(&self, size: &str) -> Result<()> {
+        self.set_setting("text_size", size)
+    }
+
     fn setting(&self, key: &str) -> Result<Option<String>> {
         Ok(self.db.query_row("SELECT value FROM setting WHERE key = ?", [key], |r| r.get(0)).optional()?)
     }

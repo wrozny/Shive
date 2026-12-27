@@ -74,6 +74,8 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 - Controls come from `controls.slint`. Of the standard widgets only `ScrollView` and `ListView` are used, with the thin Fluent scroll bar.
 - Something that is on or off is a `Check`. It applies at once.
 - Buttons are plain or main. At most one main button is visible in an area.
+- Sizes are those at a text size of 100 % and at 100 % in Windows. The whole window is scaled, so nothing in it adapts to the size of the text by itself. Frames and dividers are `Theme.line`, never 1 px, which disappears at a small size.
+- Everything has to fit into the smallest window, 1020 × 540 px, also in Polish.
 - Controls are 32 px high, rows of a menu 28 px, the top bar 52 px. Spacing uses multiples of 2 px, corners have a radius of 6 or 8 px.
 - Keyboard focus is a clear ring in the text colour. Everything can be reached with Tab and used with Enter or Space.
 - Lists reserve room for the scroll bar, so content does not shift when it appears.
