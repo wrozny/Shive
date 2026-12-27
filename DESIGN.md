@@ -7,6 +7,7 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 - The board is the app. One window with a top bar, four columns and one panel. Without an open project a start screen takes the place of the board. No wizards, no message boxes.
 - What is needed rarely, such as the settings, is out of the way: the last row of a menu and a dialog. A new setting needs a reason why Shive cannot decide by itself.
 - The panel always shows context: the selected task, or the project when nothing is selected.
+- The large view shows the same task with more room to read. Both are built from the parts in `task.slint`, so what can be done with a task can be done in both.
 - Layout and hierarchy explain the screen. No secondary labels or descriptions where position and contrast are enough. An option that other apps do not have gets an `InfoButton` beside it instead of a description.
 - The most frequent actions need the fewest steps: adding a task is one click or `Ctrl+N`, a title and Enter; accepting one is a single click.
 - Prefer Undo over asking. The one exception is deleting a project with all its data: it is only in the red tab *Danger* of the settings and has to be confirmed.
@@ -95,6 +96,7 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 ### Dialogs
 
 - Everything opens inside the main window. A dialog is a `Dialog` from `dialog.slint`: a card above the dimmed board, never a window of its own. The top bar is not dimmed. Only the folder picker belongs to Windows.
+- A dialog that shows an object instead of settings or a list, such as the large view, is built on `DialogBase` and has a head of its own that does not scroll.
 - One choice out of several is a `Select` from `select.slint`: a field that opens a list of its own width.
 - The settings are grouped in tabs on the left. A tab exists only when it has settings.
 - A dialog has a title and a close button. Esc and a click beside the card close it as well. There is no *OK*: every choice applies at once.
@@ -123,9 +125,9 @@ The text of an error never stands next to an element or in a field, a message ne
 
 ### Toasts
 
-- One stack in the bottom right corner of the window, newest at the bottom, 360 px wide, above everything else. It never takes the focus.
+- One stack in the bottom right corner of the window, newest at the bottom, 360 px wide, above everything else, open dialogs included. It never takes the focus.
 - The title names the event, the text gives the cause, at most one button offers the next step.
-- Events disappear after 10 seconds; hovering pauses that. A failed write stays until it is repeated or closed.
+- Events disappear after 10 seconds; pointing at them or their button pauses that. A failed write stays until it is repeated or closed.
 - The same message is not repeated but counted (×N).
 
 ## Questions to the owner
@@ -149,7 +151,7 @@ Every editable text is a `Field`. All of them end an edit in the same way:
 - Saving an empty field restores the old text.
 - The click that ends an edit also does what it was meant for: *Send back* first saves the note being typed.
 - A title is a single line, even where it wraps: Enter saves it.
-- The button that finishes the work on a task floats above the text, so it is always in the same place and never scrolled away. Nothing covers it.
+- The button that finishes the work on a task floats above the text, so it is always in the same place and never scrolled away. Nothing covers it. In the large view it stands in the head.
 - Something new opens empty with the cursor in its first field. If it is left empty, it disappears without a message.
 - Search filters while typing, keeps its text and has nothing to save.
 - Switching to another window does not end an edit.

@@ -15,6 +15,14 @@ export component Heading inherits Label {
     font-weight: 600;
 }
 
+// A part of a page with its name above it.
+export component Section inherits VerticalLayout {
+    in property <string> title;
+    spacing: 6px;
+    Muted { text: root.title; }
+    @children
+}
+
 export component Icon inherits Image {
     width: 16px;
     height: 16px;

@@ -63,6 +63,12 @@ msgstr "Gotowe"
 msgid "Area"
 msgstr "Obszar"
 
+msgid "Open large view"
+msgstr "Otwórz duży widok"
+
+msgid "Task #{}"
+msgstr "Zadanie #{}"
+
 msgid "Delete task"
 msgstr "Usuń zadanie"
 

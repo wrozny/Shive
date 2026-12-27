@@ -2,6 +2,7 @@
 
 import base64
 import concurrent.futures
+import copy
 import ctypes
 import http.client
 import json
@@ -333,6 +334,12 @@ class Window:
             spans = [self.span(column) for column in self.all(within, "List")]
             elements = [e for e in elements if any(l <= e["absolutePosition"]["x"] < r for l, r in spans)]
         return elements
+
+    def inside(self, dialog):
+        """The same window, but only what is in an open dialog."""
+        view = copy.copy(self)
+        view.root = self.wait(lambda: self.all(dialog, "Groupbox")[0])["handle"]
+        return view
 
     @staticmethod
     def span(element):

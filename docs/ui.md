@@ -10,6 +10,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 ![Archived tasks](images/archive-light.png)
 ![Questions of an agent](images/questions-light.png)
 ![A task that is not handed over yet](images/hand-over-light.png)
+![A task in the large view](images/large-view-light.png)
 
 ## Window
 
@@ -21,7 +22,9 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 | Start screen | `start.slint` | Takes the place of board and panel while no project is open |
 | Board | `board.slint` | Columns *To do*, *In progress*, *To review*, *Done*; the button *New task* above the first |
 | Panel, 380 px | `panel.slint` | The selected task or the project |
-| Toasts | `toasts.slint` | Bottom right corner, above *Hand over to agent* |
+| Large view | `task-dialog.slint` | Dialog with the selected task, 32 px from the sides of the window, at most 1200 px wide |
+| Parts of a task | `task.slint` | Everything the panel and the large view show of a task |
+| Toasts | `toasts.slint` | Bottom right corner, above *Hand over to agent* and in front of dialogs |
 | Menus | `menu.slint` | 260 px wide, moved to stay inside the window, scrolling when taller than it |
 | Dialogs | `dialog.slint` | Card above everything below the top bar, which is dimmed |
 | Settings | `settings.slint` | Dialog of 760 × 480 px, tabs on the left, one row per setting |
@@ -44,7 +47,8 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 - **Archived tasks** – dialog with the archived tasks of the project, the latest first. A click opens one in the panel, the arrow brings it back.
 - **Card menu** – *Move to* with the four columns, *Priority*, *Area* with all areas, *Archive* in *Done*, *Delete task*.
 - **Project panel** – name and folder, standing notes for agents, overview, one digest per area.
-- **Task panel** – area, number, delete, close; title; *Accept* and *Send back* for finished tasks, *Archive* or *Bring back* for accepted ones; priority (*Urgent*, *Normal*, *Whenever*) and the marks *I'm not sure about this* and *Remember this*, each with an explanation; questions with their answers; outcome and files written by the agent; description; notes.
+- **Task panel** – area, number, large view, delete, close; title; *Accept* and *Send back* for finished tasks, *Archive* or *Bring back* for accepted ones; priority (*Urgent*, *Normal*, *Whenever*) and the marks *I'm not sure about this* and *Remember this*, each with an explanation; questions with their answers; outcome and files written by the agent; description; notes.
+- **Large view** – the task of the panel in a dialog. In the head, which does not scroll: area, number, *Accept*, *Send back*, *Archive*, *Bring back* or *Hand over to agent*, delete, close; title; priority and marks. Below it two columns that scroll on their own: outcome, files and description on the left, questions and notes on the right. It stays open after a decision and closes when the task leaves the panel.
 - **With the owner** – a new task, and one that comes back to *To do* from *To review* or *Done*. Agents do not see it. *Hand over to agent* floats in the bottom right corner of the panel once the task has a title and no open question; toasts stay above it.
 - **Draft** – a task without a title: *Untitled* in muted text. Without any text it disappears when it is left.
 - **Note** – a field that shows its frame when pointed at; *Agent* above a note written by one. The six dots on the right are its handle, the × deletes it.
@@ -71,6 +75,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 | Move or maximize the window | Drag or double-click an empty part of the top bar |
 | Find | `Ctrl+F`, area chips |
 | Close the task | `Esc` or × |
+| Read a task in the large view | The two arrows at the top of the panel; `Esc` leads back to the panel |
 | Edit a note | Click its text |
 | Move a note | Drag its handle, or click it for *Move up* and *Move down* |
 | Archive a task | Panel or right-click in *Done*; *Undo* in the toast. Happens by itself after 24 hours in *Done* |
@@ -99,6 +104,7 @@ An area takes one of twelve hues, derived from its name. If an alphabetically ea
 | Accept / Send back | Zatwierdź / Zwróć do poprawy |
 | New task / Untitled | Nowe zadanie / Bez tytułu |
 | Archive / Archived tasks / Bring back | Archiwizuj / Archiwum zadań / Przywróć na tablicę |
+| Open large view | Otwórz duży widok |
 | Outcome | Wynik |
 | Keep in mind, always | Zasady dla agentów |
 | Area / Add area / Remove area | Obszar / Dodaj obszar / Usuń obszar |

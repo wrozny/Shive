@@ -55,7 +55,7 @@ export component ArchiveDialog inherits Dialog {
         wrap: word-wrap;
     }
     if State.archive.length > 0: Rectangle {
-        height: min(State.archive.length * root.pitch, root.height - 120px);
+        height: min(State.archive.length * root.pitch, root.room - 120px);
         accessible-role: list;
         accessible-label: @tr("Archived tasks");
         ListView {

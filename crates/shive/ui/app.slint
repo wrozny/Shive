@@ -9,6 +9,7 @@ import { DialogKind } from "dialog.slint";
 import { ProjectsDialog } from "projects.slint";
 import { ArchiveDialog } from "archive.slint";
 import { SettingsDialog } from "settings.slint";
+import { TaskDialog } from "task-dialog.slint";
 import { Toasts } from "toasts.slint";
 
 export { State, Actions, Focus }
@@ -34,7 +35,7 @@ export component App inherits Window {
 
     // Saves whatever is being typed.
     public function end-edit() {
-        if settings.is-open || projects.is-open || archive.is-open {
+        if task.is-open || settings.is-open || projects.is-open || archive.is-open {
             Focus.to-dialog += 1;
         } else {
             keys.focus();
@@ -118,7 +119,10 @@ export component App inherits Window {
                     horizontal-stretch: 1;
                     visible: State.project-id != 0 || !State.loaded;
                 }
-                if State.project-id != 0: Panel { width: 380px; }
+                if State.project-id != 0: Panel {
+                    width: 380px;
+                    enlarge => { task.show(); }
+                }
             }
         }
         if State.loaded && State.project-id == 0: StartScreen {
@@ -131,28 +135,23 @@ export component App inherits Window {
 
     DragLayer { }
 
-    toasts := Toasts {
-        x: parent.width - self.width - 16px;
-        // Above the button of the panel.
-        y: parent.height - self.height - (State.task-ready ? 60px : 16px);
-        width: 360px;
-        height: self.preferred-height;
-    }
+    Toasts { }
 
-    settings := SettingsDialog {
-        y: Theme.bar;
+    task := TaskDialog {
         width: root.width;
-        height: root.height - Theme.bar;
+        height: root.height;
+    }
+    settings := SettingsDialog {
+        width: root.width;
+        height: root.height;
     }
     archive := ArchiveDialog {
-        y: Theme.bar;
         width: root.width;
-        height: root.height - Theme.bar;
+        height: root.height;
     }
     projects := ProjectsDialog {
-        y: Theme.bar;
         width: root.width;
-        height: root.height - Theme.bar;
+        height: root.height;
     }
 
     if !root.maximized: Rectangle {

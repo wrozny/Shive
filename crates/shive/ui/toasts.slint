@@ -2,6 +2,12 @@ import { Theme } from "theme.slint";
 import { Label, Muted, Heading, Icon, IconButton, TextButton, Prose } from "controls.slint";
 import { State, Actions, ToastRow, ToastKind } from "state.slint";
 
+// A dialog repeats the messages in front of it, so each can be on the screen twice.
+global Pointed {
+    // The message under the pointer. It stays until the pointer is gone.
+    in-out property <int> toast;
+}
+
 component Toast inherits Rectangle {
     in property <ToastRow> toast;
     property <bool> failed: toast.kind == ToastKind.not-saved || toast.kind == ToastKind.not-a-project;
@@ -36,57 +42,73 @@ component Toast inherits Rectangle {
     accessible-label: root.title;
     accessible-description: root.message;
 
-    hover := TouchArea { }
     // A failed save stays until it is retried or dismissed.
     Timer {
         interval: 10s;
-        running: root.toast.kind != ToastKind.not-saved && !hover.has-hover;
+        running: root.toast.kind != ToastKind.not-saved && Pointed.toast != root.toast.id;
         triggered => { Actions.dismiss-toast(root.toast.id); }
     }
-
-    HorizontalLayout {
-        padding: 12px;
-        padding-right: 8px;
-        spacing: 10px;
-        VerticalLayout {
-            padding-top: 6px;
-            alignment: start;
-            Icon {
-                source: root.failed ? @image-url("icons/error.svg") : @image-url("icons/info.svg");
-                colorize: root.failed ? Theme.error : Theme.info;
+    // Around the content, because a button would hide the pointer from an area beside it.
+    TouchArea {
+        changed has-hover => {
+            if self.has-hover {
+                Pointed.toast = root.toast.id;
+            } else if Pointed.toast == root.toast.id {
+                Pointed.toast = 0;
             }
         }
-        VerticalLayout {
-            horizontal-stretch: 1;
-            spacing: 8px;
-            Heading {
-                height: 28px;
-                text: root.toast.count > 1 ? root.title + " ×" + root.toast.count : root.title;
-            }
-            Prose {
-                text: root.message;
-            }
-            if root.action != "": HorizontalLayout {
+        HorizontalLayout {
+            padding: 12px;
+            padding-right: 8px;
+            spacing: 10px;
+            VerticalLayout {
+                padding-top: 6px;
                 alignment: start;
-                TextButton {
-                    label: root.action;
-                    clicked => { Actions.toast-action(root.toast.id); }
+                Icon {
+                    source: root.failed ? @image-url("icons/error.svg") : @image-url("icons/info.svg");
+                    colorize: root.failed ? Theme.error : Theme.info;
                 }
             }
-        }
-        VerticalLayout {
-            alignment: start;
-            IconButton {
-                label: @tr("Close");
-                icon: @image-url("icons/close.svg");
-                explain: false;
-                clicked => { Actions.dismiss-toast(root.toast.id); }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 8px;
+                Heading {
+                    height: 28px;
+                    text: root.toast.count > 1 ? root.title + " ×" + root.toast.count : root.title;
+                }
+                Prose {
+                    text: root.message;
+                }
+                if root.action != "": HorizontalLayout {
+                    alignment: start;
+                    TextButton {
+                        label: root.action;
+                        clicked => { Actions.toast-action(root.toast.id); }
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: start;
+                IconButton {
+                    label: @tr("Close");
+                    icon: @image-url("icons/close.svg");
+                    explain: false;
+                    clicked => { Actions.dismiss-toast(root.toast.id); }
+                }
             }
         }
     }
 }
 
-export component Toasts inherits VerticalLayout {
-    spacing: 8px;
-    for toast in State.toasts: Toast { toast: toast; }
+// Lies above everything else and finds its own place in the bottom right corner.
+export component Toasts inherits Rectangle {
+    VerticalLayout {
+        x: parent.width - self.width - 16px;
+        // Above the button of the panel.
+        y: parent.height - self.height - (State.task-ready ? 60px : 16px);
+        width: 360px;
+        height: self.preferred-height;
+        spacing: 8px;
+        for toast in State.toasts: Toast { toast: toast; }
+    }
 }
