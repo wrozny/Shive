@@ -1,5 +1,6 @@
 """Scenarios played by the owner in the window, mostly together with an agent."""
 
+import re
 import sqlite3
 import time
 
@@ -227,6 +228,115 @@ def window_delete_undo(env):
     window.shows("Precious", "Button", within="To do")
     text = agent.call("get_task", id=task)
     assert "Do Precious" in text and "Handle with care" in text, text
+
+
+def notes_of(agent, task):
+    """The notes of a task in the order an agent reads them."""
+    return re.findall(r"^- (\w+: .*)", agent.call("get_task", id=task).split("## Notes\n")[1], re.M)
+
+
+@case
+def window_edit_notes(env):
+    """desktop-app / Changing notes: a note is edited in place and keeps its author.
+
+    Steps: correct the first of two notes; while typing in it again let the agent add a third;
+    click the other card; correct the note of the agent; empty a note.
+    Expected: every text is saved to its own note, the order and the authors stay; an emptied
+    note gets its text back.
+    """
+    agent = env.agent(env.folder("Notes"))
+    task, _ = plan(agent, "Task", "Other")
+    window = env.window()
+    window.click("Task")
+    for text in ("One", "Two"):
+        window.type("New note", text)
+        window.shortcut(window.RETURN)
+        window.wait(lambda: text in agent.call("get_task", id=task))
+
+    def fields(count):
+        return window.wait(lambda: (found := window.all("Note", "TextInput")) and len(found) == count and found)
+
+    def append(place, count, text):
+        window.tool("click_element", elementHandle=fields(count)[place]["handle"])
+        window.key(window.END)
+        for character in text:
+            window.key(character)
+
+    append(0, 2, "!")
+    window.shortcut(window.RETURN)
+    window.wait(lambda: notes_of(agent, task) == ["owner: One!", "owner: Two"])
+    append(0, 2, "?")
+    agent.call("add_note", task=task, text="Mine")
+    fields(3)
+    window.key("?")
+    window.click("Other")
+    window.wait(lambda: notes_of(agent, task) == ["owner: One!??", "owner: Two", "agent: Mine"])
+    window.click("Task")
+    append(2, 3, "d")
+    window.click("Other")
+    window.wait(lambda: notes_of(agent, task) == ["owner: One!??", "owner: Two", "agent: Mined"])
+    window.click("Task")
+    window.tool("click_element", elementHandle=fields(3)[1]["handle"])
+    window.shortcut("a")
+    window.key("\u0008")
+    window.click("Other")
+    window.click("Task")
+    window.wait(lambda: [f["accessibleValue"] for f in fields(3)] == ["One!??", "Two", "Mined"])
+
+
+@case
+def window_move_notes(env):
+    """desktop-app / Changing notes, board / Order of notes: notes are dragged and moved with the menu.
+
+    Steps: drag the last of three notes, of different heights, to the top; drag it out of the list;
+    move it down with the menu of its handle; delete a note, move another one and undo; add a note.
+    Expected: agents read the notes in the order shown; a note dropped outside goes back; the
+    deleted one returns to its place; the new one is last.
+    """
+    agent = env.agent(env.folder("Order"))
+    [task] = plan(agent, "Task")
+    for text in ("One", "Two\nis\nlonger", "Three"):
+        agent.call("add_note", task=task, text=text)
+    window = env.window()
+    window.click("Task")
+
+    def order(*names):
+        shown = lambda: [f["accessibleValue"].split()[0] for f in window.all("Note", "TextInput")]
+        window.wait(lambda: shown() == list(names))
+        stored = lambda: [note.split()[1] for note in notes_of(agent, task)]
+        window.wait(lambda: stored() == list(names))
+
+    def handle(place):
+        return window.wait(lambda: (found := window.all("Move note", "Button")) and len(found) > place and found[place])
+
+    def drag(place, x, y):
+        window.tool("drag_element", elementHandle=handle(place)["handle"], target={"x": x, "y": y})
+        window.wait(lambda: not window.find(matchElementId="NoteList::held"))
+
+    order("One", "Two", "Three")
+    first = handle(0)["absolutePosition"]
+    drag(2, first["x"], first["y"] + 5)
+    order("Three", "One", "Two")
+    drag(0, 300, 400)
+    order("Three", "One", "Two")
+    first = handle(0)["absolutePosition"]
+    drag(0, first["x"], handle(2)["absolutePosition"]["y"] + 60)  # A little below the list.
+    order("One", "Two", "Three")
+    window.tool("click_element", elementHandle=handle(2)["handle"])
+    window.hides("Move down", "Button")
+    window.click("Move up")
+    order("One", "Three", "Two")
+
+    window.tool("click_element", elementHandle=window.all("Delete note", "Button")[1]["handle"])
+    order("One", "Two")
+    window.tool("click_element", elementHandle=handle(0)["handle"])
+    window.click("Move down")
+    order("Two", "One")
+    window.click("Undo")
+    order("Two", "Three", "One")
+    window.type("New note", "Four")
+    window.shortcut(window.RETURN)
+    order("Two", "Three", "One", "Four")
 
 
 @case

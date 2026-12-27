@@ -245,6 +245,7 @@ def mcp_upgrade(env):
     board.execute("DROP TABLE question")
     board.execute("DROP TABLE area")
     board.execute("ALTER TABLE project DROP COLUMN hidden")
+    board.execute("ALTER TABLE note DROP COLUMN position")
     board.execute("PRAGMA user_version = 2")
     board.close()
     agent = env.agent(folder)

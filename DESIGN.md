@@ -108,6 +108,7 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 
 - A dragged card is the card itself, held where the owner took it. Its place closes, the cards around the pointer make room, and near the gap the card snaps into it.
 - What is on the screen before the drop is what stays after it. In an ordered column the card adapts to its new neighbours, not the other way round. A card dropped outside the columns goes back.
+- Notes are dragged in the same way, by a handle, because their text can be selected and edited.
 
 ## Where messages go
 

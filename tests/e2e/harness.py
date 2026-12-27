@@ -246,7 +246,7 @@ class Window:
     Elements are found by accessible name, so every scenario also checks accessibility.
     """
 
-    RETURN, ESCAPE, CONTROL = "\n", "\x1b", "\x11"
+    RETURN, ESCAPE, CONTROL, END = "\n", "\x1b", "\x11", "\uf72b"
     TAB, UP, DOWN, LEFT, RIGHT, MENU = "\t", "\uf700", "\uf701", "\uf702", "\uf703", "\uf735"
 
     def __init__(self, env, visible, **variables):

@@ -98,6 +98,8 @@ fn connect(app: &App) {
     actions.on_delete_task(|id| with_board(|b| b.delete_task(id.into())));
 
     actions.on_add_note(|task, text| with_board(|b| b.add_note(task.into(), text.into())));
+    actions.on_edit_note(|id, text| with_board(|b| b.edit_note(id.into(), text.into())));
+    actions.on_move_note(|id, slot| with_board(|b| b.move_note(id.into(), slot.max(0) as usize)));
     actions.on_delete_note(|id| with_board(|b| b.delete_note(id.into())));
     actions.on_edit_overview(|text| with_board(|b| b.edit_overview(text.into())));
 

@@ -2,6 +2,7 @@ import { ListView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { Label, Muted, Heading, Icon, Dot, Pressable, TextButton } from "controls.slint";
 import { Menu, MenuItem, AreaItem, MenuHeading, MenuSeparator } from "menu.slint";
+import { NoteDrag } from "notes.slint";
 import { State, Actions, CardRow } from "state.slint";
 
 // The card in the owner's hand. Its row stays in the model, unseen, until it is dropped; the
@@ -341,6 +342,7 @@ component Column inherits Rectangle {
 
     // The whole column takes the card, its heading included.
     DropArea {
+        enabled: !NoteDrag.held;
         can-drop(event) => {
             Drag.pointer-x = self.absolute-position.x + event.position.x;
             Drag.pointer-y = self.absolute-position.y + event.position.y;

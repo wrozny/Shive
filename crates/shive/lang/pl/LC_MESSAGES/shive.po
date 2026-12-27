@@ -129,6 +129,18 @@ msgstr "Agent"
 msgid "Delete note"
 msgstr "Usuń notatkę"
 
+msgid "Note"
+msgstr "Notatka"
+
+msgid "Move note"
+msgstr "Przenieś notatkę"
+
+msgid "Move up"
+msgstr "Przenieś wyżej"
+
+msgid "Move down"
+msgstr "Przenieś niżej"
+
 msgid "New note"
 msgstr "Nowa notatka"
 
