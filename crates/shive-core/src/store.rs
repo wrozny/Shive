@@ -9,7 +9,7 @@ const CARD: &str = "t.id, t.title, t.area, t.status, \
     (SELECT count(*) FROM note n WHERE n.task_id = t.id AND n.deleted_at IS NULL), t.digested, \
     t.priority, t.unsure, t.remember, (SELECT count(*) FROM question q WHERE q.task_id = t.id), \
     (SELECT count(*) FROM question q WHERE q.task_id = t.id AND q.answer = ''), \
-    t.archived_at";
+    t.archived_at, t.handed";
 
 /// How long an accepted task stays on the board, in seconds.
 const ON_BOARD: i64 = 24 * 60 * 60;
@@ -32,6 +32,7 @@ fn card(r: &Row) -> rusqlite::Result<Card> {
         questions: r.get(10)?,
         open_questions: r.get(11)?,
         archived_at: r.get(12)?,
+        handed: r.get(13)?,
     })
 }
 
@@ -236,7 +237,7 @@ impl Store {
         let tx = self.write()?;
         let mut ids = Vec::with_capacity(tasks.len());
         for task in tasks {
-            ids.push(insert_task(&tx, project, &clean_title(&task.title)?, task)?);
+            ids.push(insert_task(&tx, project, &clean_title(&task.title)?, task, true)?);
         }
         tx.commit()?;
         Ok(ids)
@@ -244,7 +245,16 @@ impl Store {
 
     /// Adds an empty task for the owner to fill in.
     pub fn add_draft(&self, project: i64, area: &str) -> Result<i64> {
-        insert_task(&self.db, project, "", &NewTask { area: area.into(), ..NewTask::default() })
+        insert_task(&self.db, project, "", &NewTask { area: area.into(), ..NewTask::default() }, false)
+    }
+
+    /// Hands a task over to the agents, or takes it back as long as none has started it.
+    pub fn set_handed(&self, id: i64, handed: bool) -> Result<()> {
+        self.db.execute(
+            "UPDATE task SET handed = ? WHERE id = ? AND title <> '' AND status = 'todo'",
+            params![handed, id],
+        )?;
+        Ok(())
     }
 
     /// Removes a draft in which nothing was written. Any other task stays.
@@ -301,8 +311,8 @@ impl Store {
         if card.asks() {
             return waits(id);
         }
-        if card.draft() {
-            return rule(format!("The owner is still writing #{id}. Pick another task until it has a title."));
+        if card.with_owner() {
+            return rule(format!("#{id} is still with the owner, who has to hand it over first. Pick another task."));
         }
         match card.status {
             Status::Todo => place(&tx, id, Status::Doing, Spot::Natural)?,
@@ -581,14 +591,14 @@ fn set_deleted(db: &Connection, table: &str, id: i64, deleted: bool) -> Result<(
 }
 
 /// Adds a task to the end of its priority in `Todo`.
-fn insert_task(db: &Connection, project: i64, title: &str, task: &NewTask) -> Result<i64> {
+fn insert_task(db: &Connection, project: i64, title: &str, task: &NewTask, handed: bool) -> Result<i64> {
     let area = area_name(&task.area);
     remember_area(db, project, &area)?;
     db.execute(
-        "INSERT INTO task (project_id, title, body, area, priority, unsure, remember, position) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, \
+        "INSERT INTO task (project_id, title, body, area, priority, unsure, remember, handed, position) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, \
          (SELECT ifnull(max(position), 0) + 1 FROM task WHERE project_id = ?1 AND status = 'todo'))",
-        params![project, title, task.body.trim(), area, task.priority.number(), task.unsure, task.remember],
+        params![project, title, task.body.trim(), area, task.priority.number(), task.unsure, task.remember, handed],
     )?;
     Ok(db.last_insert_rowid())
 }
@@ -673,8 +683,8 @@ fn place(tx: &Transaction, id: i64, status: Status, spot: Spot) -> Result<()> {
     tx.execute(
         "UPDATE task SET status = ?2, digested = iif(?3, 0, digested), priority = ifnull(?4, priority), \
          done_at = iif(?2 = 'done', iif(status = 'done', done_at, unixepoch()), NULL), \
-         archived_at = iif(?2 = 'done', archived_at, NULL) WHERE id = ?1",
-        params![id, status.as_str(), reopened, changed.map(Priority::number)],
+         archived_at = iif(?2 = 'done', archived_at, NULL), handed = ?5 WHERE id = ?1",
+        params![id, status.as_str(), reopened, changed.map(Priority::number), task.card.handed_in(status)],
     )?;
     let mut renumber = tx.prepare_cached("UPDATE task SET position = ?2 WHERE id = ?1 AND position <> ?2")?;
     for (position, (other, _)) in column.iter().enumerate() {

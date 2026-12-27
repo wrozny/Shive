@@ -23,7 +23,7 @@ The panel SHALL show open questions with their options and a field for an own an
 
 #### Scenario: Choosing an option
 - **WHEN** the owner clicks an option of the only question
-- **THEN** the task returns to *To do* without the triangle, and the next agent reads the answer
+- **THEN** the task returns to *To do* without the triangle, and the agent it is handed over to reads the answer
 
 #### Scenario: Own answer
 - **WHEN** the owner types an answer and presses Ctrl+Enter

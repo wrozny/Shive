@@ -34,10 +34,11 @@ def window_plan_and_accept(env):
     agent.call("add_note", text="hello")
     window = env.window()
     window.write_task("First")
+    window.hand_over()
     window.write_task("Second")
+    window.hand_over()
     window.shows("Second", "Button", within="To do")
-    queue = agent.call("brief").split("## Next\n")[1]
-    assert queue.startswith("#1 [general] First\n#2 [general] Second"), queue
+    window.wait(lambda: "## Next\n#1 [general] First\n#2 [general] Second" in agent.call("brief"))
 
     agent.call("start_task", id=1)
     window.shows("First", "Button", within="In progress")
@@ -64,9 +65,69 @@ def window_send_back_with_note(env):
     window.type("New note", "Use the old format")
     window.click("Send back")
     window.shows("Fix me", "Button", within="To do")
+    window.hand_over()
     window.wait(lambda: f"## Next\n#{task} [core] Fix me (sent back, notes: 1)" in agent.call("brief"))
     text = agent.call("start_task", id=task)
     assert "owner: Use the old format" in text and "Attempt one." in text, text
+
+
+@case
+def window_hand_over(env):
+    """desktop-app / Hand-over button, Marks for the hand-over: agents get a task when the owner is ready.
+
+    Steps: send a finished task with a long description back; with the panel at its top hand it over;
+    undo; delete another task, whose message must not cover the button; scroll down, type a note, hand
+    the task over without saving the note and let an agent start it.
+    Expected: the button is on the screen without scrolling; the card shows a pencil, then a yellow
+    triangle, then neither; agents see the task only while it is handed over, with the note.
+    """
+    agent = env.agent(env.folder("Ready"))
+    agent.call("add_tasks", tasks=[
+        {"title": "Long", "body": "Line\n" * 80, "area": "x"},
+        {"title": "Spare", "body": "", "area": "x"},
+    ])
+    agent.call("finish_task", id=1, summary="First try.")
+    window = env.window()
+    window.click("Long")
+    window.hides("Hand over to agent")
+    window.click("Send back")
+    window.shows("Not handed over yet", within="To do")
+    listed = lambda: "Long" in agent.call("brief")
+    window.wait(lambda: not listed())
+    assert agent.call("search", query="Long") == "Nothing found."
+    assert "with the owner" in agent.refused("start_task", id=1)
+
+    def button():
+        place = window.wait(lambda: window.all("Hand over to agent", "Button")[0])
+        left, top = place["absolutePosition"]["x"], place["absolutePosition"]["y"]
+        return left, top, left + place["size"]["width"], top + place["size"]["height"]
+
+    left, top, right, bottom = button()
+    assert 1100 < right <= 1240 and 700 < bottom <= 780, "bottom right corner"
+    window.hand_over()
+    window.shows("Back with the agent", within="To do")
+    window.hides("Not handed over yet")
+    window.wait(listed)
+    window.click("Undo")
+    window.shows("Not handed over yet", within="To do")
+    window.wait(lambda: not listed())
+
+    window.click("Spare", button="Right")
+    window.click("Delete task", "Button")
+    undo = window.wait(lambda: window.all("Undo", "Button")[0])
+    assert undo["absolutePosition"]["y"] + undo["size"]["height"] < button()[1], "the message is above the button"
+    close = min(window.all("Close", "Button"), key=lambda e: abs(e["absolutePosition"]["y"] - undo["absolutePosition"]["y"]))
+    window.tool("click_element", elementHandle=close["handle"])
+    window.hides("Task deleted")
+    window.tool("scroll_element", elementHandle=window.all("Title", "TextInput")[0]["handle"], deltaY=-9000)
+    window.type("New note", "Smaller")
+    assert button() == (left, top, right, bottom), "scrolling does not move it"
+    window.hand_over()
+    window.wait(listed)
+    text = agent.call("start_task", id=1)
+    assert "owner: Smaller" in text, text
+    window.shows("Long", "Button", within="In progress")
+    window.hides("Back with the agent")
 
 
 @case
@@ -393,6 +454,7 @@ def window_filter_search(env):
     window.shows("Untitled", "Button", within="To do")
     for character in "Menu" + window.RETURN:
         window.key(character)
+    window.hand_over()
     window.wait(lambda: "[ui] Menu" in agent.call("brief"))
     window.click("All")
     window.shows("Engine", "Button")
@@ -405,13 +467,13 @@ def window_filter_search(env):
 
 @case
 def window_draft(env):
-    """desktop-app / Adding a task, board / Drafts: an empty task opens at once and is the owner's until it has a title.
+    """desktop-app / Adding a task, board / Drafts: an empty task opens at once and is the owner's until it is handed over.
 
     Steps: with a task open and a search that matches nothing click "New task"; type a note, then a
-    title in two parts around Esc; press "New task" and leave the empty draft by another card, by
+    title in two parts around Esc; hand it over; press "New task" and leave the empty draft by another card, by
     Esc, and by closing the window.
     Expected: the cursor is in the title; agents neither see nor start the draft, although it has a
-    note, until Enter saves the title; the empty drafts are gone, the other tasks stay.
+    note and a title, until it is handed over; the button for that needs the title; the empty drafts are gone, the other tasks stay.
     """
     agent = env.agent(env.folder("Draft"))
     plan(agent, "Old")
@@ -425,10 +487,14 @@ def window_draft(env):
     window.shortcut(window.RETURN)
     window.wait(lambda: "Think of the budget" in agent.call("get_task", id=2))
     assert "#2" not in agent.call("brief") and agent.call("search", query="budget") == "Nothing found."
-    assert "still writing" in agent.refused("start_task", id=2)
+    assert "with the owner" in agent.refused("start_task", id=2)
+    window.hides("Hand over to agent")
     window.type("Title", "Wrong")
     window.key(window.ESCAPE)
     window.type("Title", "Right" + window.RETURN)
+    window.wait(lambda: "Right" in agent.call("get_task", id=2))
+    assert "#2" not in agent.call("brief") and "with the owner" in agent.refused("start_task", id=2)
+    window.hand_over()
     window.wait(lambda: "#2 [general] Right" in agent.call("brief"))
     window.click("Search", "TextInput")
     for _ in "zzz":
@@ -670,6 +736,7 @@ def window_storage_failure(env):
     window.click("Untitled")
     for character in "Late" + window.RETURN:
         window.key(character)
+    window.hand_over()
     window.wait(lambda: "Late" in agent.call("brief"))
 
 
@@ -1170,6 +1237,10 @@ def window_answer(env):
 
     window.click("Server")
     window.wait(lambda: "owner: Server" in agent.call("get_task", id=task))
+    assert "with the owner" in agent.refused("start_task", id=task)
+    window.hand_over()
+    window.shows("Back with the agent", within="To do")
+    window.wait(lambda: "Sync" in agent.call("brief"))
     text = agent.call("start_task", id=task)
     assert "- Which way?\n  owner: Server" in text and "- Which format?\n  owner: TOML please" in text, text
     assert "Folder" not in text
@@ -1198,6 +1269,8 @@ def window_unanswered(env):
     window.click("Yes")
     window.hides("Waiting for you")
     window.wait(lambda: "owner: Yes" in agent.call("get_task", id=task))
+    window.hand_over()
+    window.wait(lambda: "Sync" in agent.call("brief"))
     assert "owner: Yes" in agent.call("start_task", id=task)
 
 

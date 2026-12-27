@@ -12,7 +12,7 @@ An agent SHALL be able to hand a task to the owner with a proposal and one to fo
 
 #### Scenario: Answered
 - **WHEN** the owner answers the last open question
-- **THEN** the task is in todo, at the top of its priority, and can be started
+- **THEN** the task is in todo, at the top of its priority, and can be started once it is handed over
 
 #### Scenario: Moved without an answer
 - **WHEN** the owner moves a task with an open question to todo

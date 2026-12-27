@@ -83,6 +83,10 @@ const MIGRATIONS: &[&str] = &[
     "
     ALTER TABLE note ADD COLUMN position INTEGER;
 ",
+    "
+    ALTER TABLE task ADD COLUMN handed INTEGER NOT NULL DEFAULT 1;
+    UPDATE task SET handed = 0 WHERE title = '';
+",
 ];
 
 pub fn upgrade(db: &mut Connection) -> rusqlite::Result<()> {

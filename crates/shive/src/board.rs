@@ -300,6 +300,7 @@ impl Board {
         let column: Vec<(i64, Priority)> =
             cards.iter().filter(|c| c.status == status).map(|c| (c.id, c.priority)).collect();
         let (place, priority) = landing(&column, &card, status, spot);
+        card.handed = card.handed_in(status);
         (card.status, card.priority) = (status, priority);
         card.archived_at = card.archived_at.filter(|_| status == Status::Done);
         let next = column.get(place).and_then(|(next, _)| cards.iter().position(|c| c.id == *next));
@@ -381,6 +382,16 @@ impl Board {
         } else {
             self.render();
         }
+    }
+
+    /// Lets agents take the task. *Undo* takes it back as long as none has.
+    pub fn hand_over(&mut self, id: i64) {
+        let Some(card) = self.card(id) else { return };
+        card.handed = true;
+        let title = card.title.clone();
+        self.render();
+        self.run(move |store| store.set_handed(id, true));
+        self.toast(ToastKind::TaskHandedOver, title, Some(Arc::new(move |store| store.set_handed(id, false))));
     }
 
     pub fn archive_task(&mut self, id: i64) {
@@ -518,7 +529,7 @@ impl Board {
         // A search cannot find a draft, but the owner has just added it.
         card.archived_at.is_none()
             && (self.area.is_empty() || card.area == self.area)
-            && (card.draft() || shown.hits.as_ref().is_none_or(|hits| hits.contains(&card.id)))
+            && (card.title.is_empty() || shown.hits.as_ref().is_none_or(|hits| hits.contains(&card.id)))
     }
 
     fn render(&mut self) {
@@ -557,7 +568,7 @@ impl Board {
         archive.sort_by_key(|c| std::cmp::Reverse((c.archived_at, c.id)));
         update(&self.rows.archive, archive.into_iter().map(|c| card_row(c, hue(&c.area))).collect());
         let queue = shown.cards.iter().filter(|c| c.status == Status::Todo && self.passes(shown, c));
-        let draft = queue.enumerate().find(|(_, c)| c.draft() && Some(c.id) == self.view.task);
+        let draft = queue.enumerate().find(|(_, c)| c.title.is_empty() && Some(c.id) == self.view.task);
         state.set_draft_row(draft.map_or(-1, |(row, _)| row as i32));
 
         let project = shown.project.as_ref();
@@ -584,6 +595,7 @@ impl Board {
             state.set_task_unsure(card.unsure);
             state.set_task_remember(card.remember);
             state.set_task_asks(card.asks());
+            state.set_task_with_owner(card.with_owner());
             state.set_task_archived(card.archived_at.is_some());
             state.set_task_column(Status::ALL.iter().position(|s| *s == card.status).unwrap_or(0) as i32);
         }
@@ -670,7 +682,8 @@ fn card_row(card: &Card, hue: i32) -> CardRow {
         area: card.area.as_str().into(),
         hue,
         notes: card.notes as i32,
-        returned: card.returned(),
+        with_owner: card.with_owner(),
+        handed_back: card.handed_back(),
         priority: place_of(card.priority),
         needs_owner: card.needs_owner(),
         ..CardRow::default()

@@ -4,7 +4,9 @@ export struct ProjectRow { id: int, name: string, root: string, initial: string 
 // Nothing belongs to an `empty` area, so it can be removed.
 export struct AreaRow { name: string, hue: int, open: int, empty: bool }
 export struct CardRow {
-    id: int, title: string, area: string, hue: int, notes: int, returned: bool,
+    id: int, title: string, area: string, hue: int, notes: int,
+    // Not handed over to the agents yet, or handed over once more.
+    with-owner: bool, handed-back: bool,
     // Its place among the priorities, the most important one first.
     priority: int,
     // Nothing happens to the task until the owner looks at it.
@@ -19,7 +21,7 @@ export struct QuestionRow { id: int, text: string, options: [string], answer: st
 export struct NoteRow { id: int, text: string, owner: bool }
 export struct DigestRow { area: string, hue: int, text: string }
 
-export enum ToastKind { not-saved, task-deleted, task-archived, note-deleted, project-removed, project-hidden, area-removed, area-exists, command-copied, not-a-project }
+export enum ToastKind { not-saved, task-deleted, task-archived, task-handed-over, note-deleted, project-removed, project-hidden, area-removed, area-exists, command-copied, not-a-project }
 export struct ToastRow { id: int, kind: ToastKind, detail: string, count: int }
 
 export global State {
@@ -69,6 +71,9 @@ export global State {
     // Whether the task waits for an answer of the owner.
     in property <bool> task-asks;
     in property <bool> task-archived;
+    in property <bool> task-with-owner;
+    // Whether the button that hands the task over is on the screen.
+    out property <bool> task-ready: task-id != 0 && task-with-owner && task-title != "" && !task-asks;
     in property <string> task-body;
     in property <string> task-summary;
     in property <string> task-files;
@@ -114,6 +119,7 @@ export global Actions {
     callback set-remember(int, bool);
     // A question of the open task.
     callback answer(int, string);
+    callback hand-over(int);
     // To the archive and back to *Done*.
     callback archive-task(int);
     callback restore-task(int);

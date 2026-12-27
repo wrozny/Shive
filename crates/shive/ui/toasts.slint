@@ -8,6 +8,7 @@ component Toast inherits Rectangle {
     property <string> title: toast.kind == ToastKind.not-saved ? @tr("Problem with the board file")
         : toast.kind == ToastKind.not-a-project ? @tr("Folder not added")
         : toast.kind == ToastKind.task-deleted ? @tr("Task deleted")
+        : toast.kind == ToastKind.task-handed-over ? @tr("Handed over to agent")
         : toast.kind == ToastKind.task-archived ? @tr("Task archived")
         : toast.kind == ToastKind.note-deleted ? @tr("Note deleted")
         : toast.kind == ToastKind.project-removed ? @tr("Project removed")
