@@ -1,6 +1,6 @@
 // The boundary between the interface and Rust: `State` flows in, `Actions` flow out.
 
-export struct ProjectRow { id: int, name: string, root: string, initial: string }
+export struct ProjectRow { id: int, name: string, root: string, initial: string, tasks: int }
 // Nothing belongs to an `empty` area, so it can be removed.
 export struct AreaRow { name: string, hue: int, open: int, empty: bool }
 export struct CardRow {
@@ -36,6 +36,8 @@ export global State {
     in property <int> theme;
     // The project used last comes first.
     in property <[ProjectRow]> projects;
+    // Also those that were taken off the lists.
+    in property <[ProjectRow]> all-projects;
     // The first of them, as many as a menu should offer.
     in property <[ProjectRow]> recent-projects;
     // 0 on the start screen.
@@ -89,6 +91,7 @@ export global Actions {
     callback open-project(int);
     callback choose-folder();
     callback close-project();
+    // With all its data.
     callback remove-project(int);
     // Takes a project off the lists and changes nothing else.
     callback hide-project(int);

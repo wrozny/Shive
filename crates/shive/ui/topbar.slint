@@ -152,7 +152,7 @@ component ProjectMenu inherits MenuBase {
 
     property <int> recent: State.recent-projects.length;
     property <bool> more: State.projects.length > root.recent;
-    rows: 7;
+    rows: 6;
     side-opener: 1;
     side-rows: root.recent + (root.more ? 1 : 0);
 
@@ -197,15 +197,9 @@ component ProjectMenu inherits MenuBase {
             icon: @image-url("icons/copy.svg");
             chosen => { root.copy-command(); }
         }
-        MenuItem {
-            index: 5;
-            label: @tr("Remove this project from Shive");
-            icon: @image-url("icons/trash.svg");
-            chosen => { Actions.remove-project(State.project-id); }
-        }
         MenuSeparator { }
         MenuItem {
-            index: 6;
+            index: 5;
             label: @tr("Settings");
             icon: @image-url("icons/settings.svg");
             chosen => { root.open-dialog(DialogKind.settings); }

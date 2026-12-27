@@ -24,9 +24,6 @@ msgstr "Przywróć"
 msgid "Close window"
 msgstr "Zamknij okno"
 
-msgid "Remove this project from Shive"
-msgstr "Usuń ten projekt z Shive"
-
 msgid "Project: {}"
 msgstr "Projekt: {}"
 
@@ -96,8 +93,8 @@ msgstr "Usunięto obszar"
 msgid "This area already exists"
 msgstr "Taki obszar już istnieje"
 
-msgid "Take off the list"
-msgstr "Usuń z listy"
+msgid "Take off the list, tasks stay"
+msgstr "Zdejmij z listy, zadania zostają"
 
 msgid "Taken off the list"
 msgstr "Usunięto z listy"
@@ -296,3 +293,39 @@ msgstr "Własna odpowiedź"
 
 msgid "Something else…"
 msgstr "Coś innego…"
+
+msgid "{} – its tasks stay."
+msgstr "{} – zadania zostają."
+
+msgid "Danger"
+msgstr "Niebezpieczne"
+
+msgid "Delete a project with all its data from Shive"
+msgstr "Usuwanie projektu ze wszystkimi danymi z Shive"
+
+msgid "There are no projects."
+msgstr "Nie ma żadnych projektów."
+
+msgid "Projects"
+msgstr "Projekty"
+
+msgid "Delete…"
+msgstr "Usuń…"
+
+msgid "Delete this project?"
+msgstr "Usunąć ten projekt?"
+
+msgid "Confirming deletes all data of this project in Shive: tasks, notes and everything agents wrote about it. The folder on the disk and its files stay as they are."
+msgstr "Potwierdzenie usunie wszystkie dane tego projektu w Shive: zadania, notatki i wszystko, co zapisali o nim agenci. Folder na dysku i jego pliki zostają bez zmian."
+
+msgid "{} · tasks: {}"
+msgstr "{} · zadania: {}"
+
+msgid "Cancel"
+msgstr "Anuluj"
+
+msgid "Confirm"
+msgstr "Potwierdź"
+
+msgid "Confirm ({})"
+msgstr "Potwierdź ({})"

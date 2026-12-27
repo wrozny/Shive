@@ -156,6 +156,8 @@ pub struct Project {
     pub overview: String,
     /// The owner took it off the lists of the window.
     pub hidden: bool,
+    /// How many tasks it has, in all states.
+    pub tasks: i64,
 }
 
 /// A task as a list shows it: everything except the long texts.

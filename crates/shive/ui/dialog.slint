@@ -1,5 +1,5 @@
 import { Theme, Focus } from "theme.slint";
-import { Heading, IconButton } from "controls.slint";
+import { Heading, IconButton, Label, Muted, TextButton } from "controls.slint";
 
 export enum DialogKind { none, settings, projects, archive }
 
@@ -58,6 +58,57 @@ export component Dialog inherits PopupWindow {
                 }
             }
             @children
+        }
+    }
+}
+
+// Asks before something that is hard to get back. The answer can only be given once there was
+// time to read the question.
+export component ConfirmDialog inherits Dialog {
+    in property <string> text;
+    // What it is about.
+    in property <string> subject;
+    in property <string> detail;
+    // Has to close the dialog as its last step, because nothing runs in a closed one.
+    callback confirmed();
+
+    property <int> wait: 5;
+    Timer {
+        interval: 1s;
+        running: root.wait > 0;
+        triggered => { root.wait -= 1; }
+    }
+
+    Label {
+        text: root.text;
+        wrap: word-wrap;
+    }
+    VerticalLayout {
+        spacing: 2px;
+        Heading {
+            text: root.subject;
+            overflow: elide;
+        }
+        Muted {
+            text: root.detail;
+            overflow: elide;
+        }
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        TextButton {
+            label: @tr("Cancel");
+            clicked => { root.close(); }
+        }
+        TextButton {
+            // Room for the countdown, so that nothing moves when it ends.
+            min-width: 112px;
+            label: root.wait > 0 ? @tr("Confirm ({})", root.wait) : @tr("Confirm");
+            enabled: root.wait == 0;
+            main: true;
+            danger: true;
+            clicked => { root.confirmed(); }
         }
     }
 }

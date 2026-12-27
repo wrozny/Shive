@@ -900,9 +900,10 @@ def window_projects(env):
     top = lambda name: window.wait(lambda: window.all(name, "Button")[0])["absolutePosition"]["y"]
     assert top("Beta") < top("Alpha"), "the project used last comes first"
     before = agent.call("brief")
-    remove = min(window.all("Take off the list", "Button"), key=lambda e: abs(e["absolutePosition"]["y"] - top("Alpha")))
+    remove = min(window.all("Take off the list, tasks stay", "Button"), key=lambda e: abs(e["absolutePosition"]["y"] - top("Alpha")))
     window.tool("click_element", elementHandle=remove["handle"])
     window.hides("Alpha", "Button")
+    assert window.all("Taken off the list")[0]["accessibleDescription"] == "Alpha – its tasks stay."
     assert agent.call("brief") == before
     window.click("Undo")
     window.shows("Recent projects", "List")
@@ -1000,11 +1001,11 @@ def window_hide_project(env):
     window.click("Project: Gamma")
     window.click("Recent projects")
     window.shows("Alpha", "Button")
-    window.wait(lambda: len(window.all("Take off the list", "Button")) == 2)
+    window.wait(lambda: len(window.all("Take off the list, tasks stay", "Button")) == 2)
 
     def press(name):
         row = window.all(name, "Button")[0]["absolutePosition"]["y"]
-        cross = min(window.all("Take off the list", "Button"), key=lambda e: abs(e["absolutePosition"]["y"] - row))
+        cross = min(window.all("Take off the list, tasks stay", "Button"), key=lambda e: abs(e["absolutePosition"]["y"] - row))
         window.tool("click_element", elementHandle=cross["handle"])
         window.hides(name, "Button")
 
@@ -1013,7 +1014,7 @@ def window_hide_project(env):
     window.shows("Beta", "Button")
     window.shows("Gamma", "Button")
     press("Beta")
-    window.hides("Take off the list")
+    window.hides("Take off the list, tasks stay")
     window.key(window.ESCAPE)
     window.hides("Settings", "Button")
     plan(agents["Alpha"], "More")
@@ -1056,8 +1057,8 @@ def window_settings(env):
     window.shows("Personalization", "Button")
     window.hides("Settings", "Button")
     assert len(window.tool("list_windows")["windowHandles"]) == 1
-    # Close, Personalization, Language, Theme, and round to Language again.
-    for _ in range(7):
+    # Close, Personalization, Danger, Language, Theme, and round to Language again.
+    for _ in range(9):
         window.key(window.TAB)
     window.key(window.RETURN)
     window.shows("Polski", "Button")
@@ -1120,20 +1121,66 @@ def window_theme(env):
 
 
 @case
-def window_remove_open_project(env):
-    """desktop-app / Projects: removing the open project leads to the start screen and back.
+def window_delete_project(env):
+    """desktop-app / Deleting a project: only the settings offer it, after a question that cannot be answered at once.
 
-    Steps: choose "Remove this project from Shive" in the project menu, then Undo.
-    Expected: the start screen without the project, then its board again.
+    Steps: with one project open and one taken off the lists look into the project menu; open
+    "Danger" in the settings; press "Delete…" of the open project; press "Confirm" at once; cancel;
+    ask again, wait five seconds and confirm; undo; delete the project that is not on the lists.
+    Expected: the menu has no such row; the question names the project and its tasks, is inside the
+    window and counts down; before the end nothing happens, and it counts anew the second time;
+    then both dialogs are gone and the start screen is shown; Undo brings the board back.
     """
-    plan(env.agent(env.folder("Only")), "Kept")
+    other = env.agent(env.folder("Other"))
+    plan(other, "Old one")
+    folder = env.folder("Only")
+    agent = env.agent(folder)
+    plan(agent, "Kept", "Too")
     window = env.window()
     window.click("Project: Only")
-    window.click("Remove this project from Shive")
+    window.click("Recent projects")
+    window.click("Take off the list, tasks stay")
+    window.shows("Settings", "Button")
+    window.hides("Remove this project from Shive")
+
+    def ask(name):
+        window.click("Danger")
+        window.shows("Projects", "List")
+        row = window.wait(lambda: window.all(name)[-1])["absolutePosition"]["y"]
+        button = min(window.all("Delete…", "Button"), key=lambda e: abs(e["absolutePosition"]["y"] - row))
+        window.tool("click_element", elementHandle=button["handle"])
+        window.shows("Delete this project?", "Groupbox")
+
+    window.click("Settings")
+    ask("Only")
+    assert len(window.tool("list_windows")["windowHandles"]) == 1
+    window.shows(f"{folder} · tasks: 2")
+    window.click("Confirm (5)")
+    window.shows("Confirm (3)")
+    window.shows("Delete this project?", "Groupbox")
+    window.click("Cancel")
+    window.hides("Delete this project?", "Groupbox")
+    window.shows("Settings", "Groupbox")
+    assert "Kept" in agent.call("brief")
+
+    ask("Only")
+    window.shows("Confirm (5)")
+    window.click("Confirm", "Button")
     window.shows("Choose a project or connect an agent")
-    window.hides("Only", "Button")
-    window.click("Undo")
+    window.hides("Settings", "Groupbox")
+    window.hides("Delete this project?", "Groupbox")
+    window.wait(lambda: "Kept" not in agent.call("brief"))
+    undo = max(window.all("Undo", "Button"), key=lambda e: e["absolutePosition"]["y"])
+    window.tool("click_element", elementHandle=undo["handle"])
     window.shows("Kept", "Button", within="To do")
+
+    window.click("Project: Only")
+    window.click("Settings")
+    ask("Other")
+    window.click("Confirm", "Button")
+    window.shows("Project removed")
+    window.shows("Kept", "Button", within="To do")
+    window.wait(lambda: "Old one" not in other.call("brief"))
 
 
 @case

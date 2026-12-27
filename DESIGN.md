@@ -9,7 +9,7 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 - The panel always shows context: the selected task, or the project when nothing is selected.
 - Layout and hierarchy explain the screen. No secondary labels or descriptions where position and contrast are enough. An option that other apps do not have gets an `InfoButton` beside it instead of a description.
 - The most frequent actions need the fewest steps: adding a task is one click or `Ctrl+N`, a title and Enter; accepting one is a single click.
-- Prefer Undo over asking. Nothing the owner can do needs a confirmation, because everything can be reversed.
+- Prefer Undo over asking. The one exception is deleting a project with all its data: it is only in the red tab *Danger* of the settings and has to be confirmed.
 
 ## Optimistic UI
 
@@ -63,7 +63,7 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 ### Colour
 
 - The app follows the light or dark mode of Windows unless the owner chooses one in the settings.
-- The chrome is monochrome. Colours come only from `Theme`: red for errors and for questions to the owner, yellow for tasks that came back and were already worked on, blue for information. The Windows accent colour is not used.
+- The chrome is monochrome. Colours come only from `Theme`: red for errors, for questions to the owner and for what destroys data, yellow for tasks that came back and were already worked on, blue for information. The Windows accent colour is not used.
 - Areas are content and may be colourful. The colour is never the only carrier of information: the name stands next to the dot.
 - Text has a contrast of at least 4.5:1 on its surface.
 
@@ -93,10 +93,11 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 
 ### Dialogs
 
-- A dialog is a `Dialog` from `dialog.slint`: a card above the dimmed board, inside the window, never a window of its own. The top bar is not dimmed.
+- Everything opens inside the main window. A dialog is a `Dialog` from `dialog.slint`: a card above the dimmed board, never a window of its own. The top bar is not dimmed. Only the folder picker belongs to Windows.
 - One choice out of several is a `Select` from `select.slint`: a field that opens a list of its own width.
 - The settings are grouped in tabs on the left. A tab exists only when it has settings.
 - A dialog has a title and a close button. Esc and a click beside the card close it as well. There is no *OK*: every choice applies at once.
+- What destroys data is red and asks with a `ConfirmDialog`. It says what is lost and what stays, names the object, and offers *Cancel* and *Confirm*, which can be pressed after five seconds.
 - The keyboard stays within an open dialog. Afterwards the board is as it was.
 
 ### New cards

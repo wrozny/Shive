@@ -36,8 +36,18 @@ fn card(r: &Row) -> rusqlite::Result<Card> {
     })
 }
 
+const PROJECT: &str = "p.id, p.name, p.root, p.overview, p.hidden, \
+    (SELECT count(*) FROM task t WHERE t.project_id = p.id AND t.deleted_at IS NULL)";
+
 fn project(r: &Row) -> rusqlite::Result<Project> {
-    Ok(Project { id: r.get(0)?, name: r.get(1)?, root: r.get(2)?, overview: r.get(3)?, hidden: r.get(4)? })
+    Ok(Project {
+        id: r.get(0)?,
+        name: r.get(1)?,
+        root: r.get(2)?,
+        overview: r.get(3)?,
+        hidden: r.get(4)?,
+        tasks: r.get(5)?,
+    })
 }
 
 fn rule<T>(text: impl Into<String>) -> Result<T> {
@@ -131,10 +141,10 @@ impl Store {
 
     /// All projects, the one used last first. A project counts as used when it is added.
     pub fn projects(&self) -> Result<Vec<Project>> {
-        let mut q = self.db.prepare_cached(
-            "SELECT id, name, root, overview, hidden FROM project WHERE deleted_at IS NULL \
-             ORDER BY max(opened_at, created_at * 1000) DESC, id DESC",
-        )?;
+        let mut q = self.db.prepare_cached(&format!(
+            "SELECT {PROJECT} FROM project p WHERE p.deleted_at IS NULL \
+             ORDER BY max(p.opened_at, p.created_at * 1000) DESC, p.id DESC"
+        ))?;
         Ok(q.query_map([], project)?.collect::<rusqlite::Result<_>>()?)
     }
 
@@ -623,8 +633,8 @@ fn missing<T>(id: i64) -> Result<T> {
 }
 
 fn find_root(db: &Connection, root: &Path) -> Result<Option<Project>> {
-    let sql = "SELECT id, name, root, overview, hidden FROM project WHERE root = ? AND deleted_at IS NULL";
-    Ok(db.query_row(sql, [root.to_string_lossy()], project).optional()?)
+    let sql = format!("SELECT {PROJECT} FROM project p WHERE p.root = ? AND p.deleted_at IS NULL");
+    Ok(db.query_row(&sql, [root.to_string_lossy()], project).optional()?)
 }
 
 fn load_task(db: &Connection, id: i64) -> Result<Task> {

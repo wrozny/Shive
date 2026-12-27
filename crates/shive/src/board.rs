@@ -35,6 +35,7 @@ struct Toast {
 /// card does not rebuild the others.
 #[derive(Default)]
 struct Rows {
+    all_projects: Rc<VecModel<ProjectRow>>,
     projects: Rc<VecModel<ProjectRow>>,
     recent_projects: Rc<VecModel<ProjectRow>>,
     areas: Rc<VecModel<AreaRow>>,
@@ -65,6 +66,7 @@ impl Board {
     pub fn new(app: &App, worker: Worker) -> Board {
         let rows = Rows::default();
         let state = app.global::<State>();
+        state.set_all_projects(model(&rows.all_projects));
         state.set_projects(model(&rows.projects));
         state.set_recent_projects(model(&rows.recent_projects));
         state.set_areas(model(&rows.areas));
@@ -544,6 +546,7 @@ impl Board {
         }
         state.set_area(self.area.as_str().into());
         update_areas(&self.rows.areas, areas);
+        update(&self.rows.all_projects, shown.projects.iter().map(project_row).collect());
         let projects = || shown.projects.iter().filter(|p| !p.hidden).map(project_row);
         update(&self.rows.projects, projects().collect());
         update(&self.rows.recent_projects, projects().take(RECENT).collect());
@@ -674,6 +677,7 @@ fn project_row(project: &Project) -> ProjectRow {
         id: project.id as i32,
         name: project.name.as_str().into(),
         root: project.root.as_str().into(),
+        tasks: project.tasks as i32,
         initial: project.name.chars().take(1).flat_map(char::to_uppercase).collect::<String>().into(),
     }
 }

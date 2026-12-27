@@ -6,6 +6,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 ![Dark theme](images/board-dark.png)
 ![Start screen](images/start-light.png)
 ![Settings](images/settings-light.png)
+![Deleting a project](images/delete-project-light.png)
 ![Archived tasks](images/archive-light.png)
 ![Questions of an agent](images/questions-light.png)
 ![A task that is not handed over yet](images/hand-over-light.png)
@@ -36,9 +37,10 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 
 - **Start** – pulsing placeholder cards until the board is read, usually for less than a frame.
 - **Start screen** – logo, *Open project…*, *Copy agent command*, the recent projects with their folders, and *Settings*. The first project an agent adds opens by itself; later ones only join the list.
-- **Project menu** – *Open project…*, *Recent projects*, *Close project*, *Archived tasks*, *Copy agent command*, *Remove this project from Shive*, *Settings*.
+- **Project menu** – *Open project…*, *Recent projects*, *Close project*, *Archived tasks*, *Copy agent command*, *Settings*.
 - **Recent projects** – list beside the project menu: the ten projects used last, and *More projects…* when there are more, which opens the list of all of them as a dialog. Opens by pointing or clicking.
-- **Settings** – dialog with the tab *Personalization*: language, and theme (*Same as Windows*, *Light*, *Dark*).
+- **Settings** – dialog with two tabs. *Personalization*: language, and theme (*Same as Windows*, *Light*, *Dark*). *Danger*, in red: all projects, also those taken off the lists, each with *Delete…*.
+- **Delete this project?** – dialog above the settings: what is deleted and what stays, the project with its folder and number of tasks, *Cancel* and *Confirm*, which counts down five seconds first.
 - **Archived tasks** – dialog with the archived tasks of the project, the latest first. A click opens one in the panel, the arrow brings it back.
 - **Card menu** – *Move to* with the four columns, *Priority*, *Area* with all areas, *Archive* in *Done*, *Delete task*.
 - **Project panel** – name and folder, standing notes for agents, overview, one digest per area.
@@ -74,8 +76,8 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 | Archive a task | Panel or right-click in *Done*; *Undo* in the toast. Happens by itself after 24 hours in *Done* |
 | Look into the archive | Project menu → *Archived tasks* |
 | Delete | Right-click or panel; *Undo* in the toast. Removed for good after a week |
-| Take a project off the lists | × beside it, wherever projects are listed; *Undo* in the toast. Nothing is deleted, and opening its folder brings it back |
-| Remove a project with its data | Project menu; *Undo* in the toast |
+| Take a project off the lists | × beside it, wherever projects are listed; *Undo* in the toast. Its tasks stay, and opening its folder brings it back |
+| Delete a project with its data | *Settings* → *Danger* → *Delete…*, then *Confirm*; *Undo* in the toast right afterwards |
 | Change the language | *Settings*, the last row of the project menu and a button on the start screen |
 | Change the theme | *Settings* → *Theme* |
 | Close a dialog | `Esc`, ×, or a click beside it |
@@ -108,7 +110,8 @@ An area takes one of twelve hues, derived from its name. If an alphabetically ea
 | Hand over to agent / Not handed over yet / An agent has already worked on this | Przekaż agentowi / Jeszcze nie przekazane / Agent już nad tym pracował |
 | Open project… / Close project | Otwórz projekt… / Zamknij projekt |
 | Recent projects / More projects… | Ostatnie projekty / Więcej projektów… |
-| Settings / Personalization | Ustawienia / Personalizacja |
+| Settings / Personalization / Danger | Ustawienia / Personalizacja / Niebezpieczne |
+| Delete… / Cancel / Confirm | Usuń… / Anuluj / Potwierdź |
 | Theme: Same as Windows / Light / Dark | Motyw: Jak w systemie Windows / Jasny / Ciemny |
 
 The first start takes the language of Windows, or English when there is no translation, and remembers it. Translations are gettext files in `crates/shive/lang`; a new language needs its file and a line in `language.rs`. For tests `SHIVE_LANG` replaces the language of Windows.
