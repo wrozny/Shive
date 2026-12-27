@@ -14,8 +14,8 @@ A button above *To do* and `Ctrl+N` SHALL add an empty task to the selected area
 ### Requirement: New cards are animated
 A card that is new on the shown board SHALL move into its place visibly while the cards below glide down.
 
-#### Scenario: Agent adds a task
-- **WHEN** an agent adds an important task while the board is shown
+#### Scenario: Deleted task comes back
+- **WHEN** the owner deletes the first task and undoes it
 - **THEN** its card appears above the others, which glide down
 
 ## MODIFIED Requirements

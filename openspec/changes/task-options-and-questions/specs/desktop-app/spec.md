@@ -1,11 +1,11 @@
 ## ADDED Requirements
 
 ### Requirement: Task options
-The panel of a task SHALL offer its priority and the marks *I'm not sure about this* and *Remember this*. Beside each mark a button SHALL explain it, by pointing at it and by pressing it. A card SHALL show a high or low priority. The card menu SHALL offer the priority as well.
+The panel of a task SHALL offer its priority and the marks *I'm not sure about this* and *Remember this*. Beside each of them a button SHALL explain it, by pointing at it and by pressing it. A card SHALL show a priority other than the normal one. The card menu SHALL offer the priority as well.
 
 #### Scenario: Important task
-- **WHEN** the owner chooses *High* for the last card of *To do*
-- **THEN** the card moves to the top and is marked, and agents see it first
+- **WHEN** the owner chooses *Urgent* for the last card of *To do*
+- **THEN** the card is marked and stays where it is
 
 #### Scenario: Explanation
 - **WHEN** the owner presses the button beside *Remember this*

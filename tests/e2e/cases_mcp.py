@@ -171,29 +171,33 @@ def mcp_context(env):
 
 @case
 def mcp_priority(env):
-    """board / Priority: the queue is sorted by priority, and a moved task takes one that fits.
+    """board / Priority, agent-mcp / Most urgent first: the priority says when, the place on the board stays.
 
-    Steps: add low, normal and high tasks; raise the last normal one; put the low one first;
-    send a made-up priority.
-    Expected: brief lists high before normal before low; a raised task goes to the end of the high
-    ones; the low one stays first and is high now; the made-up one is refused.
+    Steps: add a task of every priority in reverse order; make the last normal one urgent; put the
+    one for whenever before the urgent one; make all of them normal; send a made-up priority.
+    Expected: brief lists urgent before normal before whenever, equal ones as on the board; being put
+    first changes no priority; without priorities the order is the one of the board.
     """
     agent = env.agent(env.folder("Prio"))
-    levels = [("L", "low"), ("A", "normal"), ("B", "normal"), ("H", "high")]
+    levels = [("W", "whenever"), ("A", "normal"), ("B", "normal"), ("U", "urgent")]
     agent.call("add_tasks", tasks=[{"title": t, "body": "", "area": "x", "priority": p} for t, p in levels])
-    low, a, b, high = range(1, 5)
+    later, a, b, urgent = range(1, 5)
 
     def queue():
         lines = agent.call("brief").split("## Next\n")[1].split("\n\n")[0].splitlines()
         return [line.replace(" [x] ", " ") for line in lines]
 
-    assert queue() == [f"#{high} H (high)", f"#{a} A", f"#{b} B", f"#{low} L (low)"], queue()
-    agent.call("update_task", id=b, priority="high")
-    assert queue() == [f"#{high} H (high)", f"#{b} B (high)", f"#{a} A", f"#{low} L (low)"], queue()
-    agent.call("update_task", id=low, before=high)
-    assert queue() == [f"#{low} L (high)", f"#{high} H (high)", f"#{b} B (high)", f"#{a} A"], queue()
-    assert "high, normal or low" in agent.refused("update_task", id=a, priority="urgent")
-    assert "(todo, high priority)" in agent.call("get_task", id=low)
+    assert queue() == [f"#{urgent} U (urgent)", f"#{a} A", f"#{b} B", f"#{later} W (whenever)"], queue()
+    agent.call("update_task", id=b, priority="urgent")
+    assert queue() == [f"#{b} B (urgent)", f"#{urgent} U (urgent)", f"#{a} A", f"#{later} W (whenever)"], queue()
+    agent.call("update_task", id=later, before=urgent)
+    assert queue()[-1] == f"#{later} W (whenever)", queue()
+    assert "(todo, whenever)" in agent.call("get_task", id=later)
+    assert "urgent, normal or whenever" in agent.refused("update_task", id=a, priority="high")
+    for task in (later, b, urgent):
+        agent.call("update_task", id=task, priority="normal")
+    assert queue() == [f"#{a} A", f"#{b} B", f"#{later} W", f"#{urgent} U"], queue()
+
 
 
 @case
@@ -250,9 +254,31 @@ def mcp_upgrade(env):
     board.close()
     agent = env.agent(folder)
     assert "## Next\n#1 [core] Kept\n" in agent.call("brief")
-    agent.call("update_task", id=1, priority="low")
+    agent.call("update_task", id=1, priority="whenever")
     agent.call("ask_owner", id=1, proposal="P", questions=[{"question": "Q", "options": ["1", "2"]}])
     assert "Q" in agent.call("get_task", id=1)
+
+
+@case
+def mcp_upgrade_order(env):
+    """board / Priority: cards stay where they were when a board that was sorted by priority is upgraded.
+
+    Steps: turn the board into one of the version before, with priorities against its positions; open
+    it; make all tasks normal.
+    Expected: the tasks are in the order in which the older version showed them.
+    """
+    folder = env.folder("Sorted")
+    plan(env.agent(folder), "Later", "First", "Second", "Now")
+    board = sqlite3.connect(env.home / "shive.db", isolation_level=None)
+    board.execute("UPDATE task SET priority = CASE title WHEN 'Later' THEN -1 WHEN 'Now' THEN 1 ELSE 0 END")
+    # The version before the one that stopped sorting.
+    board.execute("PRAGMA user_version = 8")
+    board.close()
+    agent = env.agent(folder)
+    for task in (1, 4):
+        agent.call("update_task", id=task, priority="normal")
+    queue = agent.call("brief").split("## Next\n")[1]
+    assert queue.startswith("#4 [core] Now\n#2 [core] First\n#3 [core] Second\n#1 [core] Later"), queue
 
 
 @case

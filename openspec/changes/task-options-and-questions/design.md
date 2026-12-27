@@ -2,12 +2,7 @@
 
 ## Priority and order
 
-*To do* is sorted by priority, then by position. The order on the screen is the order for agents. A card that is dropped, or put before another one by an agent, takes the nearest priority that fits its new neighbours. So a card stays where it is dropped, and moving a task to the very top means that it matters most.
-
-- Rejected: keeping the priority and moving the card back into its group. What is on the screen before a drop has to stay after it.
-- Rejected: priority as a mark without any effect on the order. Agents would follow a different order from the one the owner sees.
-
-Window and storage have to agree on where a card lands, because the window shows the result before it is written. Both call `landing` in `shive-core`.
+Replaced by the change `priority-for-agents`.
 
 ## Questions
 

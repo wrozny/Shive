@@ -61,7 +61,7 @@ pub fn task(task: &Task, notes: &[Note]) -> String {
     let card = &task.card;
     let mut out = format!("#{} [{}] {} ({}", card.id, card.area, card.title, card.status.as_str());
     if card.priority != Priority::Normal {
-        let _ = write!(out, ", {} priority", card.priority.as_str());
+        let _ = write!(out, ", {}", card.priority.as_str());
     }
     out += ")\n";
     section(&mut out, "", &task.body);
@@ -143,12 +143,15 @@ pub fn hits(cards: &[Card]) -> String {
     out
 }
 
-/// Tasks that still need somebody: in progress, waiting for an answer, queued in board order.
+/// Tasks that still need somebody: in progress, waiting for an answer, and the queue in the
+/// order in which agents take it: the most urgent first, equal ones as on the board.
 fn work(cards: &[Card], limit: usize) -> String {
     let pick = |wanted: fn(&Card) -> bool| cards.iter().filter(|c| wanted(c)).collect::<Vec<_>>();
+    let mut queue = pick(|c| c.status == Status::Todo && !c.asks());
+    queue.sort_by_key(|c| std::cmp::Reverse(c.priority));
     list("In progress", &pick(|c| c.status == Status::Doing && !c.asks()), limit, false)
         + &list("Waiting for the owner's answer, do not start", &pick(Card::asks), limit, false)
-        + &list("Next", &pick(|c| c.status == Status::Todo && !c.asks()), limit, false)
+        + &list("Next", &queue, limit, false)
 }
 
 /// Results that no digest contains yet, newest first.

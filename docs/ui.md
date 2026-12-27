@@ -42,12 +42,12 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 - **Archived tasks** – dialog with the archived tasks of the project, the latest first. A click opens one in the panel, the arrow brings it back.
 - **Card menu** – *Move to* with the four columns, *Priority*, *Area* with all areas, *Archive* in *Done*, *Delete task*.
 - **Project panel** – name and folder, standing notes for agents, overview, one digest per area.
-- **Task panel** – area, number, delete, close; title; *Accept* and *Send back* for finished tasks, *Archive* or *Bring back* for accepted ones; priority and the marks *I'm not sure about this* and *Remember this*, each with an explanation; questions with their answers; outcome and files written by the agent; description; notes.
+- **Task panel** – area, number, delete, close; title; *Accept* and *Send back* for finished tasks, *Archive* or *Bring back* for accepted ones; priority (*Urgent*, *Normal*, *Whenever*) and the marks *I'm not sure about this* and *Remember this*, each with an explanation; questions with their answers; outcome and files written by the agent; description; notes.
 - **With the owner** – a new task, and one that comes back to *To do* from *To review* or *Done*. Agents do not see it. *Hand over to agent* floats in the bottom right corner of the panel once the task has a title and no open question; toasts stay above it.
 - **Draft** – a task without a title: *Untitled* in muted text. Without any text it disappears when it is left.
 - **Note** – a field that shows its frame when pointed at; *Agent* above a note written by one. The six dots on the right are its handle, the × deletes it.
-- **Waiting for an answer** – the notes with the proposal move above the questions, *Accept* and *Send back* are gone. The last answer sends the task to the top of its priority in *To do*, where the answers can still be changed. Once an agent works on it they are plain text.
-- **Card** – title in at most two lines, area with its dot, double arrow up for high and arrow down for low priority, red triangle while a question is open, pencil while it is not handed over, yellow triangle once it is back with the agents, number of notes, task number.
+- **Waiting for an answer** – the notes with the proposal move above the questions, *Accept* and *Send back* are gone. The last answer sends the task to the top of *To do*, where the answers can still be changed. Once an agent works on it they are plain text.
+- **Card** – title in at most two lines, area with its dot, double arrow up for urgent and arrow down for whenever, red triangle while a question is open, pencil while it is not handed over, yellow triangle once it is back with the agents, number of notes, task number.
 
 ## Actions
 
@@ -58,7 +58,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 | Open or change the project | Project menu → *Open project…* or *Recent projects*, or the list on the start screen |
 | Close the project | Project menu → *Close project*. The next start shows the start screen as well |
 | Move or reorder | Drag, or right-click → a column |
-| Change the priority | Panel, or right-click → *Priority*. A card dropped among others in *To do* takes a priority that fits there |
+| Change the priority | Panel, or right-click → *Priority*. The card stays in its place |
 | Answer an agent | Click an option, or type an own answer and press Ctrl+Enter |
 | Change the area | Right-click → an area, or the list at the top of the panel |
 | Add an area | *+* behind the areas, a name, Enter |
@@ -81,7 +81,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 | Close a dialog | `Esc`, ×, or a click beside it |
 | Connect an agent | *Copy agent command* in the project menu or on the start screen |
 
-*To do* is ordered by priority and within it by hand; agents take the first card. *Done* is ordered by itself, newest first.
+*To do* is ordered by hand. A new task goes to its end, one that comes back to its top. Agents take the most urgent task first and among equal ones the upper one. *Done* is ordered by itself, newest first.
 
 ## Tokens
 
@@ -101,7 +101,7 @@ An area takes one of twelve hues, derived from its name. If an alphabetically ea
 | Keep in mind, always | Zasady dla agentów |
 | Area / Add area / Remove area | Obszar / Dodaj obszar / Usuń obszar |
 | Overview | Opis projektu |
-| Priority: High / Normal / Low | Priorytet: Wysoki / Zwykły / Niski |
+| Priority: Urgent / Normal / Whenever | Priorytet: Pilne / Zwykłe / Przy okazji |
 | I'm not sure about this / Remember this | Mam wątpliwości / Zapamiętaj to |
 | Questions for you / Your own answer | Pytania do Ciebie / Własna odpowiedź |
 | Waiting for your answer | Czeka na Twoją odpowiedź |

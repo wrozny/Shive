@@ -87,6 +87,13 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE task ADD COLUMN handed INTEGER NOT NULL DEFAULT 1;
     UPDATE task SET handed = 0 WHERE title = '';
 ",
+    // The queue used to be sorted by priority. Its cards stay where they were seen last.
+    "
+    UPDATE task SET position = queue.place FROM (
+        SELECT id, row_number() OVER (PARTITION BY project_id ORDER BY priority DESC, position, id) AS place
+        FROM task WHERE status NOT IN ('doing', 'review', 'done')
+    ) AS queue WHERE queue.id = task.id;
+",
 ];
 
 pub fn upgrade(db: &mut Connection) -> rusqlite::Result<()> {

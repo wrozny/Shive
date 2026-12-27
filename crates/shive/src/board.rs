@@ -297,24 +297,19 @@ impl Board {
         let Some(cards) = self.shown.as_mut().map(|s| &mut s.cards) else { return };
         let Some(from) = cards.iter().position(|c| c.id == id) else { return };
         let mut card = cards.remove(from);
-        let column: Vec<(i64, Priority)> =
-            cards.iter().filter(|c| c.status == status).map(|c| (c.id, c.priority)).collect();
-        let (place, priority) = landing(&column, &card, status, spot);
+        let column: Vec<i64> = cards.iter().filter(|c| c.status == status).map(|c| c.id).collect();
+        let place = landing(&column, &card, status, spot);
         card.handed = card.handed_in(status);
-        (card.status, card.priority) = (status, priority);
+        card.status = status;
         card.archived_at = card.archived_at.filter(|_| status == Status::Done);
-        let next = column.get(place).and_then(|(next, _)| cards.iter().position(|c| c.id == *next));
+        let next = column.get(place).and_then(|next| cards.iter().position(|c| c.id == *next));
         cards.insert(next.unwrap_or(cards.len()), card);
         self.render();
     }
 
     pub fn set_priority(&mut self, id: i64, place: usize) {
         let priority = Priority::ALL[place];
-        let Some(card) = self.card(id).filter(|c| c.priority != priority) else { return };
-        card.priority = priority;
-        if card.status == Status::Todo {
-            self.show_at(id, Status::Todo, Spot::Natural);
-        }
+        self.card(id).into_iter().for_each(|c| c.priority = priority);
         self.render();
         self.edit(id, TaskEdit { priority: Some(priority), ..TaskEdit::default() });
     }
