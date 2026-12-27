@@ -3,6 +3,7 @@
 import base64
 import concurrent.futures
 import ctypes
+import http.client
 import json
 import os
 import pathlib
@@ -10,8 +11,8 @@ import random
 import socket
 import subprocess
 import tempfile
+import threading
 import time
-import urllib.request
 import zlib
 from ctypes import wintypes
 
@@ -250,9 +251,9 @@ class Window:
     TAB, UP, DOWN, LEFT, RIGHT, MENU = "\t", "\uf700", "\uf701", "\uf702", "\uf703", "\uf735"
 
     def __init__(self, env, visible, **variables):
-        port = free_port()
-        self.url = f"http://127.0.0.1:{port}/mcp"
-        extra = {"SLINT_MCP_PORT": str(port), **variables}
+        self._port = free_port()
+        self._connections = threading.local()
+        extra = {"SLINT_MCP_PORT": str(self._port), **variables}
         if not visible:
             extra["SLINT_BACKEND"] = "headless-software"
         self.process = env.spawn([str(GUI)], env=env.variables(**extra), stderr=subprocess.DEVNULL)
@@ -260,21 +261,40 @@ class Window:
         self.root = self.tool("get_window_properties", windowHandle=self.handle)["rootElementHandle"]
         self.wait(lambda: not self.all("Loading…"))
 
-    def tool(self, name, **arguments):
-        body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}}
-        headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
-        request = urllib.request.Request(self.url, json.dumps(body).encode(), headers)
-        # The test server loses a request once in a great while, although the window goes on
-        # answering others. Reading is repeated; an action is not, as it could happen twice.
-        reads = name.startswith(("get_", "list_", "query_"))
-        for attempt in range(5 if reads else 1):
+    def _connect(self):
+        """Opens a connection to the test server that is known to work.
+
+        On Windows the server now and then never notices what comes over a new connection, about
+        once in ten thousand. One that has answered keeps answering, so each thread stays with its own,
+        and a read goes first: unlike an action it can be repeated.
+        """
+        for attempt in range(5):
+            server = http.client.HTTPConnection("127.0.0.1", self._port, timeout=1)
             try:
-                with urllib.request.urlopen(request, timeout=2 if reads else 10) as response:
-                    result = json.loads(response.read())["result"]
-                break
-            except TimeoutError:
-                if not reads or attempt == 4:
+                self._ask(server, "list_windows", {})
+                server.sock.settimeout(10)
+                return server
+            except OSError as error:
+                server.close()
+                if attempt == 4 or not isinstance(error, TimeoutError):
                     raise
+
+    @staticmethod
+    def _ask(server, name, arguments):
+        body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}}
+        server.request("POST", "/mcp", json.dumps(body), {"Content-Type": "application/json"})
+        return json.loads(server.getresponse().read())["result"]
+
+    def tool(self, name, **arguments):
+        mine = self._connections
+        if not getattr(mine, "server", None):
+            mine.server = self._connect()
+        try:
+            result = self._ask(mine.server, name, arguments)
+        except OSError:
+            mine.server.close()
+            mine.server = None
+            raise
         if result.get("isError"):
             raise ToolError(result["content"][0]["text"])
         for part in result["content"]:
