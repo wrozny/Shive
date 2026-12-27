@@ -29,8 +29,21 @@ global Drag {
     in-out property <length> grab-x;
     in-out property <length> grab-y;
     in-out property <length> width;
+    // Whether the pointer has moved since the drag began.
+    in-out property <bool> moved;
     // After a drop the rows already are where the cards were shown, so nothing may glide.
     in-out property <bool> settled;
+
+    public function follow(x: length, y: length) {
+        if self.held && !self.moved {
+            // A press counts as a drag only after 10 px. Without them the card would jump.
+            self.grab-x += (x - self.pointer-x).clamp(-10px, 10px);
+            self.grab-y += (y - self.pointer-y).clamp(-10px, 10px);
+            self.moved = true;
+        }
+        self.pointer-x = x;
+        self.pointer-y = y;
+    }
 
     public function drop() {
         self.held = false;
@@ -203,7 +216,8 @@ component Card inherits Rectangle {
                 Drag.over = root.column;
                 Drag.slot = root.place;
                 Drag.origin-x = root.absolute-position.x;
-                Drag.origin-y = root.absolute-position.y;
+                // Without the shift, because the row already makes room for its own card.
+                Drag.origin-y = root.absolute-position.y - root.y;
                 Drag.gap-x = Drag.origin-x;
                 Drag.gap-y = Drag.origin-y;
                 Drag.grab-x = body.press-x;
@@ -211,6 +225,7 @@ component Card inherits Rectangle {
                 Drag.pointer-x = Drag.origin-x + Drag.grab-x;
                 Drag.pointer-y = Drag.origin-y + Drag.grab-y;
                 Drag.width = root.width;
+                Drag.moved = false;
                 Drag.landing = false;
                 Drag.settled = false;
                 Drag.held = true;
@@ -344,8 +359,7 @@ component Column inherits Rectangle {
     DropArea {
         enabled: !NoteDrag.held;
         can-drop(event) => {
-            Drag.pointer-x = self.absolute-position.x + event.position.x;
-            Drag.pointer-y = self.absolute-position.y + event.position.y;
+            Drag.follow(self.absolute-position.x + event.position.x, self.absolute-position.y + event.position.y);
             // The middle of the card decides. Done is ordered by itself: newest first.
             root.make-room(Drag.pointer-y - Drag.grab-y - area.absolute-position.y - list.content-y);
             DragAction.move
@@ -388,8 +402,7 @@ export component BoardView inherits Rectangle {
 // Follows the card outside the columns, where dropping it puts it back. Belongs behind them.
 export component DragTracker inherits DropArea {
     can-drop(event) => {
-        Drag.pointer-x = self.absolute-position.x + event.position.x;
-        Drag.pointer-y = self.absolute-position.y + event.position.y;
+        Drag.follow(self.absolute-position.x + event.position.x, self.absolute-position.y + event.position.y);
         Drag.over = -1;
         DragAction.move
     }
@@ -402,16 +415,11 @@ export component DragTracker inherits DropArea {
 // The card in the hand, above everything else.
 export component DragLayer inherits Rectangle {
     if Drag.held || Drag.landing: held := Rectangle {
-        property <length> hand-x: Drag.pointer-x - Drag.grab-x;
-        property <length> hand-y: Drag.pointer-y - Drag.grab-y;
-        // Close to the gap the card snaps into it.
-        property <bool> snapped: Drag.landing || (Drag.over >= 0
-            && abs(self.hand-x - Drag.gap-x) < 28px && abs(self.hand-y - Drag.gap-y) < 20px);
-
-        x: self.snapped ? Drag.gap-x : self.hand-x;
-        y: self.snapped ? Drag.gap-y : self.hand-y;
+        // In the hand it is always where the pointer is, and only after the drop it glides.
+        x: Drag.landing ? Drag.gap-x : Drag.pointer-x - Drag.grab-x;
+        y: Drag.landing ? Drag.gap-y : Drag.pointer-y - Drag.grab-y;
         animate x, y {
-            duration: self.snapped ? Theme.glide : 0ms;
+            duration: Drag.landing ? Theme.glide : 0ms;
             easing: ease-out;
         }
         width: Drag.width;
