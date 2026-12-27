@@ -45,7 +45,8 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 - **Settings** – dialog with two tabs. *Personalization*: language, and theme (*Same as Windows*, *Light*, *Dark*). *Danger*, in red: all projects, also those taken off the lists, each with *Delete…*.
 - **Delete this project?** – dialog above the settings: what is deleted and what stays, the project with its folder and number of tasks, *Cancel* and *Confirm*, which counts down five seconds first.
 - **Archived tasks** – dialog with the archived tasks of the project, the latest first. A click opens one in the panel, the arrow brings it back.
-- **Card menu** – *Move to* with the four columns, *Priority*, *Area* with all areas, *Archive* in *Done*, *Delete task*.
+- **Card menu** – *Move to* with the four columns, *Priority*, *Area* with all areas, *Archive* and *Archive all* in *Done*, *Delete task*.
+- **Menu of Done** – *Archive all*, on a right-click beside the cards while there are some.
 - **Project panel** – name and folder, standing notes for agents, overview, one digest per area.
 - **Task panel** – area, number, large view, delete, close; title; *Accept* and *Send back* for finished tasks, *Archive* or *Bring back* for accepted ones; priority (*Urgent*, *Normal*, *Whenever*) and the marks *I'm not sure about this* and *Remember this*, each with an explanation; questions with their answers; outcome and files written by the agent; description; notes.
 - **Large view** – the task of the panel in a dialog. In the head, which does not scroll: area, number, *Accept*, *Send back*, *Archive*, *Bring back* or *Hand over to agent*, delete, close; title; priority and marks. Below it two columns that scroll on their own: outcome, files and description on the left, questions and notes on the right. It stays open after a decision and closes when the task leaves the panel.
@@ -79,6 +80,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 | Edit a note | Click its text |
 | Move a note | Drag its handle, or click it for *Move up* and *Move down* |
 | Archive a task | Panel or right-click in *Done*; *Undo* in the toast. Happens by itself after 24 hours in *Done* |
+| Archive everything in *Done* | Right-click on the column or on one of its cards → *Archive all*. Takes what is shown, so an area or a search narrows it down; one *Undo* in the toast brings all of it back |
 | Look into the archive | Project menu → *Archived tasks* |
 | Delete | Right-click or panel; *Undo* in the toast. Removed for good after a week |
 | Take a project off the lists | × beside it, wherever projects are listed; *Undo* in the toast. Its tasks stay, and opening its folder brings it back |
@@ -103,7 +105,7 @@ An area takes one of twelve hues, derived from its name. If an alphabetically ea
 | To do / In progress / To review / Done | Do zrobienia / W toku / Do sprawdzenia / Gotowe |
 | Accept / Send back | Zatwierdź / Zwróć do poprawy |
 | New task / Untitled | Nowe zadanie / Bez tytułu |
-| Archive / Archived tasks / Bring back | Archiwizuj / Archiwum zadań / Przywróć na tablicę |
+| Archive / Archive all / Archived tasks / Bring back | Archiwizuj / Archiwizuj wszystko / Archiwum zadań / Przywróć na tablicę |
 | Open large view | Otwórz duży widok |
 | Outcome | Wynik |
 | Keep in mind, always | Zasady dla agentów |

@@ -739,6 +739,84 @@ def window_archive(env):
 
 
 @case
+def window_archive_all(env):
+    """desktop-app / Clearing Done: everything shown in Done goes to the archive at once and comes back at once.
+
+    Steps: right-click the empty Done and another column; accept three tasks of two areas; type a
+    description and click below the cards; choose an area and archive all from the heading, undo;
+    archive all below the cards without an area, undo; do it with the keyboard from the menu of a card.
+    Expected: only Done offers it, and only with cards; the click saves the text; with an area the
+    other one stays; the panel closes with its task; one Undo restores the column as it was; agents
+    see no difference.
+    """
+    agent = env.agent(env.folder("Clear"))
+    tasks = plan(agent, "One", "Two") + plan(agent, "Three", area="ui")
+    for task in tasks:
+        agent.call("finish_task", id=task, summary=f"Result {task}.")
+    window = env.window()
+    titles = ("One", "Two", "Three")
+
+    def no_menu(column):
+        window.click(column, "List", button="Right")
+        time.sleep(0.4)
+        assert not window.all("Archive all")
+
+    def undo():
+        window.click("Undo")
+        window.wait(lambda: order() == before)
+        window.hides("Undo")
+
+    def order():
+        return sorted((e["absolutePosition"]["y"], t) for t in titles for e in window.all(t, "Button", within="Done"))
+
+    no_menu("Done")
+    for title in titles:
+        window.click(title)
+        window.click("Accept")
+        window.shows(title, "Button", within="Done")
+    no_menu("To review")
+    before, known = window.wait(lambda: len(order()) == 3 and order()), agent.call("brief")
+
+    window.type("Description", "typed")
+    window.click("Done", "List")
+    window.wait(lambda: "typed" in agent.call("get_task", id=tasks[2]))
+
+    window.click("One")
+    window.shows("Outcome")
+    window.click("core")
+    window.click("Done", "Text", button="Right")
+    window.click("Archive all")
+    window.hides("One", "Button")
+    window.hides("Outcome")
+    window.click("All")
+    window.shows("Three", "Button", within="Done")
+    assert not window.all("One", "Button") and not window.all("Two", "Button")
+    undo()
+
+    window.click("Done", "List", button="Right")
+    window.click("Archive all")
+    window.wait(lambda: not order())
+    window.click("Project: Clear")
+    window.click("Archived tasks")
+    archive = window.inside("Archived tasks")
+    for title in titles:
+        archive.shows(title, "Button")
+    archive.click("Close")
+    assert agent.call("brief") == known
+    undo()
+
+    # Behind the search come three window buttons, "New task" and the first card.
+    window.click("Search", "TextInput")
+    for key in [window.TAB] * 5 + [window.MENU]:
+        window.key(key)
+    window.shows("Archive all")
+    for key in (window.UP, window.UP, window.RETURN):
+        window.key(key)
+    window.wait(lambda: not order())
+    undo()
+
+
+@case
 def window_storage_failure(env):
     """desktop-app / Failures: a write that fails is reported and can be repeated.
 

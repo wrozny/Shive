@@ -392,13 +392,33 @@ impl Board {
     }
 
     pub fn archive_task(&mut self, id: i64) {
-        let Some(card) = self.card(id) else { return };
-        // The latest until the storage thread says when it was.
-        card.archived_at = Some(i64::MAX);
-        let title = card.title.clone();
-        self.run(move |store| store.set_archived(id, true));
-        self.toast(ToastKind::TaskArchived, title, Some(Arc::new(move |store| store.set_archived(id, false))));
-        if self.view.task == Some(id) {
+        self.archive(&[id]);
+    }
+
+    /// Archives what the owner sees in *Done*. What a filter hides stays on the board.
+    pub fn archive_done(&mut self) {
+        self.archive(&self.visible(Status::Done));
+    }
+
+    fn archive(&mut self, ids: &[i64]) {
+        let mut titles = Vec::new();
+        for id in ids {
+            let Some(card) = self.card(*id) else { continue };
+            // The latest until the storage thread says when it was.
+            card.archived_at = Some(i64::MAX);
+            titles.push(card.title.clone());
+        }
+        let (kind, detail) = match titles.as_slice() {
+            [] => return,
+            [title] => (ToastKind::TaskArchived, title.clone()),
+            all => (ToastKind::TasksArchived, all.len().to_string()),
+        };
+        let ids: Arc<[i64]> = ids.into();
+        let undone = ids.clone();
+        let open = self.view.task.is_some_and(|task| ids.contains(&task));
+        self.run(move |store| store.set_archived(&ids, true));
+        self.toast(kind, detail, Some(Arc::new(move |store| store.set_archived(&undone, false))));
+        if open {
             self.open_task(0);
         } else {
             self.render();
@@ -408,7 +428,7 @@ impl Board {
     pub fn restore_task(&mut self, id: i64) {
         self.card(id).into_iter().for_each(|c| c.archived_at = None);
         self.render();
-        self.run(move |store| store.set_archived(id, false));
+        self.run(move |store| store.set_archived(&[id], false));
     }
 
     // Notes

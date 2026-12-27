@@ -16,6 +16,7 @@ component Toast inherits Rectangle {
         : toast.kind == ToastKind.task-deleted ? @tr("Task deleted")
         : toast.kind == ToastKind.task-handed-over ? @tr("Handed over to agent")
         : toast.kind == ToastKind.task-archived ? @tr("Task archived")
+        : toast.kind == ToastKind.tasks-archived ? @tr("Tasks archived")
         : toast.kind == ToastKind.note-deleted ? @tr("Note deleted")
         : toast.kind == ToastKind.project-removed ? @tr("Project removed")
         : toast.kind == ToastKind.project-hidden ? @tr("Taken off the list")
@@ -24,6 +25,7 @@ component Toast inherits Rectangle {
         : @tr("Command copied");
     property <string> message: toast.kind == ToastKind.command-copied ? @tr("Paste it into a terminal to connect Claude Code.")
         : toast.kind == ToastKind.project-hidden ? @tr("{} – its tasks stay.", toast.detail)
+        : toast.kind == ToastKind.tasks-archived ? @tr("Tasks: {}", toast.detail)
         : toast.detail;
     property <string> action: toast.kind == ToastKind.not-saved ? @tr("Try again")
         : toast.kind == ToastKind.not-a-project || toast.kind == ToastKind.area-exists

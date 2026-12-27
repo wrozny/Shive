@@ -419,14 +419,18 @@ impl Store {
         Ok(tx.commit()?)
     }
 
-    /// Takes an accepted task off the board or brings it back, where its time starts again.
-    pub fn set_archived(&self, id: i64, archived: bool) -> Result<()> {
-        self.db.execute(
-            "UPDATE task SET archived_at = iif(?2, unixepoch(), NULL), done_at = iif(?2, done_at, unixepoch()) \
-             WHERE id = ?1 AND status = 'done'",
-            params![id, archived],
-        )?;
-        Ok(())
+    /// Takes accepted tasks off the board or brings them back, where their time starts again.
+    /// All of them or none.
+    pub fn set_archived(&mut self, ids: &[i64], archived: bool) -> Result<()> {
+        let tx = self.write()?;
+        for id in ids {
+            tx.execute(
+                "UPDATE task SET archived_at = iif(?2, unixepoch(), NULL), done_at = iif(?2, done_at, unixepoch()) \
+                 WHERE id = ?1 AND status = 'done'",
+                params![id, archived],
+            )?;
+        }
+        Ok(tx.commit()?)
     }
 
     /// Archives what was accepted long enough ago and tells when the next task is due, as a
