@@ -700,3 +700,81 @@ def mcp_first_start(env):
         with concurrent.futures.ThreadPoolExecutor(6) as pool:
             numbers = [number for [number] in pool.map(lambda agent: plan(agent, "Start"), agents)]
         assert sorted(numbers) == [1, 2, 3, 4, 5, 6], numbers
+
+
+def by_hand(folder, name, change):
+    """Changes a file of `.shive` as an agent without Shive would, and returns its path."""
+    file = folder / ".shive" / name
+    file.write_text(change(file.read_text(encoding="utf-8") if file.exists() else ""), encoding="utf-8")
+    return file
+
+
+@case
+def mcp_folder_by_hand(env):
+    """board / Folder for agents without Shive, Rules for files: files written by hand keep the rules.
+
+    Steps: by hand finish a task without the marks, call one done, one reviewed without an outcome, ask in
+    one, leave out fields in one and add an unknown one, and add a task under a name.
+    Expected: only what has an outcome waits for the owner, nothing is accepted, the question is asked,
+    the unknown field stays, and the new task has a number and a file named after it.
+    """
+    folder = env.folder("Demo")
+    share(folder)
+    agent = env.agent(folder)
+    finished, done, empty, asked, bare, own = plan(agent, "Finished", "Called done", "Empty", "Asked", "Bare", "Own")
+    guide = files(folder)["README.md"].decode()
+    assert "Only the owner accepts" in guide and len(guide) < 3500, len(guide)
+    agent.call("update_task", id=own, body="Text\n\n## Outcome\n\nof its own")
+    task = "tasks/{}.md".format
+    status = lambda text, value: text.replace("status: todo", f"status: {value}")
+    by_hand(folder, task(finished), lambda t: status(t, "In review") + "\n## Outcome\n\nExports CSV.\n\n## Files\n\n- src/a.rs - x\n")
+    by_hand(folder, task(done), lambda t: status(t, "done") + "\n## Outcome <!-- shive -->\n\nAll there.\n")
+    by_hand(folder, task(empty), lambda t: status(t, "review"))
+    by_hand(folder, task(asked), lambda t: status(t, "doing") + "\n## Question\n\nWhich?\n\n### Options\n\n- Red\n- Blue\n")
+    by_hand(folder, task(bare), lambda t: "---\r\ncolour: red\r\n---\r\n# Bare\r\n\r\nShorter")
+    by_hand(folder, task(own), lambda t: t.replace("Text", "Longer text"))
+    by_hand(folder, "tasks/export-as-xlsx.md", lambda t: "# Export as XLSX\n\nLike CSV.\n")
+    brief = agent.call("brief")
+    get = lambda number: agent.call("get_task", id=number)
+    head = lambda number: get(number).splitlines()[0]
+    assert "(review)" in head(finished) and "Exports CSV." in get(finished) and "src/a.rs - x" in get(finished), get(finished)
+    assert "(review)" in head(done) and "status: review" in files(folder)[task(done)].decode()
+    assert "(doing)" in head(empty), get(empty)
+    assert "Which?" in get(asked) and "Blue" in get(asked)
+    assert "Which?" not in get(asked).split("Blue")[1]
+    assert "[core]" in head(bare) and "Shorter" in get(bare)
+    assert "of its own" in get(own) and "(todo)" in head(own), "a heading of the text is no outcome"
+    now = files(folder)
+    assert b"colour: red" in now[task(bare)]
+    [new] = [int(n) for n in re.findall(r"#(\d+) \[general\] Export as XLSX", brief)]
+    assert task(new) in now and "tasks/export-as-xlsx.md" not in now and b"Export as XLSX" in now["project.md"]
+    agent.call("brief")
+    assert files(folder) == now, "nothing is written twice"
+
+
+@case
+def mcp_folder_conflict(env):
+    """board / Files that cannot be understood: a conflict of Git waits for its repair.
+
+    Steps: put the marks of a conflict into a task file and nothing into another; change both tasks on the
+    board; repair the files.
+    Expected: until then the files stay and the board keeps the tasks; afterwards both are joined.
+    """
+    folder = env.folder("Demo")
+    share(folder)
+    agent = env.agent(folder)
+    [first, second] = plan(agent, "First", "Second")
+    good = files(folder)
+    file = by_hand(folder, f"tasks/{first}.md", lambda t: t.replace("Do First", "<<<<<<< ours\nA\n=======\nB\n>>>>>>> theirs"))
+    empty = by_hand(folder, f"tasks/{second}.md", lambda t: "\n")
+    broken = file.read_bytes()
+    time.sleep(3.2)
+    agent.call("add_note", task=first, text="Note one")
+    agent.call("add_note", task=second, text="Note two")
+    assert "Do First" in agent.call("get_task", id=first) and "Do Second" in agent.call("get_task", id=second)
+    assert file.read_bytes() == broken and empty.read_text() == "\n"
+    file.write_bytes(good[f"tasks/{first}.md"].replace(b"Do First", b"B"))
+    empty.write_bytes(good[f"tasks/{second}.md"])
+    assert "\nB" in agent.call("get_task", id=first)
+    now = files(folder)
+    assert b"Note one" in now[f"tasks/{first}.md"] and b"Note two" in now[f"tasks/{second}.md"]

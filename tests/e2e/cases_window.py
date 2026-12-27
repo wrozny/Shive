@@ -2483,3 +2483,26 @@ def window_folder_refused(env):
     (folder / ".shive").unlink()
     window.click(OPTION, "Checkbox")
     window.wait(lambda: (folder / ".shive" / "tasks" / "1.md").exists())
+
+
+@case
+def window_folder_conflict(env):
+    """desktop-app / Message about files that cannot be understood: it names the file once.
+
+    Steps: open a shared project; put a Git conflict into the file of its task; repair it.
+    Expected: one message with the name of the file, the card stays, and the repaired title appears.
+    """
+    folder = env.folder("Shop")
+    share(folder, "Shop")
+    [task] = plan(env.agent(folder), "Steady")
+    window = env.window()
+    window.shows("Steady", "Button")
+    file = folder / ".shive" / "tasks" / f"{task}.md"
+    good = file.read_text(encoding="utf-8")
+    file.write_text(good.replace("# Steady", "<<<<<<< a\n# One\n=======\n# Two\n>>>>>>> b"), encoding="utf-8")
+    window.shows("Conflict in a file of the folder")
+    time.sleep(2.5)
+    window.hides("Conflict in a file of the folder ×2")
+    window.shows("Steady", "Button")
+    file.write_text(good.replace("Steady", "Two"), encoding="utf-8")
+    window.shows("Two", "Button")

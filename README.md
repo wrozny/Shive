@@ -62,6 +62,8 @@ The prompts `plan`, `next` and `digest` cover the recurring steps. The API is in
 
 Everything stays in the one file of the board unless you turn on *Tasks in the project folder*, in the panel of the project or when you create one. Then Shive also writes tasks, notes and digests as Markdown to `.shive` in the project folder and keeps both sides the same. Commit the folder, let somebody work on it elsewhere, get it back, and the board shows what has changed. Another computer with Shive loads the project from it by itself.
 
+An agent in the cloud needs neither the window nor the MCP server: `.shive/README.md` tells it how to take a task, hand it over, ask and add another one. Accepting stays with you: what a file calls done waits in *To review*.
+
 Everyone who gets the folder can read it, also in a public repository.
 
 ## Development
