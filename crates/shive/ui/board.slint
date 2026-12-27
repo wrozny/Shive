@@ -103,13 +103,13 @@ component CardBody inherits Rectangle {
                 accessible-role: image;
                 accessible-label: @tr("Low priority");
             }
-            if root.card.needs-owner: Icon {
+            if root.card.asks: Icon {
                 source: @image-url("icons/attention.svg");
                 colorize: Theme.error;
                 accessible-role: image;
-                accessible-label: @tr("Waiting for you");
+                accessible-label: @tr("Waiting for your answer");
             }
-            if root.card.with-owner && !root.card.needs-owner: Icon {
+            if root.card.with-owner && !root.card.asks: Icon {
                 source: @image-url("icons/rename.svg");
                 accessible-role: image;
                 accessible-label: @tr("Not handed over yet");

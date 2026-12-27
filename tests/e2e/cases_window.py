@@ -1192,7 +1192,7 @@ def window_marks(env):
     assert "Do not build it" in text and "wants this remembered" in text, text
     window.click("I'm not sure about this", "Checkbox")
     window.wait(lambda: "digest" in agent.call("finish_task", id=task, summary="Built."))
-    window.shows("Waiting for you", within="To review")
+    window.shows("Idea", "Button", within="To review")
 
 
 @case
@@ -1214,7 +1214,7 @@ def window_answer(env):
         {"question": "Which way?", "options": ["Folder", "Server"]},
         {"question": "Which format?", "options": ["JSON", "CSV"]},
     ])
-    window.shows("Waiting for you", within="To review")
+    window.shows("Waiting for your answer", within="To review")
     window.shows("JSON", "Button")
     window.hides("Accept")
     window.hides("Send back")
@@ -1232,7 +1232,7 @@ def window_answer(env):
         window.key(character)
     window.shortcut(window.RETURN)
     window.shows("Sync", "Button", within="To do")
-    window.hides("Waiting for you")
+    window.hides("Waiting for your answer")
     assert window.top("Sync") < window.top("Other")
 
     window.click("Server")
@@ -1250,6 +1250,25 @@ def window_answer(env):
 
 
 @case
+def window_plain_review(env):
+    """desktop-app / Waiting for an answer: only a question gets the red triangle, not a finished task.
+
+    Steps: an agent finishes one task and asks about another.
+    Expected: both are in "To review"; the triangle is only on the card with the question.
+    """
+    agent = env.agent(env.folder("Review"))
+    done, asked = plan(agent, "Built", "Open")
+    agent.call("finish_task", id=done, summary="It works.")
+    agent.call("ask_owner", id=asked, proposal="P", questions=[{"question": "Sure?", "options": ["Yes", "No"]}])
+    window = env.window()
+    window.shows("Built", "Button", within="To review")
+    window.shows("Open", "Button", within="To review")
+    [mark] = window.wait(lambda: window.all("Waiting for your answer", within="To review"))
+    place = mark["absolutePosition"]["y"] - window.top("Open")
+    assert 0 < place < 80, f"the triangle is on the other card: {place}"
+
+
+@case
 def window_unanswered(env):
     """board / Questions: moving a waiting task is no answer.
 
@@ -1262,12 +1281,12 @@ def window_unanswered(env):
     window = env.window()
     window.click("Sync", button="Right")
     window.click("To do", "Button")
-    window.shows("Waiting for you", within="To do")
+    window.shows("Waiting for your answer", within="To do")
     window.wait(lambda: "(todo)" in agent.call("get_task", id=task))
     assert "waiting for the owner" in agent.refused("start_task", id=task)
     window.click("Sync")
     window.click("Yes")
-    window.hides("Waiting for you")
+    window.hides("Waiting for your answer")
     window.wait(lambda: "owner: Yes" in agent.call("get_task", id=task))
     window.hand_over()
     window.wait(lambda: "Sync" in agent.call("brief"))

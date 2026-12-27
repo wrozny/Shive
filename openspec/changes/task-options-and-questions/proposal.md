@@ -13,7 +13,7 @@
 - *I'm not sure about this*: an agent does not build the task but proposes a solution as a note and asks. The mark is then cleared.
 - `ask_owner` hands a task with a proposal and one to four questions to the owner. Each has two to four options and room for an answer in the owner's own words. The task waits in *To review* and cannot be started or finished until everything is answered. The last answer sends it back to *To do*.
 - *Remember this*: agents are told to keep what later agents need from this task.
-- A red triangle marks every card that waits for the owner.
+- A red triangle marks every card with an open question.
 - A small *i* beside each of the two marks explains it.
 
 The owner decided on the red triangle and on the explanations. Until now `DESIGN.md` kept red for errors and ruled out descriptions beside controls.

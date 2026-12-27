@@ -685,7 +685,7 @@ fn card_row(card: &Card, hue: i32) -> CardRow {
         with_owner: card.with_owner(),
         handed_back: card.handed_back(),
         priority: place_of(card.priority),
-        needs_owner: card.needs_owner(),
+        asks: card.asks(),
         ..CardRow::default()
     }
 }
