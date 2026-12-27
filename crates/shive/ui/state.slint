@@ -44,7 +44,7 @@ export struct QuestionRow { id: int, text: string, options: [string], answer: st
 export struct NoteRow { id: int, text: string, owner: bool }
 export struct DigestRow { area: string, hue: int, text: string }
 
-export enum ToastKind { not-saved, task-deleted, task-archived, tasks-archived, task-handed-over, note-deleted, project-removed, project-hidden, area-removed, area-exists, command-copied, outcome-copied, not-a-project, folder-existed, bad-name, bad-place, place-taken, folder-not-made, files-removed, files-gone, files-not-written }
+export enum ToastKind { not-saved, task-deleted, task-archived, tasks-archived, task-handed-over, note-deleted, project-removed, project-hidden, area-removed, area-exists, command-copied, outcome-copied, not-a-project, folder-existed, bad-name, bad-place, place-taken, folder-not-made, files-removed, files-gone, files-not-written, file-in-conflict, file-unreadable }
 export struct ToastRow { id: int, kind: ToastKind, detail: string, count: int }
 
 export global State {

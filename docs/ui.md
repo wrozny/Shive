@@ -70,7 +70,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 | Hand a task over | *Hand over to agent* in the panel; *Undo* in the toast until an agent has started it |
 | Open or change the project | Project menu → *Open project…* or *Recent projects*, or the list on the start screen |
 | Create a project | Project menu or start screen → *Create project…*, a name, Enter. Shive makes an empty folder; one that exists is opened as it is |
-| Keep the tasks in the project folder | *Tasks in the project folder* below the path in the project panel, or in *Create project*. Off by default. A folder that brings `.shive` along turns it on. Turning it off removes the files; *Undo* in the toast |
+| Keep the tasks in the project folder | *Tasks in the project folder* below the path in the project panel, or in *Create project*. Off by default. A folder that brings `.shive` along turns it on. Turning it off removes the files; *Undo* in the toast. A toast tells when the folder disappears, cannot be written, or has a file with a Git conflict or without text |
 | Close the project | Project menu → *Close project*. The next start shows the start screen as well |
 | Move or reorder | Drag, or right-click → a column |
 | Change the priority | Panel, or right-click → *Priority*. The card stays in its place |

@@ -9,7 +9,7 @@ mod place;
 mod schema;
 mod store;
 
-pub use folder::{Folder, Synced};
+pub use folder::{Folder, Synced, Unreadable};
 pub use markdown::{FORMATS, first_line, separates_folders};
 pub use place::board_path;
 pub use store::{Store, area_name};

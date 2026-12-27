@@ -1,9 +1,9 @@
 //! The storage thread. It alone touches the board file, so the window never waits for disk.
 
 use crate::language;
-use shive_core::{Card, Digest, Error, Folder, Note, Project, Result, Store, Synced, Task, board_path};
+use shive_core::{Card, Digest, Error, Folder, Note, Project, Result, Store, Synced, Task, Unreadable, board_path};
 use std::{
-    collections::HashSet,
+    collections::{BTreeMap, HashSet},
     path::PathBuf,
     sync::{Arc, mpsc},
     thread::JoinHandle,
@@ -47,6 +47,8 @@ pub struct Snapshot {
     pub project: Option<Project>,
     /// Whether its folder and the board say the same.
     pub folder: Folder,
+    /// Files in its folder that are left alone until somebody repairs them.
+    pub unreadable: BTreeMap<String, Unreadable>,
     pub areas: Vec<String>,
     pub cards: Vec<Card>,
     /// Tasks matching the query; `None` when there is no query.
@@ -137,7 +139,7 @@ fn run(inbox: mpsc::Receiver<Message>, report: impl Fn(Event)) {
     let mut request = 0;
     let mut seen = 0;
     // What the last look at the project folder found.
-    let mut folder = Folder::Off;
+    let mut found = Synced::default();
     // When the next task goes to the archive.
     let mut due = None;
     loop {
@@ -227,15 +229,15 @@ fn run(inbox: mpsc::Receiver<Message>, report: impl Fn(Event)) {
             Screen::Project(id) => board.sync(id).unwrap_or_default(),
             _ => Synced::default(),
         };
-        let news = synced.changed || synced.folder != folder;
-        folder = synced.folder;
+        let news = synced.changed || synced.folder != found.folder || synced.refused != found.refused;
+        found = synced;
         let version = board.version().unwrap_or(seen);
         if idle && !news && version == seen && due.is_none_or(|due| now() < due) {
             continue;
         }
         seen = version;
         due = board.archive_old().unwrap_or(due);
-        match load(board, &view, request, &folder) {
+        match load(board, &view, request, &found) {
             Ok(snapshot) => report(Event::Loaded(Box::new(snapshot))),
             Err(error) => report(Event::Failed(Arc::new(|_| Ok(())), error)),
         }
@@ -275,7 +277,7 @@ fn open(store: &mut Option<Store>) -> Result<&mut Store> {
     Ok(store.as_mut().expect("opened above"))
 }
 
-fn load(store: &Store, view: &View, request: u64, folder: &Folder) -> Result<Snapshot> {
+fn load(store: &Store, view: &View, request: u64, found: &Synced) -> Result<Snapshot> {
     let projects = store.projects()?;
     let project = projects.iter().find(|p| view.screen == Screen::Project(p.id)).cloned();
     let mut snapshot = Snapshot {
@@ -285,7 +287,8 @@ fn load(store: &Store, view: &View, request: u64, folder: &Folder) -> Result<Sna
         text_size: store.window_text_size()?.unwrap_or_default(),
         projects,
         project,
-        folder: folder.clone(),
+        folder: found.folder.clone(),
+        unreadable: found.refused.clone(),
         areas: Vec::new(),
         cards: Vec::new(),
         hits: None,

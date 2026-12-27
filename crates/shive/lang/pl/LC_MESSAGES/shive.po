@@ -444,3 +444,15 @@ msgstr "Na tablicy zostały."
 
 msgid "Perhaps this branch does not have it. The tasks stay on the board. To write them to the folder again, turn the option off and on."
 msgstr "Może nie ma go na tej gałęzi. Zadania zostały na tablicy. Żeby zapisać je w folderze od nowa, wyłącz i włącz tę opcję."
+
+msgid "Conflict in a file of the folder"
+msgstr "Konflikt w pliku z folderu"
+
+msgid "A file of the folder cannot be read"
+msgstr "Nie da się odczytać pliku z folderu"
+
+msgid ".shive/{} contains two versions from Git. Until one is chosen, the board keeps what it had."
+msgstr ".shive/{} zawiera dwie wersje z Gita. Dopóki nie wybierzesz jednej, tablica trzyma to, co miała."
+
+msgid ".shive/{} is empty or not a text. Until it is repaired, the board keeps what it had."
+msgstr ".shive/{} jest pusty albo nie jest tekstem. Do naprawy tablica trzyma to, co miała."

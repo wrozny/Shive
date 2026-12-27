@@ -11,7 +11,7 @@ use crate::{App, AreaRow, CardRow, DigestRow, NoteRow, ProjectRow, QuestionRow, 
 use shive_core::{
     Author, Card, Error, Folder, FolderProblem, Note, Priority, Project, Question, Result, Spot, Status, Store,
 };
-use shive_core::{TaskEdit, area_name, landing};
+use shive_core::{TaskEdit, Unreadable, area_name, landing};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
@@ -116,12 +116,11 @@ impl Board {
     pub fn handle(&mut self, event: Event) {
         match event {
             Event::Loaded(snapshot) if snapshot.request == self.worker.request() => {
-                let known = self
-                    .shown
-                    .as_ref()
-                    .filter(|old| old.project.as_ref().map(|p| p.id) == snapshot.project.as_ref().map(|p| p.id))
-                    .map(|old| &old.folder);
-                let news = Some(&snapshot.folder).filter(|folder| known != Some(folder)).cloned();
+                let id = |snapshot: &Snapshot| snapshot.project.as_ref().map(|p| p.id);
+                let known = self.shown.as_ref().filter(|old| id(old) == id(&snapshot));
+                let folder = Some(&snapshot.folder).filter(|now| known.map(|old| &old.folder) != Some(now)).cloned();
+                let mut unreadable = snapshot.unreadable.clone();
+                unreadable.retain(|file, why| known.and_then(|old| old.unreadable.get(file)) != Some(why));
                 if let Some(project) = &snapshot.project {
                     self.view.screen = Screen::Project(project.id);
                 }
@@ -130,10 +129,17 @@ impl Board {
                 self.shown = Some(snapshot);
                 self.render();
                 self.fresh.clear();
-                match news {
+                match folder {
                     Some(Folder::Gone) => self.toast(ToastKind::FilesGone, String::new(), None),
                     Some(Folder::Unwritten(reason)) => self.toast(ToastKind::FilesNotWritten, reason, None),
                     _ => {}
+                }
+                for (file, why) in unreadable {
+                    let kind = match why {
+                        Unreadable::Conflict => ToastKind::FileInConflict,
+                        Unreadable::NoText => ToastKind::FileUnreadable,
+                    };
+                    self.toast(kind, file, None);
                 }
             }
             Event::Loaded(_) => {}

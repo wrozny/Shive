@@ -10,7 +10,7 @@ use crate::place::is_file_name;
 use crate::store::{Store, area_name, area_names, insert_note, place, remember_area};
 use crate::{Author, Error, FolderProblem, Priority, Result, Spot, Status};
 use rusqlite::{OptionalExtension, Transaction, params};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 use std::{fs, io};
@@ -18,6 +18,10 @@ use text::{DigestText, Entry, NoteText, ProjectText, QuestionText, TaskText, pla
 
 /// Not `.shive` alone: in the home folder of the owner that is where the board itself lies.
 const PROJECT: &str = "project.md";
+
+/// Tells agents that have only the files how to work with them. Shive keeps it up to date.
+const README: &str = "README.md";
+const GUIDE: &str = include_str!("folder/README.md");
 
 /// Git and archives write one file after the other. A missing file means something only when
 /// nothing has come or gone for this long.
@@ -41,6 +45,17 @@ pub struct Synced {
     pub folder: Folder,
     /// Something came from the files to the board.
     pub changed: bool,
+    /// Files that are left alone until somebody repairs them.
+    pub refused: BTreeMap<String, Unreadable>,
+}
+
+/// Why a file cannot be understood.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unreadable {
+    /// Git left two versions in it.
+    Conflict,
+    /// It is empty or not a text.
+    NoText,
 }
 
 /// Size and time of every file, which tell cheaply whether something has changed.
@@ -51,8 +66,7 @@ type Listing = BTreeMap<String, (u64, SystemTime)>;
 pub(crate) struct Seen {
     board: (i64, u64),
     listing: Listing,
-    /// Files that cannot be understood and are left alone.
-    refused: BTreeSet<String>,
+    refused: BTreeMap<String, Unreadable>,
 }
 
 struct Row {
@@ -79,13 +93,14 @@ impl Store {
         if shared == Some(false) || shared.is_none() && !brings_tasks(&root) {
             return Ok(Synced::default());
         }
-        let done = |folder| Ok(Synced { folder, changed: false });
+        let done = |folder| Ok(Synced { folder, ..Synced::default() });
         let dir = root.join(".shive");
         let Ok(listing) = list(&dir) else { return done(Folder::Same) };
         let seen = self.seen.remove(&project).unwrap_or_default();
         if seen.listing == listing && seen.board == (self.version()?, self.db.total_changes()) {
+            let refused = seen.refused.clone();
             self.seen.insert(project, seen);
-            return done(Folder::Same);
+            return Ok(Synced { folder: Folder::Same, changed: false, refused });
         }
 
         let (synced, now) = join(self.write()?, project, &root, seen)?;
@@ -130,7 +145,7 @@ impl Store {
 
 /// Joins both sides. Also tells what was seen, if they are the same now.
 fn join(tx: Transaction, project: i64, root: &Path, seen: Seen) -> Result<(Synced, Option<Seen>)> {
-    let done = |folder| Ok((Synced { folder, changed: false }, None));
+    let done = |folder| Ok((Synced { folder, ..Synced::default() }, None));
     let dir = root.join(".shive");
     // Once more under the lock: another process may just have written.
     let Ok(listing) = list(&dir) else { return done(Folder::Same) };
@@ -140,7 +155,8 @@ fn join(tx: Transaction, project: i64, root: &Path, seen: Seen) -> Result<(Synce
         return done(Folder::Gone);
     }
     let (texts, refused) = Default::default();
-    let mut run = Run { tx, project, dir, listing, seen, rows, texts, refused, changed: false };
+    let first = rows.is_empty();
+    let mut run = Run { tx, project, dir, listing, seen, rows, texts, refused, first, changed: false };
     if !run.read()? {
         return done(Folder::Same);
     }
@@ -153,8 +169,11 @@ fn join(tx: Transaction, project: i64, root: &Path, seen: Seen) -> Result<(Synce
     let Run { tx, listing, refused, changed, .. } = run;
     tx.commit()?;
     Ok(match failure {
-        Some(reason) => (Synced { folder: Folder::Unwritten(reason), changed }, None),
-        None => (Synced { folder: Folder::Same, changed }, Some(Seen { board: (version, 0), listing, refused })),
+        Some(reason) => (Synced { folder: Folder::Unwritten(reason), changed, refused }, None),
+        None => (
+            Synced { folder: Folder::Same, changed, refused: refused.clone() },
+            Some(Seen { board: (version, 0), listing, refused }),
+        ),
     })
 }
 
@@ -168,7 +187,9 @@ struct Run<'a> {
     rows: BTreeMap<String, Row>,
     /// The files as they are now, except those in `refused`.
     texts: BTreeMap<String, String>,
-    refused: BTreeSet<String>,
+    refused: BTreeMap<String, Unreadable>,
+    /// The board has never seen this folder.
+    first: bool,
     changed: bool,
 }
 
@@ -178,8 +199,8 @@ impl Run<'_> {
     fn read(&mut self) -> Result<bool> {
         for (path, stamp) in &self.listing {
             let known = self.seen.listing.get(path) == Some(stamp);
-            if known && self.seen.refused.contains(path) {
-                self.refused.insert(path.clone());
+            if let Some(why) = self.seen.refused.get(path).filter(|_| known) {
+                self.refused.insert(path.clone(), *why);
                 continue;
             }
             if let Some(row) = self.rows.get(path).filter(|row| known && row.present) {
@@ -187,19 +208,25 @@ impl Run<'_> {
                 continue;
             }
             match fs::read_to_string(self.dir.join(path)) {
-                Ok(text) if text.trim().is_empty() || in_conflict(&text) => {
-                    self.refused.insert(path.clone());
+                // Git makes an empty file first.
+                Ok(text) if text.trim().is_empty() && quiet(stamp.1) => {
+                    self.refused.insert(path.clone(), Unreadable::NoText);
+                }
+                Ok(text) if text.trim().is_empty() => return Ok(false),
+                Ok(text) if in_conflict(&text) => {
+                    self.refused.insert(path.clone(), Unreadable::Conflict);
                 }
                 Ok(text) => {
                     self.texts.insert(path.clone(), text);
                 }
                 Err(e) if e.kind() == io::ErrorKind::InvalidData => {
-                    self.refused.insert(path.clone());
+                    self.refused.insert(path.clone(), Unreadable::NoText);
                 }
                 Err(_) => return Ok(false),
             }
         }
-        let gone = self.rows.iter().any(|(path, row)| row.present && !self.listing.contains_key(path));
+        let gone =
+            self.rows.iter().any(|(path, row)| row.present && path != README && !self.listing.contains_key(path));
         let coming = self.contents().iter().any(|entry| !self.listing.contains_key(&entry.path));
         Ok(!(gone || coming) || settled(&self.dir))
     }
@@ -241,8 +268,11 @@ impl Run<'_> {
         paths.sort_by_key(place_of);
         for path in paths {
             let text = self.texts[&path].clone();
-            let (file, _) = TaskText::read(&text);
             let row = self.rows.get(&path);
+            let file = match row {
+                Some(row) => TaskText::read(&text::complete(&text, &row.base)).0,
+                None => TaskText::read(&text).0,
+            };
             let base = row.map(|row| TaskText::read(&row.base).0);
             let known = row.and_then(|row| row.task);
             let id = match known {
@@ -254,10 +284,13 @@ impl Run<'_> {
                 None => self.add_task(&path)?,
             };
             let on_board = known.and_then(|id| tasks_where(&self.tx, self.project, Some(id)).ok()?.remove(&id));
-            let (merged, lost) = match &on_board {
+            let (mut merged, lost) = match &on_board {
                 Some(board) => merge(base.as_ref(), &file, board),
                 None => (file, Vec::new()),
             };
+            if !self.first {
+                keep_rules(&mut merged, on_board.as_ref());
+            }
             if on_board.as_ref() != Some(&merged) {
                 self.store_task(id, on_board.as_ref(), &merged)?;
             }
@@ -265,9 +298,28 @@ impl Run<'_> {
                 self.keep(Some(id), part, &text)?;
             }
             self.changed = true;
+            let path = if known.is_none() { self.numbered(path, id) } else { path };
             self.agree(&path, Some(id), &text)?;
         }
         Ok(())
+    }
+
+    /// Names a new file after its task, unless its name is a number already.
+    fn numbered(&mut self, path: String, id: i64) -> String {
+        let name = path.trim_start_matches("tasks/").trim_end_matches(".md");
+        // `12-2` is what `free` makes of a number that is taken.
+        if name.splitn(2, '-').all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit())) {
+            return path;
+        }
+        let new = self.free("tasks", &id.to_string());
+        if fs::rename(self.dir.join(&path), self.dir.join(&new)).is_err() {
+            return path;
+        }
+        let stamp = self.listing.remove(&path).expect("the file was listed");
+        self.listing.insert(new.clone(), stamp);
+        let text = self.texts.remove(&path).expect("the file was read");
+        self.texts.insert(new.clone(), text);
+        new
     }
 
     /// A task gets the number of its file unless another one has it already.
@@ -517,7 +569,7 @@ impl Run<'_> {
         }
         for (area, body) in &digests {
             let known = self.rows.iter().find(|(path, row)| {
-                path.starts_with("areas/") && !self.refused.contains(*path) && digest(path, &row.base).area == *area
+                path.starts_with("areas/") && !self.refused.contains_key(*path) && digest(path, &row.base).area == *area
             });
             let path = known.map(|(path, _)| path.clone());
             let path = path.unwrap_or_else(|| self.free("areas", area));
@@ -529,7 +581,7 @@ impl Run<'_> {
                 return Ok(Some(reason));
             }
         }
-        let left: Vec<String> = self.texts.keys().filter(|path| *path != PROJECT).cloned().collect();
+        let left: Vec<String> = self.texts.keys().filter(|path| *path != PROJECT && *path != README).cloned().collect();
         for path in left {
             let wanted = match self.rows.get(&path) {
                 Some(Row { task: Some(id), .. }) => tasks.contains_key(id),
@@ -545,7 +597,17 @@ impl Run<'_> {
             }
             self.listing.remove(&path);
         }
-        if self.refused.contains(PROJECT) {
+        match self.texts.get(README) {
+            Some(old) if plain(old) == plain(GUIDE) => self.agree(README, None, &old.clone())?,
+            // Somebody else wrote it.
+            Some(old) if old.lines().next() != GUIDE.lines().next() => {}
+            _ => {
+                if let Some(reason) = self.write(README, None, &format!("{}\n", plain(GUIDE)))? {
+                    return Ok(Some(reason));
+                }
+            }
+        }
+        if self.refused.contains_key(PROJECT) {
             return Ok(None);
         }
         let project = self.project_text()?;
@@ -572,7 +634,7 @@ impl Run<'_> {
 
     /// Replaces a file in one step, so that nobody ever reads half of it.
     fn write(&mut self, path: &str, task: Option<i64>, text: &str) -> Result<Option<String>> {
-        if self.refused.contains(path) {
+        if self.refused.contains_key(path) {
             return Ok(None);
         }
         let old = self.texts.get(path);
@@ -744,6 +806,26 @@ fn merge(base: Option<&TaskText>, file: &TaskText, board: &TaskText) -> (TaskTex
     (merged, lost)
 }
 
+/// A file may say anything, but only the owner accepts tasks, and there has to be something to
+/// review. `before` is the task on this board, if it was there.
+fn keep_rules(task: &mut TaskText, before: Option<&TaskText>) {
+    let status = before.map(|task| task.status);
+    let asks = |task: &TaskText| task.questions.iter().any(|q| q.answer.is_empty());
+    let asks_now = asks(task) && !before.is_some_and(asks);
+    if task.status == Status::Done && !matches!(status, Some(Status::Review | Status::Done)) {
+        task.status = Status::Review;
+        task.done.clear();
+        task.archived.clear();
+    }
+    if asks_now && task.status != Status::Done {
+        task.status = Status::Review;
+        task.unsure = false;
+    }
+    if task.status == Status::Review && status != Some(Status::Review) && task.summary.is_empty() && !asks(task) {
+        task.status = Status::Doing;
+    }
+}
+
 // The board as texts
 
 fn note(author: String, body: String) -> NoteText {
@@ -840,10 +922,12 @@ fn digest(path: &str, text: &str) -> DigestText {
 
 fn list(dir: &Path) -> io::Result<Listing> {
     let mut listing = Listing::new();
-    match fs::metadata(dir.join(PROJECT)) {
-        Ok(file) => drop(listing.insert(PROJECT.into(), stamp(&file)?)),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-        Err(e) => return Err(e),
+    for name in [PROJECT, README] {
+        match fs::metadata(dir.join(name)) {
+            Ok(file) => drop(listing.insert(name.into(), stamp(&file)?)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
     }
     for folder in ["areas", "tasks"] {
         let entries = match fs::read_dir(dir.join(folder)) {
@@ -870,12 +954,13 @@ fn stamp(file: &fs::Metadata) -> io::Result<(u64, SystemTime)> {
 
 /// Whether no file has come or gone for a while.
 fn settled(dir: &Path) -> bool {
-    let quiet = |folder: PathBuf| {
-        let changed = fs::metadata(folder).and_then(|folder| folder.modified());
-        // A time in the future comes from another clock and tells nothing.
-        changed.ok().and_then(|time| time.elapsed().ok()).is_none_or(|age| age >= SETTLED)
-    };
-    [dir.to_path_buf(), dir.join("areas"), dir.join("tasks")].into_iter().all(quiet)
+    let folders = [dir.to_path_buf(), dir.join("areas"), dir.join("tasks")];
+    folders.iter().all(|folder| fs::metadata(folder).and_then(|f| f.modified()).is_ok_and(quiet) || !folder.exists())
+}
+
+fn quiet(since: SystemTime) -> bool {
+    // A time in the future comes from another clock and tells nothing.
+    since.elapsed().map_or(true, |age| age >= SETTLED)
 }
 
 /// Git could not join two versions and left both in the file.

@@ -116,12 +116,15 @@ impl TaskText {
             let value = unquoted(value.trim());
             let yes = matches!(value.to_lowercase().as_str(), "yes" | "true");
             match key.trim().to_lowercase().as_str() {
-                "status" => task.status = Status::parse(&value.to_lowercase()),
+                "status" => task.status = status(value),
                 "draft" => task.draft = yes,
                 "area" => task.area = value.to_owned(),
                 "priority" => {
-                    let known = Priority::ALL.into_iter().find(|p| p.as_str() == value.to_lowercase());
-                    task.priority = known.unwrap_or_default();
+                    task.priority = match value.to_lowercase().as_str() {
+                        "urgent" | "high" => Priority::Urgent,
+                        "whenever" | "low" => Priority::Whenever,
+                        _ => Priority::Normal,
+                    }
                 }
                 "unsure" => task.unsure = yes,
                 "remember" => task.remember = yes,
@@ -199,6 +202,35 @@ impl TaskText {
     }
 }
 
+/// The text of a task as someone who works without Shive meant it, by what it said `before`:
+/// fields that were left out stay, and new headings of parts get the mark that was forgotten.
+/// Headings that a text already had are its own.
+pub fn complete(text: &str, before: &str) -> String {
+    let (text, before) = (plain(text), plain(before));
+    let (fields, rest) = split_fields(&text);
+    let has = |key: &str| fields.iter().any(|line| line.split(':').next().unwrap_or_default().trim() == key);
+    let old = TaskText::read(&before).0;
+    let mut out = String::from("---\n");
+    if !has("status") {
+        out += &format!("status: {}\n", old.status.as_str());
+    }
+    if !has("area") {
+        out += &format!("area: {}\n", old.area);
+    }
+    fields.iter().for_each(|line| out += &format!("{line}\n"));
+    out += "---\n";
+    for line in rest.lines() {
+        let name = line.strip_prefix("##").map(|name| name.trim_start_matches('#').trim());
+        let part = |name| ["Outcome", "Files", "Question", "Options", "Answer", OWNER, AGENT].contains(&name);
+        out += line;
+        if name.is_some_and(part) && !before.lines().any(|old| old.trim_end() == line.trim_end()) {
+            out += &format!(" {MARK}");
+        }
+        out.push('\n');
+    }
+    out
+}
+
 impl ProjectText {
     pub fn read(text: &str) -> (ProjectText, Unknown) {
         let (head, parts) = split_parts(&plain(text));
@@ -257,6 +289,16 @@ impl DigestText {
 }
 
 // Reading
+
+/// Also the names that the board shows and those that people use for the same.
+fn status(text: &str) -> Status {
+    match text.to_lowercase().replace(['-', '_'], " ").as_str() {
+        "doing" | "in progress" | "started" => Status::Doing,
+        "review" | "to review" | "in review" => Status::Review,
+        "done" | "finished" | "completed" | "accepted" => Status::Done,
+        _ => Status::Todo,
+    }
+}
 
 /// The lines between the first two `---`, and what follows.
 fn split_fields(text: &str) -> (Vec<&str>, &str) {
