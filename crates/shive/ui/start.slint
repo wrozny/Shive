@@ -42,6 +42,11 @@ export component StartScreen inherits Rectangle {
                 clicked => { Actions.choose-folder(); }
             }
             TextButton {
+                label: @tr("Create project…");
+                icon: @image-url("icons/plus.svg");
+                clicked => { root.open-dialog(DialogKind.create); }
+            }
+            TextButton {
                 label: @tr("Copy agent command");
                 icon: @image-url("icons/copy.svg");
                 clicked => { root.copy-command(); }

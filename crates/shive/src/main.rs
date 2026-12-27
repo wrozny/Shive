@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 
 mod board;
+mod folders;
 mod language;
 mod markdown;
 mod worker;
@@ -9,6 +10,7 @@ mod zoom;
 use board::Board;
 use slint::{ComponentHandle, DataTransfer, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
+use std::path::Path;
 
 slint::include_modules!();
 
@@ -21,13 +23,16 @@ fn with_board(action: impl FnOnce(&mut Board)) {
     BOARD.with_borrow_mut(|board| board.as_mut().map(action));
 }
 
+/// The same from another thread.
+fn later(action: impl FnOnce(&mut Board) + Send + 'static) {
+    let _ = slint::invoke_from_event_loop(move || with_board(action));
+}
+
 fn main() -> Result<(), slint::PlatformError> {
     let app = App::new()?;
     // Until the board says which language the owner uses.
     language::apply(language::of_windows());
-    let worker = worker::Worker::start(|event| {
-        let _ = slint::invoke_from_event_loop(move || with_board(|b| b.handle(event)));
-    });
+    let worker = worker::Worker::start(|event| later(|b| b.handle(event)));
     BOARD.set(Some(Board::new(&app, worker)));
     connect(&app);
 
@@ -71,7 +76,16 @@ fn connect(app: &App) {
 
     let actions = app.global::<Actions>();
     actions.on_open_project(|id| with_board(|b| b.open_project(id.into())));
-    actions.on_choose_folder(choose_folder);
+    actions.on_choose_folder(|| folders::choose(None, |folder| later(move |b| b.open_folder(folder))));
+    actions.on_suggest_place(|| with_board(|b| b.suggest_place()));
+    actions.on_choose_place(|now| {
+        folders::choose(Some(now.as_str().into()), |place| later(move |b| b.set_place(&place)));
+    });
+    actions.on_new_folder(|place, name| match name.trim() {
+        "" => SharedString::new(),
+        name => Path::new(&place).join(name).to_string_lossy().as_ref().into(),
+    });
+    actions.on_create_project(|place, name| with_board(|b| b.create_project(place.as_str().into(), name.into())));
     actions.on_close_project(|| with_board(Board::close_project));
     actions.on_remove_project(|id| with_board(|b| b.remove_project(id.into())));
     actions.on_hide_project(|id| with_board(|b| b.hide_project(id.into())));
@@ -115,15 +129,6 @@ fn connect(app: &App) {
 
     actions.on_toast_action(|id| with_board(|b| b.toast_action(id)));
     actions.on_dismiss_toast(|id| with_board(|b| b.dismiss_toast(id)));
-}
-
-/// The dialog runs its own message loop, so it gets its own thread.
-fn choose_folder() {
-    std::thread::spawn(|| {
-        if let Some(folder) = rfd::FileDialog::new().pick_folder() {
-            let _ = slint::invoke_from_event_loop(move || with_board(|b| b.open_folder(folder)));
-        }
-    });
 }
 
 /// Registers the MCP server that is installed next to this executable.

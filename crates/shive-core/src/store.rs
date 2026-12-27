@@ -1,5 +1,7 @@
-use crate::place::{checkout_root, is_linked, is_workspace, project_root};
-use crate::{Author, Card, DEFAULT_AREA, Digest, Error, NewQuestion, NewTask, Note, Priority, Project, Question};
+use crate::place::{checkout_root, is_linked, is_workspace, new_root, project_root};
+use crate::{
+    Author, Card, DEFAULT_AREA, Digest, Error, FolderProblem, NewQuestion, NewTask, Note, Priority, Project, Question,
+};
 use crate::{Result, Spot, Status, Task, TaskEdit, first_line, landing, schema};
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
 use std::{path::Path, time::Duration};
@@ -170,7 +172,7 @@ impl Store {
             return Ok(found);
         }
         if !is_workspace(&root) {
-            return rule(format!("{} is not a project folder.", root.display()));
+            return Err(Error::Folder(FolderProblem::System, root.display().to_string()));
         }
         let path = root.to_string_lossy();
         let name = root.file_name().map_or(path.clone(), |n| n.to_string_lossy());
@@ -178,6 +180,17 @@ impl Store {
         let created = find_root(&tx, &root)?;
         tx.commit()?;
         created.ok_or_else(|| Error::Storage("project was not saved".into()))
+    }
+
+    /// Makes the folder of a new project in `place` and opens it. Tells whether the folder was
+    /// there before; then nothing in it changes.
+    pub fn create_project(&mut self, place: &Path, name: &str) -> Result<(Project, bool)> {
+        let folder = new_root(place, name)?;
+        let existed = folder.is_dir();
+        if !existed {
+            std::fs::create_dir(&folder).map_err(|e| Error::Folder(FolderProblem::NotMade, e.to_string()))?;
+        }
+        Ok((self.open_project(&folder)?, existed))
     }
 
     /// Remembers what the window shows: a project, or the start screen for `None`. Showing a

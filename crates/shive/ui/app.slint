@@ -9,6 +9,7 @@ import { StartScreen } from "start.slint";
 import { DialogKind } from "dialog.slint";
 import { ProjectsDialog } from "projects.slint";
 import { ArchiveDialog } from "archive.slint";
+import { CreateDialog } from "create.slint";
 import { SettingsDialog } from "settings.slint";
 import { TaskDialog } from "task-dialog.slint";
 import { Toasts } from "toasts.slint";
@@ -47,7 +48,7 @@ export component App inherits Window {
 
     // Saves whatever is being typed.
     public function end-edit() {
-        if task.is-open || settings.is-open || projects.is-open || archive.is-open {
+        if task.is-open || settings.is-open || projects.is-open || archive.is-open || create.is-open {
             Focus.to-dialog += 1;
         } else {
             keys.focus();
@@ -77,6 +78,9 @@ export component App inherits Window {
             projects.show();
         } else if kind == DialogKind.archive {
             archive.show();
+        } else if kind == DialogKind.create {
+            Actions.suggest-place();
+            create.show();
         }
     }
 
@@ -167,6 +171,10 @@ export component App inherits Window {
         height: root.height;
     }
     projects := ProjectsDialog {
+        width: root.width;
+        height: root.height;
+    }
+    create := CreateDialog {
         width: root.width;
         height: root.height;
     }

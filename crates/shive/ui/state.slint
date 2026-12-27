@@ -44,7 +44,7 @@ export struct QuestionRow { id: int, text: string, options: [string], answer: st
 export struct NoteRow { id: int, text: string, owner: bool }
 export struct DigestRow { area: string, hue: int, text: string }
 
-export enum ToastKind { not-saved, task-deleted, task-archived, tasks-archived, task-handed-over, note-deleted, project-removed, project-hidden, area-removed, area-exists, command-copied, outcome-copied, not-a-project }
+export enum ToastKind { not-saved, task-deleted, task-archived, tasks-archived, task-handed-over, note-deleted, project-removed, project-hidden, area-removed, area-exists, command-copied, outcome-copied, not-a-project, folder-existed, bad-name, bad-place, place-taken, folder-not-made }
 export struct ToastRow { id: int, kind: ToastKind, detail: string, count: int }
 
 export global State {
@@ -55,6 +55,10 @@ export global State {
     in property <int> language;
     // 0 follows Windows, 1 is light, 2 is dark.
     in property <int> theme;
+    // Where the dialog for a new project wants to make its folder.
+    in property <string> new-place;
+    // Goes up each time a new project is open, and the dialog closes.
+    in property <int> created;
     // Place of the size of the text among those in the settings. The normal one is the second.
     in property <int> text-size: 1;
     // The project used last comes first.
@@ -140,6 +144,14 @@ export global Shortcuts {
 export global Actions {
     callback open-project(int);
     callback choose-folder();
+    // Puts the most likely place of a new project into `State.new-place`.
+    callback suggest-place();
+    // Lets the owner choose another one, beginning at this one.
+    callback choose-place(string);
+    // The folder that a name gets in a place, or nothing without a name.
+    pure callback new-folder(string, string) -> string;
+    // In a place, with a name.
+    callback create-project(string, string);
     callback close-project();
     // With all its data.
     callback remove-project(int);

@@ -19,6 +19,8 @@ export component Field inherits Rectangle {
     in property <bool> draft;
     // Live fields report every change instead of saving, and keep their text.
     in property <bool> live;
+    // Enter in a live field reports `submitted` and leaves the cursor where it is.
+    in property <bool> submits;
     // Plain fields look like text until they are hovered or edited.
     in property <bool> plain;
     // Bare fields are only the text, as wide as it is, inside something with a frame of its own.
@@ -30,6 +32,7 @@ export component Field inherits Rectangle {
     in property <image> icon;
     callback saved(int, string);
     callback edited(string);
+    callback submitted();
     // The edit is over, whether something was saved or not.
     callback ended();
 
@@ -148,7 +151,13 @@ export component Field inherits Rectangle {
                 }
             }
             edited => { root.edited(self.text); }
-            accepted => { Focus.release(); }
+            accepted => {
+                if root.submits {
+                    root.submitted();
+                } else {
+                    Focus.release();
+                }
+            }
             key-pressed(event) => {
                 if event.text == Key.Escape {
                     self.text = root.before;

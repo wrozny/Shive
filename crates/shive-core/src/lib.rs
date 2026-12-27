@@ -21,13 +21,36 @@ pub const DEFAULT_AREA: &str = "general";
 pub enum Error {
     /// The request breaks a board rule. The text tells the caller what to do instead.
     Rule(String),
+    /// A folder cannot become a project. The text is what the problem is about.
+    Folder(FolderProblem, String),
     Storage(String),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FolderProblem {
+    /// Windows does not allow this name.
+    Name,
+    /// This place is not there, or its disk is not.
+    Unreachable,
+    /// The place lies inside the project with this folder.
+    Taken,
+    /// This folder belongs to Windows or a program, or holds the home folder.
+    System,
+    /// Windows did not make the folder, for this reason.
+    NotMade,
 }
 
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Error::Rule(text) | Error::Storage(text) => f.write_str(text),
+            Error::Folder(problem, about) => match problem {
+                FolderProblem::Name => write!(f, "Windows does not allow the name \"{about}\"."),
+                FolderProblem::Unreachable => write!(f, "{about} cannot be reached."),
+                FolderProblem::Taken => write!(f, "This place belongs to the project {about}."),
+                FolderProblem::System => write!(f, "{about} is not a project folder."),
+                FolderProblem::NotMade => write!(f, "The folder was not made: {about}"),
+            },
         }
     }
 }
