@@ -1,5 +1,6 @@
 import { Theme } from "theme.slint";
-import { Label, Muted, Icon, Dot, Pressable, IconButton, InfoButton, TextButton, Check, Prose, Section, Field } from "controls.slint";
+import { Label, Muted, Icon, Dot, Pressable, IconButton, InfoButton, TextButton, Check, Prose, Section } from "controls.slint";
+import { Field } from "field.slint";
 import { Markdown } from "markdown.slint";
 import { Select } from "select.slint";
 import { Menu, AreaItem } from "menu.slint";
@@ -196,7 +197,10 @@ component Question inherits VerticalLayout {
     in property <bool> changeable;
     spacing: 6px;
 
-    Markdown { blocks: root.question.text; }
+    Markdown {
+        text: root.question.text;
+        strong: true;
+    }
     if root.changeable: VerticalLayout {
         spacing: 6px;
         for option[i] in root.question.options: Option {
@@ -239,7 +243,7 @@ export component TaskQuestions inherits VerticalLayout {
 // What an agent has handed in and where. Belongs on the screen while `State.task-worked`.
 export component TaskOutcome inherits VerticalLayout {
     spacing: 18px;
-    if State.task-summary.length > 0: VerticalLayout {
+    if State.task-summary != "": VerticalLayout {
         spacing: 6px;
         Rectangle {
             height: name.preferred-height;
@@ -255,7 +259,7 @@ export component TaskOutcome inherits VerticalLayout {
                 clicked => { Actions.copy-outcome(); }
             }
         }
-        Markdown { blocks: State.task-summary; }
+        Markdown { text: State.task-summary; }
     }
     if State.task-worktree != "": Section {
         title: @tr("Worktree");
@@ -273,6 +277,7 @@ export component TaskDescription inherits Section {
         label: @tr("Description");
         placeholder: @tr("What should be done, and how to tell it is done");
         multiline: true;
+        formatted: true;
         key: State.task-id;
         value: State.task-body;
         saved(task, text) => { Actions.edit-body(task, text); }

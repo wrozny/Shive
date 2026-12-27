@@ -116,7 +116,8 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 
 ## Formatted texts
 
-- What agents wrote and the owner only reads is a `Markdown` from `markdown.slint`: outcomes, digests, questions. What can be edited is shown as it is typed.
+- Long texts on the board are Markdown and are shown by `Markdown` from `markdown.slint`: outcomes, digests, questions, and with `formatted` also a `Field`: descriptions, notes, the overview. Titles, names and answers are plain.
+- A formatted field shows its source while it is edited.
 - The format serves reading, not decoration: headings differ by size and weight, lists by their indent, code by its font and surface. No colours besides those of the text and of links.
 - Nothing is left out. What Shive does not know stays text, markup included.
 - A text never widens its surroundings. Lines wrap, only a table with too many columns scrolls sideways.
@@ -156,7 +157,9 @@ Every editable text is a `Field`. All of them end an edit in the same way:
 | Esc | restores the text | restores the text |
 
 - A text is edited where it stands. No second field appears for it somewhere else, and nothing around it jumps.
-- Saving an empty field restores the old text.
+- The source of a formatted text may be higher than the text was. This is the only movement allowed when an edit begins or ends: the upper edge stays, and while the source is shown the field does not get lower.
+- A click into a formatted text begins an edit in the paragraph that was clicked. A click on a link opens the link, dragging selects.
+- Saving an empty field restores the old text. Esc and an empty field show what is on the board, even if an agent has changed it meanwhile.
 - The click that ends an edit also does what it was meant for: *Send back* first saves the note being typed.
 - A title is a single line, even where it wraps: Enter saves it.
 - The button that finishes the work on a task floats above the text, so it is always in the same place and never scrolled away. Nothing covers it. In the large view it stands in the head.

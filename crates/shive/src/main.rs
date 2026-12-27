@@ -6,7 +6,7 @@ mod markdown;
 mod worker;
 
 use board::Board;
-use slint::{ComponentHandle, DataTransfer, SharedString};
+use slint::{ComponentHandle, DataTransfer, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
 
 slint::include_modules!();
@@ -63,6 +63,8 @@ fn connect(app: &App) {
         let app = app.as_weak();
         move || app.upgrade().into_iter().for_each(|app| app.window().set_minimized(true))
     });
+
+    app.global::<Format>().on_blocks(|text, strong| ModelRc::new(VecModel::from(markdown::blocks(&text, strong))));
 
     let actions = app.global::<Actions>();
     actions.on_open_project(|id| with_board(|b| b.open_project(id.into())));

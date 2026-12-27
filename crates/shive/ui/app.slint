@@ -4,6 +4,7 @@ import { OpenMenu } from "menu.slint";
 import { TopBar } from "topbar.slint";
 import { BoardView, DragLayer, DragTracker } from "board.slint";
 import { Panel } from "panel.slint";
+import { Format } from "markdown.slint";
 import { StartScreen } from "start.slint";
 import { DialogKind } from "dialog.slint";
 import { ProjectsDialog } from "projects.slint";
@@ -12,7 +13,7 @@ import { SettingsDialog } from "settings.slint";
 import { TaskDialog } from "task-dialog.slint";
 import { Toasts } from "toasts.slint";
 
-export { State, Actions, Focus }
+export { State, Actions, Focus, Format }
 
 export component App inherits Window {
     title: State.project-id != 0 ? State.project-name + " – Shive" : "Shive";
