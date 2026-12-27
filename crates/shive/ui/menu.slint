@@ -204,7 +204,7 @@ export component MenuItem inherits Pressable {
             Icon { source: @image-url("icons/forward.svg"); }
         }
         if root.removable: IconButton {
-            label: @tr("Take off the list");
+            label: @tr("Take off the list, tasks stay");
             icon: @image-url("icons/close.svg");
             ends-edit: false;
             clicked => { root.removed(); }

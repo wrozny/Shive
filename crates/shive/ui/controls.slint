@@ -38,6 +38,7 @@ export component Pressable inherits Rectangle {
     in property <color> outline: transparent;
     // Off inside menus: opening one has ended the edit, and the focus belongs to the menu.
     in property <bool> ends-edit: true;
+    in property <bool> enabled: true;
     // Where the pointer was pressed last.
     out property <length> press-x: touch.pressed-x;
     out property <length> press-y: touch.pressed-y;
@@ -52,7 +53,12 @@ export component Pressable inherits Rectangle {
     accessible-role: button;
     accessible-label: root.label;
     accessible-checked: root.selected;
-    accessible-action-default => { root.clicked(); }
+    accessible-enabled: root.enabled;
+    accessible-action-default => {
+        if root.enabled {
+            root.clicked();
+        }
+    }
 
     border-radius: Theme.radius;
     background: root.base;
@@ -67,7 +73,9 @@ export component Pressable inherits Rectangle {
         }
         key-pressed(event) => {
             if event.text == Key.Return || event.text == Key.Space {
-                root.clicked();
+                if root.enabled {
+                    root.clicked();
+                }
                 return accept;
             }
             if event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift) {
@@ -87,12 +95,17 @@ export component Pressable inherits Rectangle {
                 root.menu-requested(self.mouse-x, self.mouse-y);
             }
         }
-        clicked => { root.clicked(); }
+        clicked => {
+            if root.enabled {
+                root.clicked();
+            }
+        }
     }
 
     Rectangle {
         border-radius: root.border-radius;
-        background: touch.pressed ? Theme.pressed
+        background: !root.enabled ? transparent
+            : touch.pressed ? Theme.pressed
             : root.selected ? Theme.selected
             : touch.has-hover ? Theme.hover
             : transparent;
@@ -106,11 +119,14 @@ export component Pressable inherits Rectangle {
 
 export component TextButton inherits Pressable {
     in property <bool> main;
+    // Destroys data.
+    in property <bool> danger;
     in property <image> icon;
+    property <color> ink: !root.enabled ? Theme.muted : root.main ? Theme.board : root.danger ? Theme.error : Theme.text;
 
     height: Theme.control;
     horizontal-stretch: 0;
-    base: root.main ? Theme.text : Theme.selected;
+    base: !root.main || !root.enabled ? Theme.selected : root.danger ? Theme.error : Theme.text;
 
     HorizontalLayout {
         padding-left: 12px;
@@ -121,12 +137,12 @@ export component TextButton inherits Pressable {
             alignment: center;
             Icon {
                 source: root.icon;
-                colorize: root.main ? Theme.board : Theme.text;
+                colorize: root.ink;
             }
         }
         Label {
             text: root.label;
-            color: root.main ? Theme.board : Theme.text;
+            color: root.ink;
         }
     }
 }

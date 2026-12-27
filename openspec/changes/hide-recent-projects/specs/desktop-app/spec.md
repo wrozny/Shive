@@ -21,7 +21,7 @@ The owner SHALL be able to open a project from a folder, close the open one, and
 - **THEN** it appears in the list and the start screen stays
 
 #### Scenario: Removing from the list
-- **WHEN** the owner removes the open project in the project menu and chooses *Undo*
+- **WHEN** the owner deletes the open project in the settings and chooses *Undo*
 - **THEN** the project is back with all its tasks
 
 #### Scenario: More than ten projects

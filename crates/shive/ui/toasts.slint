@@ -16,6 +16,9 @@ component Toast inherits Rectangle {
         : toast.kind == ToastKind.area-removed ? @tr("Area removed")
         : toast.kind == ToastKind.area-exists ? @tr("This area already exists")
         : @tr("Command copied");
+    property <string> message: toast.kind == ToastKind.command-copied ? @tr("Paste it into a terminal to connect Claude Code.")
+        : toast.kind == ToastKind.project-hidden ? @tr("{} – its tasks stay.", toast.detail)
+        : toast.detail;
     property <string> action: toast.kind == ToastKind.not-saved ? @tr("Try again")
         : toast.kind == ToastKind.not-a-project || toast.kind == ToastKind.area-exists
             || toast.kind == ToastKind.command-copied ? ""
@@ -31,7 +34,7 @@ component Toast inherits Rectangle {
     drop-shadow-color: Theme.shadow;
     accessible-role: text;
     accessible-label: root.title;
-    accessible-description: root.toast.detail;
+    accessible-description: root.message;
 
     hover := TouchArea { }
     // A failed save stays until it is retried or dismissed.
@@ -61,7 +64,7 @@ component Toast inherits Rectangle {
                 text: root.toast.count > 1 ? root.title + " ×" + root.toast.count : root.title;
             }
             Prose {
-                text: root.toast.kind == ToastKind.command-copied ? @tr("Paste it into a terminal to connect Claude Code.") : root.toast.detail;
+                text: root.message;
             }
             if root.action != "": HorizontalLayout {
                 alignment: start;

@@ -4,40 +4,47 @@ import { Label, Muted, Heading, Pressable, IconButton } from "controls.slint";
 import { Dialog } from "dialog.slint";
 import { State, Actions, ProjectRow } from "state.slint";
 
+// A project with its folder and what can be done with it.
+export component ProjectLine inherits HorizontalLayout {
+    in property <ProjectRow> project;
+    padding-left: 10px;
+    padding-right: 10px;
+    spacing: 12px;
+    VerticalLayout {
+        alignment: center;
+        Rectangle {
+            width: 32px;
+            height: 32px;
+            border-radius: Theme.radius;
+            background: Theme.selected;
+            Heading { text: root.project.initial; }
+        }
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        Label {
+            text: root.project.name;
+            overflow: elide;
+        }
+        Muted {
+            text: root.project.root;
+            overflow: elide;
+        }
+    }
+    @children
+}
+
 component ProjectItem inherits Pressable {
     in property <ProjectRow> project;
     label: root.project.name;
 
-    HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
-        spacing: 12px;
-        VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: 32px;
-                height: 32px;
-                border-radius: Theme.radius;
-                background: Theme.selected;
-                Heading { text: root.project.initial; }
-            }
-        }
-        VerticalLayout {
-            horizontal-stretch: 1;
-            alignment: center;
-            Label {
-                text: root.project.name;
-                overflow: elide;
-            }
-            Muted {
-                text: root.project.root;
-                overflow: elide;
-            }
-        }
+    ProjectLine {
+        project: root.project;
         if root.project.id != State.project-id: VerticalLayout {
             alignment: center;
             IconButton {
-                label: @tr("Take off the list");
+                label: @tr("Take off the list, tasks stay");
                 icon: @image-url("icons/close.svg");
                 clicked => { Actions.hide-project(root.project.id); }
             }
