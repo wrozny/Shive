@@ -40,6 +40,8 @@ pub struct Snapshot {
     pub language: String,
     /// Empty until the owner chooses one.
     pub theme: String,
+    /// Empty until the owner chooses one.
+    pub text_size: String,
     pub projects: Vec<Project>,
     /// `None` on the start screen.
     pub project: Option<Project>,
@@ -246,6 +248,7 @@ fn load(store: &Store, view: &View, request: u64) -> Result<Snapshot> {
         request,
         language: store.window_language()?.unwrap_or_default(),
         theme: store.window_theme()?.unwrap_or_default(),
+        text_size: store.window_text_size()?.unwrap_or_default(),
         projects,
         project,
         areas: Vec::new(),

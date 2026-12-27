@@ -4,6 +4,7 @@ mod board;
 mod language;
 mod markdown;
 mod worker;
+mod zoom;
 
 use board::Board;
 use slint::{ComponentHandle, DataTransfer, ModelRc, SharedString, VecModel};
@@ -59,6 +60,8 @@ fn connect(app: &App) {
         move || app.upgrade().into_iter().for_each(|app| app.invoke_end_edit())
     });
 
+    app.on_rescaled(|| with_board(|b| b.rescaled()));
+
     app.on_minimize({
         let app = app.as_weak();
         move || app.upgrade().into_iter().for_each(|app| app.window().set_minimized(true))
@@ -76,6 +79,7 @@ fn connect(app: &App) {
     actions.on_command_copied(|| with_board(|b| b.toast(ToastKind::CommandCopied, String::new(), None)));
 
     actions.on_choose_language(|place| with_board(|b| b.choose_language(place as usize)));
+    actions.on_choose_text_size(|place| with_board(|b| b.choose_text_size(place)));
     actions.on_choose_theme(|place| with_board(|b| b.choose_theme(place as usize)));
 
     actions.on_show_area(|area| with_board(|b| b.show_area(area.into())));

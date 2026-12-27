@@ -43,7 +43,7 @@ component Table inherits Rectangle {
     width: root.least + root.spare;
     height: rows.preferred-height;
     border-radius: 6px;
-    border-width: 1px;
+    border-width: Theme.line;
     border-color: Theme.border;
     accessible-role: AccessibleRole.table;
 
@@ -52,7 +52,7 @@ component Table inherits Rectangle {
             background: i == 0 ? Theme.hover : transparent;
             if i > 0: Rectangle {
                 y: 0;
-                height: 1px;
+                height: Theme.line;
                 background: Theme.border;
             }
             HorizontalLayout {
@@ -119,7 +119,7 @@ component Block inherits HorizontalLayout {
                         width: 14px;
                         height: 14px;
                         border-radius: 3px;
-                        border-width: 1px;
+                        border-width: Theme.line;
                         border-color: Theme.muted;
                         accessible-role: checkbox;
                         accessible-label: root.block.plain;
@@ -162,7 +162,7 @@ component Block inherits HorizontalLayout {
             }
         }
         if root.block.kind == BlockKind.rule: Rectangle {
-            height: 1px;
+            height: Theme.line;
             background: Theme.border;
         }
         if root.block.kind == BlockKind.table: Rectangle {

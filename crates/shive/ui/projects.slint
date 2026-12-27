@@ -62,7 +62,7 @@ export component ProjectList inherits Rectangle {
     height: min(State.projects.length * root.pitch + 8px, root.limit);
     border-radius: Theme.radius;
     background: Theme.panel;
-    border-width: 1px;
+    border-width: Theme.line;
     border-color: Theme.border;
     accessible-role: list;
     accessible-label: @tr("Recent projects");

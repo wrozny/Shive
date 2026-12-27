@@ -4074,11 +4074,13 @@ name = "shive"
 version = "0.1.0"
 dependencies = [
  "pulldown-cmark",
+ "raw-window-handle",
  "rfd",
  "shive-core",
  "slint",
  "slint-build",
  "sys-locale",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4221,6 +4223,7 @@ dependencies = [
  "i-slint-renderer-software",
  "once_cell",
  "pin-weak",
+ "raw-window-handle",
  "slint-macros",
  "vtable",
 ]

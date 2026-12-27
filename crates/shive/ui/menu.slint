@@ -23,7 +23,7 @@ export component MenuCard inherits Rectangle {
     height: min(content.preferred-height, OpenMenu.max-height);
     border-radius: Theme.radius;
     background: Theme.card;
-    border-width: 1px;
+    border-width: Theme.line;
     border-color: Theme.border;
 
     Flickable {
@@ -230,7 +230,7 @@ export component MenuHeading inherits HorizontalLayout {
 export component MenuSeparator inherits Rectangle {
     height: 11px;
     Rectangle {
-        height: 1px;
+        height: Theme.line;
         background: Theme.border;
     }
 }

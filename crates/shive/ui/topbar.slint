@@ -40,7 +40,7 @@ component AreaNameChip inherits Rectangle {
     height: Theme.control;
     border-radius: Theme.radius;
     background: Theme.selected;
-    border-width: 1px;
+    border-width: Theme.line;
     border-color: Theme.text;
     // It grows with the text, and a new one starts at the end of the bar.
     init => { self.ensure-visible(ScrollBehavior.instant); }
@@ -249,8 +249,8 @@ export component TopBar inherits Rectangle {
     background: Theme.panel;
     height: Theme.bar;
     Rectangle {
-        y: parent.height - 1px;
-        height: 1px;
+        y: parent.height - Theme.line;
+        height: Theme.line;
         background: Theme.border;
     }
 

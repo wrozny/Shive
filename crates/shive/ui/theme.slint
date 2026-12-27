@@ -37,16 +37,21 @@ export global Theme {
     out property <color> warning: dark ? #f2cf4a : #b58900;
     out property <color> info: dark ? #78aef5 : #2466c2;
 
+    // Pixels of the screen for one of the interface; the window sets it.
+    in property <float> density: 1;
+    // Frames and dividers. Below one pixel of the screen, which a small text would lead to, nothing
+    // is drawn, and slightly more than one keeps the rounding from getting there.
+    out property <length> line: max(1px, 1.01px / density);
     out property <length> radius: 8px;
     out property <length> control: 32px;
     out property <length> row: 28px;
     out property <length> bar: 52px;
-    out property <length> body: 13px;
-    out property <length> small: 12px;
-    out property <length> title: 18px;
+    out property <length> body: 14px;
+    out property <length> small: 13px;
+    out property <length> title: 19px;
     // Within a text. The smallest heading is as large as the text.
-    out property <length> heading1: 17px;
-    out property <length> heading2: 15px;
+    out property <length> heading1: 18px;
+    out property <length> heading2: 16px;
     out property <string> mono: "Consolas";
     out property <duration> quick: 120ms;
     // Cards that change their place.

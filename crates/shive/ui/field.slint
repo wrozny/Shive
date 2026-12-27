@@ -115,7 +115,7 @@ export component Field inherits Rectangle {
         width: parent.width + 2 * self.outset;
         border-radius: 6px;
         background: root.plain && !root.editing ? (hover.has-hover ? Theme.hover : transparent) : Theme.field;
-        border-width: 1px;
+        border-width: Theme.line;
         border-color: input.has-focus ? Theme.text : root.plain ? transparent : Theme.border;
     }
 

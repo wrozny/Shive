@@ -261,6 +261,25 @@ msgstr "Jasny"
 msgid "Dark"
 msgstr "Ciemny"
 
+msgid "Text size"
+msgstr "Wielkość tekstu"
+
+msgctxt "Text size"
+msgid "Small"
+msgstr "Mała"
+
+msgctxt "Text size"
+msgid "Normal"
+msgstr "Zwykła"
+
+msgctxt "Text size"
+msgid "Large"
+msgstr "Duża"
+
+msgctxt "Text size"
+msgid "Very large"
+msgstr "Bardzo duża"
+
 msgid "Priority"
 msgstr "Priorytet"
 

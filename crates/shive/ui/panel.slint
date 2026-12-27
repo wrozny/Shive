@@ -112,12 +112,12 @@ export component Panel inherits Rectangle {
 
     Rectangle {
         x: 0;
-        width: 1px;
+        width: Theme.line;
         background: Theme.border;
     }
     ScrollView {
-        x: 1px;
-        width: parent.width - 1px;
+        x: Theme.line;
+        width: parent.width - Theme.line;
         content-width: self.width;
         content-height: content.preferred-height;
         content := VerticalLayout {

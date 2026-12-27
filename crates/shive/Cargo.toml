@@ -13,7 +13,10 @@ pulldown-cmark.workspace = true
 # Already part of Slint, which uses it for the same purpose.
 sys-locale = "0.3"
 # Only the software renderer: it needs no GPU context, which would cost tens of megabytes.
-slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "accessibility"] }
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "accessibility", "raw-window-handle-06"] }
+# Both are already part of Slint. They tell the scale and the room that Windows gives the window.
+raw-window-handle = "0.6"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_HiDpi"] }
 
 [features]
 # Lets the E2E suite drive the window. Never part of a release.

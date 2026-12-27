@@ -63,6 +63,16 @@ component Personalization inherits VerticalLayout {
             chosen(i) => { Actions.choose-theme(i); }
         }
     }
+    Setting {
+        label: @tr("Text size");
+        Select {
+            width: 220px;
+            label: @tr("Text size");
+            options: [@tr("Text size" => "Small"), @tr("Text size" => "Normal"), @tr("Text size" => "Large"), @tr("Text size" => "Very large")];
+            current: State.text-size;
+            chosen(i) => { Actions.choose-text-size(i); }
+        }
+    }
 }
 
 // What destroys data is only here, so that nobody comes across it by accident.
@@ -133,7 +143,7 @@ export component SettingsDialog inherits Dialog {
             }
         }
         Rectangle {
-            width: 1px;
+            width: Theme.line;
             background: Theme.border;
         }
         if root.tab == 0: Personalization { horizontal-stretch: 1; }

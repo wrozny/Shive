@@ -15,7 +15,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 
 ## Window
 
-1240 × 780 px by default, at least 960 × 520 px, without a frame of Windows. A line of 1 px marks its edge unless it is maximized; the outer 5 px resize it. The interface is drawn by `crates/shive/ui`:
+1240 × 780 px by default, at least 1020 × 540 px, both times the size of the text, without a frame of Windows. A line of 1 px marks its edge unless it is maximized; the outer 5 px resize it. The interface is drawn by `crates/shive/ui`:
 
 | Part | File | Content |
 | --- | --- | --- |
@@ -44,7 +44,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 - **Start screen** – logo, *Open project…*, *Copy agent command*, the recent projects with their folders, and *Settings*. The first project an agent adds opens by itself; later ones only join the list.
 - **Project menu** – *Open project…*, *Recent projects*, *Close project*, *Archived tasks*, *Copy agent command*, *Settings*.
 - **Recent projects** – list beside the project menu: the ten projects used last, and *More projects…* when there are more, which opens the list of all of them as a dialog. Opens by pointing or clicking.
-- **Settings** – dialog with two tabs. *Personalization*: language, and theme (*Same as Windows*, *Light*, *Dark*). *Danger*, in red: all projects, also those taken off the lists, each with *Delete…*.
+- **Settings** – dialog with two tabs. *Personalization*: language, theme (*Same as Windows*, *Light*, *Dark*) and text size (*Small*, *Normal*, *Large*, *Very large*: 90, 100, 115 and 130 % of the whole interface). *Danger*, in red: all projects, also those taken off the lists, each with *Delete…*.
 - **Delete this project?** – dialog above the settings: what is deleted and what stays, the project with its folder and number of tasks, *Cancel* and *Confirm*, which counts down five seconds first.
 - **Archived tasks** – dialog with the archived tasks of the project, the latest first. A click opens one in the panel, the arrow brings it back.
 - **Card menu** – *Move to* with the four columns, *Priority*, *Area* with all areas, *Archive* and *Archive all* in *Done*, *Delete task*.
@@ -91,6 +91,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 | Delete a project with its data | *Settings* → *Danger* → *Delete…*, then *Confirm*; *Undo* in the toast right afterwards |
 | Change the language | *Settings*, the last row of the project menu and a button on the start screen |
 | Change the theme | *Settings* → *Theme* |
+| Change the size of the text | *Settings* → *Text size*; `Ctrl +`, `Ctrl -`, and `Ctrl 0` for the normal one, everywhere |
 | Close a dialog | `Esc`, ×, or a click beside it |
 | Connect an agent | *Copy agent command* in the project menu or on the start screen |
 
@@ -98,7 +99,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 
 ## Tokens
 
-All in `theme.slint`. Surfaces from back to front: `board`, `panel`, `card`, and `field` for text input. Behind a dialog: `scrim`, black with 50 %. Text: `text`, `muted`. Overlays: `hover` 7 %, `selected` 12 %, `pressed` 18 %. Signals: `error`, `warning`, `info`. Durations: `quick` 120 ms for states, `glide` 160 ms for cards that appear or change their place. Sizes: text 13 px, small 12 px, title 18 px, headings within a text 17, 15 and 13 px, control 32 px, menu row 28 px, radius 8 px. Font: the Windows system font, `mono` for blocks of code.
+All in `theme.slint`. Surfaces from back to front: `board`, `panel`, `card`, and `field` for text input. Behind a dialog: `scrim`, black with 50 %. Text: `text`, `muted`. Overlays: `hover` 7 %, `selected` 12 %, `pressed` 18 %. Signals: `error`, `warning`, `info`. Durations: `quick` 120 ms for states, `glide` 160 ms for cards that appear or change their place. Sizes at the normal size of the text: text 14 px, small 13 px, title 19 px, headings within a text 18, 16 and 14 px, control 32 px, menu row 28 px, radius 8 px. Font: the Windows system font, `mono` for blocks of code.
 
 An area takes one of twelve hues, derived from its name. If an alphabetically earlier area already has that hue, the next free one is used.
 
@@ -126,5 +127,6 @@ An area takes one of twelve hues, derived from its name. If an alphabetically ea
 | Settings / Personalization / Danger | Ustawienia / Personalizacja / Niebezpieczne |
 | Delete… / Cancel / Confirm | Usuń… / Anuluj / Potwierdź |
 | Theme: Same as Windows / Light / Dark | Motyw: Jak w systemie Windows / Jasny / Ciemny |
+| Text size: Small / Normal / Large / Very large | Wielkość tekstu: Mała / Zwykła / Duża / Bardzo duża |
 
 The first start takes the language of Windows, or English when there is no translation, and remembers it. Translations are gettext files in `crates/shive/lang`; a new language needs its file and a line in `language.rs`. For tests `SHIVE_LANG` replaces the language of Windows.

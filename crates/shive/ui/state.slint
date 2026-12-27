@@ -55,6 +55,8 @@ export global State {
     in property <int> language;
     // 0 follows Windows, 1 is light, 2 is dark.
     in property <int> theme;
+    // Place of the size of the text among those in the settings. The normal one is the second.
+    in property <int> text-size: 1;
     // The project used last comes first.
     in property <[ProjectRow]> projects;
     // Also those that were taken off the lists.
@@ -114,6 +116,27 @@ export global State {
     in property <[ToastRow]> toasts;
 }
 
+// The keys that work in dialogs too. A dialog is a window of its own for the toolkit, so what is
+// pressed in it does not reach the main one, and both have to ask here.
+export global Shortcuts {
+    public function anywhere(event: KeyEvent) -> EventResult {
+        if !event.modifiers.control || event.modifiers.alt {
+            return reject;
+        }
+        // On most keyboards the plus is the shifted "=".
+        if event.text == "+" || event.text == "=" {
+            Actions.choose-text-size(State.text-size + 1);
+        } else if event.text == "-" {
+            Actions.choose-text-size(State.text-size - 1);
+        } else if event.text == "0" {
+            Actions.choose-text-size(1);
+        } else {
+            return reject;
+        }
+        accept
+    }
+}
+
 export global Actions {
     callback open-project(int);
     callback choose-folder();
@@ -127,6 +150,8 @@ export global Actions {
     // Their places in the lists of the settings.
     callback choose-language(int);
     callback choose-theme(int);
+    // A place beyond the ends counts as the first or the last one.
+    callback choose-text-size(int);
 
     callback show-area(string);
     callback add-area(string);

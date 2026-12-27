@@ -1,5 +1,5 @@
 import { Theme, Focus } from "theme.slint";
-import { State, Actions } from "state.slint";
+import { State, Actions, Shortcuts } from "state.slint";
 import { OpenMenu } from "menu.slint";
 import { TopBar } from "topbar.slint";
 import { BoardView, DragLayer, DragTracker } from "board.slint";
@@ -21,8 +21,19 @@ export component App inherits Window {
     background: Theme.board;
     preferred-width: 1240px;
     preferred-height: 780px;
-    min-width: 960px;
-    min-height: 520px;
+    out property <length> least-width: 1020px;
+    out property <length> least-height: 540px;
+    // Slint tells Windows about these limits only when they change. With the scale they have to
+    // change too, because they mean other pixels of the screen, so they do by next to nothing.
+    min-width: root.least-width - root.density * 0.01px;
+    min-height: root.least-height - root.density * 0.01px;
+    // Pixels of the screen for one of the interface. Windows sets it anew on another monitor.
+    property <float> density: 1px / 1phx;
+    changed density => {
+        Theme.density = root.density;
+        root.rescaled();
+    }
+    callback rescaled();
     default-font-size: Theme.body;
     // The top bar replaces the frame of Windows.
     no-frame: true;
@@ -90,7 +101,7 @@ export component App inherits Window {
                 bar.search();
                 return accept;
             }
-            reject
+            Shortcuts.anywhere(event)
         }
         key-pressed(event) => {
             if event.text == Key.Escape && State.task-id != 0 {
@@ -161,7 +172,7 @@ export component App inherits Window {
     }
 
     if !root.maximized: Rectangle {
-        border-width: 1px;
+        border-width: Theme.line;
         border-color: Theme.border;
     }
 }

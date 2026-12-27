@@ -1,6 +1,7 @@
 import { Theme, Focus } from "theme.slint";
 import { Heading, IconButton, Label, Muted, TextButton } from "controls.slint";
 import { Toasts } from "toasts.slint";
+import { Shortcuts } from "state.slint";
 
 export enum DialogKind { none, settings, projects, archive }
 
@@ -25,6 +26,7 @@ export component DialogBase inherits PopupWindow {
         focus-on-click: false;
         focus-on-tab-navigation: false;
         focus-gained => { Focus.epoch += 1; }
+        capture-key-pressed(event) => { Shortcuts.anywhere(event) }
         key-pressed(event) => {
             if event.text == Key.Escape {
                 root.close();
@@ -51,7 +53,7 @@ export component DialogBase inherits PopupWindow {
                 height: root.card-height;
                 border-radius: Theme.radius;
                 background: Theme.panel;
-                border-width: 1px;
+                border-width: Theme.line;
                 border-color: Theme.border;
                 accessible-role: groupbox;
                 accessible-label: root.title;

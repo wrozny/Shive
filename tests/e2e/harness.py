@@ -178,6 +178,21 @@ class Frame:
         assert self.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(area), 0)  # SPI_GETWORKAREA
         return area.left, area.top, area.right, area.bottom
 
+    def least(self):
+        """The smallest size that the window allows Windows to give it."""
+        limits = (wintypes.LONG * 10)()  # MINMAXINFO
+        self._ask(0x0024, 0, limits)  # WM_GETMINMAXINFO
+        return limits[6], limits[7]
+
+    def come_to_monitor(self, percent):
+        """Tells the window that it is on a monitor with this scale now, as Windows does."""
+        dpi = 96 * percent // 100
+        self._ask(0x02E0, dpi << 16 | dpi, wintypes.RECT(*self.outer()))  # WM_DPICHANGED
+
+    def _ask(self, message, number, content):
+        self.user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, ctypes.c_void_p]
+        self.user32.SendMessageW(self.window, message, number, ctypes.byref(content))
+
     def style(self):
         return self.user32.GetWindowLongW(self.window, -16)  # GWL_STYLE
 
@@ -194,6 +209,13 @@ class Frame:
         # All at once: the real pointer is elsewhere, and Windows soon tells the app that it left.
         for message, button in [(0x0200, 0), (0x0201, 1), (0x0202, 0)]:  # Move, press, release.
             self.user32.PostMessageW(self.window, message, button, y << 16 | x)
+
+    def press(self, x, heights):
+        """Drags something inside of the window up or down along these heights."""
+        steps = [(0x0200, 0, heights[0]), (0x0201, 1, heights[0]), *[(0x0200, 1, y) for y in heights], (0x0202, 0, heights[-1])]
+        for message, button, y in steps:
+            self.user32.PostMessageW(self.window, message, button, y << 16 | x)
+            time.sleep(0.03)
 
     def drag(self, x, y):
         """Drags a point of the window and tells whether the app left the move to Windows.
@@ -372,6 +394,11 @@ class Window:
             at += size + 12
         # The first byte is the filter of the row, which leaves its first pixel as it is.
         return max(zlib.decompress(data)[1:4]) < 128
+
+    def scale(self):
+        """How many pixels of the screen one of the interface takes, and the size in those of the screen."""
+        window = self.tool("get_window_properties", windowHandle=self.handle)
+        return round(window["scaleFactor"], 2), (window["size"]["width"], window["size"]["height"])
 
     def grip(self):
         """The empty part of the top bar. It has no name, because it is not a control."""
