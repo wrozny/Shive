@@ -543,7 +543,7 @@ impl Board {
             self.area.clear();
         }
         state.set_area(self.area.as_str().into());
-        update(&self.rows.areas, areas);
+        update_areas(&self.rows.areas, areas);
         let projects = || shown.projects.iter().filter(|p| !p.hidden).map(project_row);
         update(&self.rows.projects, projects().collect());
         update(&self.rows.recent_projects, projects().take(RECENT).collect());
@@ -628,6 +628,23 @@ fn update_fields<T: Clone + PartialEq + 'static>(model: &VecModel<T>, rows: Vec<
         model.remove(model.row_count() - 1);
     }
     model.extend(rows[model.row_count()..].iter().cloned());
+    update(model, rows);
+}
+
+/// Every area keeps its row while others come and go, so that the owner can go on typing its
+/// name. Both lists are in alphabetical order.
+fn update_areas(model: &VecModel<AreaRow>, rows: Vec<AreaRow>) {
+    let name_at = |i| model.row_data(i).map(|row| row.name);
+    for i in (0..model.row_count()).rev() {
+        if !rows.iter().any(|row| Some(&row.name) == name_at(i).as_ref()) {
+            model.remove(i);
+        }
+    }
+    for (i, row) in rows.iter().enumerate() {
+        if name_at(i).as_ref() != Some(&row.name) {
+            model.insert(i, row.clone());
+        }
+    }
     update(model, rows);
 }
 

@@ -267,6 +267,8 @@ export component Field inherits Rectangle {
     in property <bool> live;
     // Plain fields look like text until they are hovered or edited.
     in property <bool> plain;
+    // Bare fields are only the text, as wide as it is, inside something with a frame of its own.
+    in property <bool> bare;
     in property <length> font-size: Theme.body;
     in property <int> font-weight: 400;
     in property <image> icon;
@@ -344,7 +346,7 @@ export component Field inherits Rectangle {
         }
     }
 
-    Rectangle {
+    if !root.bare: Rectangle {
         // The frame of a plain field sticks out, so that its text lines up with its surroundings.
         property <length> outset: root.plain ? 6px : 0px;
         x: -self.outset;
@@ -361,7 +363,7 @@ export component Field inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: root.plain ? 0px : 10px;
+        padding-left: root.plain || root.bare ? 0px : 10px;
         padding-right: self.padding-left;
         padding-top: root.multiline ? 7px : 0px;
         padding-bottom: self.padding-top;
