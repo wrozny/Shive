@@ -25,6 +25,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 | Settings | `settings.slint` | Dialog of 760 × 480 px, tabs on the left, one row per setting |
 | Check mark, explanation | `controls.slint` | `Check`, and `InfoButton` with a text of 260 px |
 | Drop-down list | `select.slint` | Field with the current option, opens a menu of its width |
+| Notes | `notes.slint` | Fields on cards, 6 px apart; with more than one each has a handle |
 | Archive | `archive.slint` | Dialog of 520 px with the archived tasks |
 | Projects | `projects.slint` | The list of all projects, on the start screen and as a dialog of 520 px |
 
@@ -42,6 +43,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 - **Project panel** – name and folder, standing notes for agents, overview, one digest per area.
 - **Task panel** – area, number, delete, close; title; *Accept* and *Send back* for finished tasks, *Archive* or *Bring back* for accepted ones; priority and the marks *I'm not sure about this* and *Remember this*, each with an explanation; questions with their answers; outcome and files written by the agent; description; notes.
 - **Draft** – a task without a title: *Untitled* in muted text, unseen by agents. Without any text it disappears when it is left.
+- **Note** – a field that shows its frame when pointed at; *Agent* above a note written by one. The six dots on the right are its handle, the × deletes it.
 - **Waiting for an answer** – the notes with the proposal move above the questions, *Accept* and *Send back* are gone. The last answer sends the task to the top of its priority in *To do*, where the answers can still be changed. Once an agent works on it they are plain text.
 - **Card** – title in at most two lines, area with its dot, double arrow up for high and arrow down for low priority, red triangle in *To review* and while a question is open, orange arrow when sent back, number of notes, task number.
 
@@ -64,6 +66,8 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 | Move or maximize the window | Drag or double-click an empty part of the top bar |
 | Find | `Ctrl+F`, area chips |
 | Close the task | `Esc` or × |
+| Edit a note | Click its text |
+| Move a note | Drag its handle, or click it for *Move up* and *Move down* |
 | Archive a task | Panel or right-click in *Done*; *Undo* in the toast. Happens by itself after 24 hours in *Done* |
 | Look into the archive | Project menu → *Archived tasks* |
 | Delete | Right-click or panel; *Undo* in the toast. Removed for good after a week |

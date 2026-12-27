@@ -411,10 +411,36 @@ impl Board {
         self.in_project(move |store, project| store.add_note(project, task, Author::Owner, &text));
     }
 
+    /// The list a note is in, and its place there.
+    fn note(&mut self, id: i64) -> Option<(&mut Vec<Note>, usize)> {
+        let shown = self.shown.as_mut()?;
+        let task = shown.task.as_mut().map(|(_, notes)| notes);
+        let list = task.into_iter().chain([&mut shown.notes]).find(|notes| notes.iter().any(|n| n.id == id))?;
+        let at = list.iter().position(|n| n.id == id)?;
+        Some((list, at))
+    }
+
+    pub fn edit_note(&mut self, id: i64, text: String) {
+        if let Some((notes, at)) = self.note(id) {
+            notes[at].body.clone_from(&text);
+        }
+        self.render();
+        self.run(move |store| store.edit_note(id, &text));
+    }
+
+    /// `slot` counts the notes of the list without the moved one.
+    pub fn move_note(&mut self, id: i64, slot: usize) {
+        let Some((notes, at)) = self.note(id) else { return };
+        let note = notes.remove(at);
+        let slot = slot.min(notes.len());
+        let before = notes.get(slot).map(|n| n.id);
+        notes.insert(slot, note);
+        self.render();
+        self.run(move |store| store.move_note(id, before));
+    }
+
     pub fn delete_note(&mut self, id: i64) {
-        let Some(shown) = &self.shown else { return };
-        let mut notes = shown.notes.iter().chain(shown.task.iter().flat_map(|(_, notes)| notes));
-        let text = notes.find(|n| n.id == id).map(|n| n.body.clone()).unwrap_or_default();
+        let text = self.note(id).map(|(notes, at)| notes[at].body.clone()).unwrap_or_default();
         self.run(move |store| store.set_note_deleted(id, true));
         self.toast(ToastKind::NoteDeleted, text, Some(Arc::new(move |store| store.set_note_deleted(id, false))));
     }
@@ -539,7 +565,7 @@ impl Board {
         state.set_project_name(project.map_or("", |p| &p.name).into());
         state.set_project_root(project.map_or("", |p| &p.root).into());
         state.set_overview(project.map_or("", |p| &p.overview).into());
-        update(&self.rows.project_notes, shown.notes.iter().map(note_row).collect());
+        update_fields(&self.rows.project_notes, shown.notes.iter().map(note_row).collect());
         let digests = shown.digests.iter().map(|d| DigestRow {
             area: d.area.as_str().into(),
             hue: hue(&d.area),
@@ -565,7 +591,7 @@ impl Board {
             state.set_task_body(task.body.as_str().into());
             state.set_task_summary(task.summary.as_str().into());
             state.set_task_files(task.files.as_str().into());
-            update(&self.rows.task_notes, notes.iter().map(note_row).collect());
+            update_fields(&self.rows.task_notes, notes.iter().map(note_row).collect());
             update_questions(&self.rows.task_questions, &task.questions);
         }
         state.set_task_loaded(details.is_some());
@@ -587,6 +613,15 @@ fn update<T: Clone + PartialEq + 'static>(model: &VecModel<T>, rows: Vec<T>) {
             model.set_row_data(i, row);
         }
     }
+}
+
+/// Keeps the rows that are there, so that the owner can go on typing in one of them.
+fn update_fields<T: Clone + PartialEq + 'static>(model: &VecModel<T>, rows: Vec<T>) {
+    while model.row_count() > rows.len() {
+        model.remove(model.row_count() - 1);
+    }
+    model.extend(rows[model.row_count()..].iter().cloned());
+    update(model, rows);
 }
 
 /// Lists of options are compared by content, so that an update from outside does not replace

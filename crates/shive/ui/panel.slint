@@ -3,53 +3,14 @@ import { Theme } from "theme.slint";
 import { Label, Muted, Heading, Icon, Dot, Pressable, IconButton, InfoButton, TextButton, Check, Prose, Field } from "controls.slint";
 import { Select } from "select.slint";
 import { Menu, AreaItem } from "menu.slint";
-import { State, Actions, NoteRow, QuestionRow } from "state.slint";
+import { NoteList, NewNote } from "notes.slint";
+import { State, Actions, QuestionRow } from "state.slint";
 
 component Section inherits VerticalLayout {
     in property <string> title;
     spacing: 6px;
     Muted { text: root.title; }
     @children
-}
-
-component NoteList inherits VerticalLayout {
-    in property <[NoteRow]> notes;
-    spacing: 6px;
-
-    for note in root.notes: Rectangle {
-        border-radius: 6px;
-        background: Theme.card;
-        border-width: 1px;
-        border-color: Theme.border;
-        HorizontalLayout {
-            padding: 4px;
-            padding-left: 10px;
-            VerticalLayout {
-                horizontal-stretch: 1;
-                padding-top: 6px;
-                padding-bottom: 6px;
-                spacing: 2px;
-                if !note.owner: Muted { text: @tr("Agent"); }
-                Prose { text: note.text; }
-            }
-            VerticalLayout {
-                alignment: start;
-                IconButton {
-                    label: @tr("Delete note");
-                    icon: @image-url("icons/close.svg");
-                    explain: false;
-                    clicked => { Actions.delete-note(note.id); }
-                }
-            }
-        }
-    }
-}
-
-component NewNote inherits Field {
-    label: @tr("New note");
-    multiline: true;
-    draft: true;
-    saved(task, text) => { Actions.add-note(task, text); }
 }
 
 // One mark of a task with its explanation.

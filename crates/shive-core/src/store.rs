@@ -481,11 +481,11 @@ impl Store {
 
     // Notes
 
-    /// Notes of one task, or the standing notes of the whole project. Oldest first.
+    /// Notes of one task, or the standing notes of the whole project, in the owner's order.
     pub fn notes(&self, project: i64, task: Option<i64>) -> Result<Vec<Note>> {
         let mut q = self.db.prepare_cached(
             "SELECT id, author, body FROM note WHERE project_id = ? AND task_id IS ? \
-             AND deleted_at IS NULL ORDER BY id",
+             AND deleted_at IS NULL ORDER BY ifnull(position, id), id",
         )?;
         let rows = q.query_map(params![project, task], |r| {
             let author = if r.get::<_, String>(1)? == "owner" { Author::Owner } else { Author::Agent };
@@ -499,6 +499,37 @@ impl Store {
             return rule("A note needs text.");
         }
         insert_note(&self.db, project, task, author, body)
+    }
+
+    /// The author stays the same, whoever corrects the text.
+    pub fn edit_note(&self, id: i64, body: &str) -> Result<()> {
+        if body.trim().is_empty() {
+            return rule("A note needs text.");
+        }
+        self.db.execute("UPDATE note SET body = ? WHERE id = ?", params![body.trim(), id])?;
+        Ok(())
+    }
+
+    /// Moves a note in front of another one of its list, or to the end. The positions of the
+    /// list are only dealt out anew, so deleted notes keep their places.
+    pub fn move_note(&mut self, id: i64, before: Option<i64>) -> Result<()> {
+        let tx = self.write()?;
+        let list: Vec<(i64, i64)> = tx
+            .prepare(
+                "SELECT n.id, ifnull(n.position, n.id) AS place FROM note n JOIN note moved \
+                 ON n.project_id = moved.project_id AND n.task_id IS moved.task_id \
+                 WHERE moved.id = ? AND n.deleted_at IS NULL ORDER BY place, n.id",
+            )?
+            .query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        let mut order: Vec<i64> = list.iter().map(|(note, _)| *note).collect();
+        order.retain(|note| *note != id);
+        let to = order.iter().position(|note| Some(*note) == before).unwrap_or(order.len());
+        order.insert(to, id);
+        for (note, (_, place)) in order.iter().zip(&list) {
+            tx.execute("UPDATE note SET position = ? WHERE id = ?", params![place, note])?;
+        }
+        Ok(tx.commit()?)
     }
 
     pub fn set_note_deleted(&self, id: i64, deleted: bool) -> Result<()> {
@@ -570,7 +601,8 @@ fn remember_area(db: &Connection, project: i64, area: &str) -> Result<()> {
 
 fn insert_note(db: &Connection, project: i64, task: Option<i64>, author: Author, body: &str) -> Result<()> {
     db.execute(
-        "INSERT INTO note (project_id, task_id, author, body) VALUES (?, ?, ?, ?)",
+        "INSERT INTO note (project_id, task_id, author, body, position) VALUES (?1, ?2, ?3, ?4, \
+         (SELECT max(ifnull(position, id)) + 1 FROM note WHERE project_id = ?1 AND task_id IS ?2))",
         params![project, task, author.as_str(), body.trim()],
     )?;
     Ok(())

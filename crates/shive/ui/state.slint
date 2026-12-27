@@ -121,6 +121,9 @@ export global Actions {
 
     // The first argument is the task, or 0 for the whole project.
     callback add-note(int, string);
+    callback edit-note(int, string);
+    // The place is counted without the note itself.
+    callback move-note(int, int);
     callback delete-note(int);
     callback edit-overview(string);
 

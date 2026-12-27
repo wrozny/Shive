@@ -1,0 +1,232 @@
+import { Theme } from "theme.slint";
+import { Muted, IconButton, Field } from "controls.slint";
+import { Menu, MenuItem } from "menu.slint";
+import { Actions, NoteRow } from "state.slint";
+
+// The note in the owner's hand. Its row stays in the list, unseen, until it is dropped; the
+// others only move aside on the screen. Positions are relative to the list.
+export global NoteDrag {
+    // The note, kept until it has glided into its place after the drop.
+    in-out property <NoteRow> note;
+    in-out property <bool> held;
+    in-out property <bool> landing;
+    // Where it was taken from.
+    in-out property <int> row;
+    in-out property <length> home;
+    in-out property <length> height;
+    // The gap for it, counted without the note itself.
+    in-out property <int> slot;
+    in-out property <length> gap;
+
+    in-out property <length> pointer;
+    // Where on the note the owner took hold of it.
+    in-out property <length> grab;
+    // After a drop the rows already are where the notes were shown, so nothing may glide.
+    in-out property <bool> settled;
+
+    public function drop() {
+        self.held = false;
+        self.landing = true;
+        self.settled = true;
+    }
+
+    // Everything glides back.
+    public function cancel() {
+        if self.held {
+            self.held = false;
+            self.landing = true;
+            self.gap = self.home;
+        }
+    }
+}
+
+component Note inherits Rectangle {
+    in property <NoteRow> note;
+    in property <int> place;
+    in property <int> total;
+    // Taken by the handle, at this distance from the upper edge.
+    callback taken(length);
+
+    border-radius: 6px;
+    background: Theme.card;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    HorizontalLayout {
+        padding: 4px;
+        padding-left: 10px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            if !root.note.owner: VerticalLayout {
+                padding-top: 6px;
+                Muted { text: @tr("Agent"); }
+            }
+            Field {
+                label: @tr("Note");
+                plain: true;
+                multiline: true;
+                key: root.note.id;
+                value: root.note.text;
+                saved(note, text) => { Actions.edit-note(note, text); }
+            }
+        }
+        // The frame of the field sticks out.
+        Rectangle { width: 8px; }
+        if root.total > 1: VerticalLayout {
+            // Level with the first line of the text.
+            padding-top: 3px;
+            alignment: start;
+            DragArea {
+                data: Actions.drag-data(root.note.id);
+                allow-move: true;
+                property <bool> in-flight: self.dragging;
+                changed in-flight => {
+                    if self.in-flight {
+                        root.taken(handle.absolute-position.y - root.absolute-position.y + handle.press-y);
+                    }
+                }
+                // After a drop this does nothing.
+                drag-finished(_) => { NoteDrag.cancel(); }
+                HorizontalLayout {
+                    handle := IconButton {
+                        label: @tr("Move note");
+                        icon: @image-url("icons/grip.svg");
+                        clicked => { menu.show(); }
+                        menu-requested(_, _) => { menu.show(); }
+                    }
+                }
+            }
+        }
+        VerticalLayout {
+            padding-top: 3px;
+            alignment: start;
+            IconButton {
+                label: @tr("Delete note");
+                icon: @image-url("icons/close.svg");
+                explain: false;
+                clicked => { Actions.delete-note(root.note.id); }
+            }
+        }
+    }
+
+    menu := Menu {
+        x: root.width - self.width;
+        y: 36px;
+        property <bool> upwards: root.place > 0;
+        property <bool> downwards: root.place < root.total - 1;
+        rows: self.upwards && self.downwards ? 2 : 1;
+        if menu.upwards: MenuItem {
+            index: 0;
+            label: @tr("Move up");
+            chosen => { Actions.move-note(root.note.id, root.place - 1); }
+        }
+        if menu.downwards: MenuItem {
+            index: menu.rows - 1;
+            label: @tr("Move down");
+            chosen => { Actions.move-note(root.note.id, root.place + 1); }
+        }
+    }
+}
+
+export component NoteList inherits Rectangle {
+    in property <[NoteRow]> notes;
+
+    property <length> spacing: 6px;
+    // Outside the list the note is on its way back.
+    property <bool> carried: NoteDrag.held && drop.has-drag;
+    property <length> hand: (NoteDrag.pointer - NoteDrag.grab).clamp(0px, max(0px, root.height - NoteDrag.height));
+
+    VerticalLayout {
+        spacing: root.spacing;
+        for note[row] in root.notes: slot := Rectangle {
+            // Up when the held note has passed the middle of this one on its way down, and the
+            // other way round. The rows themselves stay, so nothing can flicker.
+            property <length> middle: self.y + self.height / 2;
+            property <int> shift: !root.carried ? 0
+                : row > NoteDrag.row && root.hand + NoteDrag.height > self.middle ? -1
+                : row < NoteDrag.row && root.hand < self.middle ? 1
+                : 0;
+            property <int> counted;
+            changed shift => {
+                if NoteDrag.held {
+                    NoteDrag.slot += self.counted - self.shift;
+                    NoteDrag.gap += (self.counted - self.shift) * (self.height + root.spacing);
+                }
+                self.counted = self.shift;
+            }
+            height: body.preferred-height;
+
+            body := Note {
+                y: slot.shift * (NoteDrag.height + root.spacing);
+                animate y {
+                    duration: NoteDrag.settled ? 0ms : Theme.glide;
+                    easing: ease-out;
+                }
+                width: parent.width;
+                height: parent.height;
+                opacity: (NoteDrag.held || NoteDrag.landing) && NoteDrag.note.id == note.id ? 0 : 1;
+                note: note;
+                place: row;
+                total: root.notes.length;
+                taken(grab) => {
+                    NoteDrag.note = note;
+                    NoteDrag.row = row;
+                    NoteDrag.slot = row;
+                    NoteDrag.home = slot.y;
+                    NoteDrag.gap = slot.y;
+                    NoteDrag.height = slot.height;
+                    NoteDrag.grab = grab;
+                    NoteDrag.pointer = slot.y + grab;
+                    NoteDrag.landing = false;
+                    NoteDrag.settled = false;
+                    NoteDrag.held = true;
+                }
+            }
+        }
+    }
+
+    drop := DropArea {
+        // A little beyond the ends still counts as the first and the last place.
+        y: -60px;
+        height: parent.height + 120px;
+        enabled: NoteDrag.held;
+        can-drop(event) => {
+            NoteDrag.pointer = self.y + event.position.y;
+            DragAction.move
+        }
+        dropped(event) => {
+            // The order matters: the rows change at once.
+            NoteDrag.drop();
+            if NoteDrag.slot != NoteDrag.row {
+                Actions.move-note(NoteDrag.note.id, NoteDrag.slot);
+            }
+            DragAction.move
+        }
+    }
+
+    if NoteDrag.held || NoteDrag.landing: held := Note {
+        y: root.carried ? root.hand : NoteDrag.gap;
+        animate y {
+            duration: root.carried ? 0ms : Theme.glide;
+            easing: ease-out;
+        }
+        width: parent.width;
+        height: NoteDrag.height;
+        border-color: Theme.muted;
+        note: NoteDrag.note;
+        total: root.notes.length;
+
+        Timer {
+            interval: Theme.glide;
+            running: NoteDrag.landing;
+            triggered => { NoteDrag.landing = false; }
+        }
+    }
+}
+
+export component NewNote inherits Field {
+    label: @tr("New note");
+    multiline: true;
+    draft: true;
+    saved(task, text) => { Actions.add-note(task, text); }
+}
