@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Label, Muted, Icon, Dot, Pressable, IconButton, InfoButton, TextButton, Check, Prose, Section } from "controls.slint";
+import { Label, Muted, Icon, Dot, Pressable, IconButton, TextButton, Explained, ExplainedCheck, Prose, Section } from "controls.slint";
 import { Field } from "field.slint";
 import { Markdown } from "markdown.slint";
 import { Select } from "select.slint";
@@ -9,38 +9,6 @@ import { State, Actions, QuestionRow } from "state.slint";
 
 // The parts of the open task. The panel and the large view only arrange them, so whatever can
 // be done with a task can be done in both.
-
-component Explained inherits VerticalLayout {
-    in property <string> label;
-    in property <string> explanation;
-    alignment: center;
-    horizontal-stretch: 0;
-    InfoButton {
-        label: @tr("What is “{}” for?", root.label);
-        text: root.explanation;
-    }
-}
-
-// One mark of a task with its explanation.
-component Mark inherits HorizontalLayout {
-    in property <string> label;
-    in property <string> explanation;
-    in property <bool> checked;
-    callback toggled();
-    // The box lines up with the texts around it.
-    padding-left: -6px;
-    alignment: start;
-    horizontal-stretch: 0;
-    Check {
-        label: root.label;
-        checked: root.checked;
-        clicked => { root.toggled(); }
-    }
-    Explained {
-        label: root.label;
-        explanation: root.explanation;
-    }
-}
 
 export component TaskPriority inherits HorizontalLayout {
     Label {
@@ -61,14 +29,14 @@ export component TaskPriority inherits HorizontalLayout {
     }
 }
 
-export component UnsureMark inherits Mark {
+export component UnsureMark inherits ExplainedCheck {
     label: @tr("I'm not sure about this");
     explanation: @tr("The agent builds nothing yet. It works out a solution, proposes it in a note and asks you. The task continues after your answer.");
     checked: State.task-unsure;
     toggled => { Actions.set-unsure(State.task-id, !State.task-unsure); }
 }
 
-export component RememberMark inherits Mark {
+export component RememberMark inherits ExplainedCheck {
     label: @tr("Remember this");
     explanation: @tr("This task matters for later ones. The agent takes care to write down what other agents will need to know about it.");
     checked: State.task-remember;

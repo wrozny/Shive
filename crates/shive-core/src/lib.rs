@@ -3,11 +3,13 @@
 //! The desktop app and every MCP server process open the same file, so all rules
 //! about what may happen to a task live here and nowhere else.
 
+mod folder;
 mod markdown;
 mod place;
 mod schema;
 mod store;
 
+pub use folder::{Folder, Synced};
 pub use markdown::{FORMATS, first_line, separates_folders};
 pub use place::board_path;
 pub use store::{Store, area_name};
@@ -38,6 +40,8 @@ pub enum FolderProblem {
     System,
     /// Windows did not make the folder, for this reason.
     NotMade,
+    /// Windows did not let the tasks into the folder, for this reason.
+    NotWritten,
 }
 
 impl std::fmt::Display for Error {
@@ -50,6 +54,7 @@ impl std::fmt::Display for Error {
                 FolderProblem::Taken => write!(f, "This place belongs to the project {about}."),
                 FolderProblem::System => write!(f, "{about} is not a project folder."),
                 FolderProblem::NotMade => write!(f, "The folder was not made: {about}"),
+                FolderProblem::NotWritten => write!(f, "The tasks were not written to the folder: {about}"),
             },
         }
     }
@@ -89,7 +94,7 @@ impl Status {
     }
 
     /// Unknown values come from a newer Shive; such tasks stay visible as `Todo`.
-    fn parse(text: &str) -> Status {
+    pub(crate) fn parse(text: &str) -> Status {
         Status::ALL.into_iter().find(|s| s.as_str() == text).unwrap_or(Status::Todo)
     }
 }
@@ -118,7 +123,7 @@ impl Priority {
     }
 
     /// Stored as a number around 0, so that a newer Shive can add finer steps.
-    fn number(self) -> i64 {
+    pub(crate) fn number(self) -> i64 {
         match self {
             Priority::Urgent => 1,
             Priority::Normal => 0,
@@ -126,7 +131,7 @@ impl Priority {
         }
     }
 
-    fn from_number(number: i64) -> Priority {
+    pub(crate) fn from_number(number: i64) -> Priority {
         match number {
             1.. => Priority::Urgent,
             0 => Priority::Normal,
@@ -185,6 +190,8 @@ pub struct Project {
     pub hidden: bool,
     /// How many tasks it has, in all states.
     pub tasks: i64,
+    /// The tasks are also in the project folder.
+    pub shared: bool,
 }
 
 /// A task as a list shows it: everything except the long texts.

@@ -8,7 +8,9 @@ use crate::language::{self, LANGUAGES};
 use crate::worker::{Event, Job, Screen, Snapshot, View, Worker};
 use crate::zoom::Zoom;
 use crate::{App, AreaRow, CardRow, DigestRow, NoteRow, ProjectRow, QuestionRow, State, ToastKind, ToastRow};
-use shive_core::{Author, Card, Error, FolderProblem, Note, Priority, Project, Question, Result, Spot, Status, Store};
+use shive_core::{
+    Author, Card, Error, Folder, FolderProblem, Note, Priority, Project, Question, Result, Spot, Status, Store,
+};
 use shive_core::{TaskEdit, area_name, landing};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 use std::{
@@ -114,6 +116,12 @@ impl Board {
     pub fn handle(&mut self, event: Event) {
         match event {
             Event::Loaded(snapshot) if snapshot.request == self.worker.request() => {
+                let known = self
+                    .shown
+                    .as_ref()
+                    .filter(|old| old.project.as_ref().map(|p| p.id) == snapshot.project.as_ref().map(|p| p.id))
+                    .map(|old| &old.folder);
+                let news = Some(&snapshot.folder).filter(|folder| known != Some(folder)).cloned();
                 if let Some(project) = &snapshot.project {
                     self.view.screen = Screen::Project(project.id);
                 }
@@ -122,8 +130,15 @@ impl Board {
                 self.shown = Some(snapshot);
                 self.render();
                 self.fresh.clear();
+                match news {
+                    Some(Folder::Gone) => self.toast(ToastKind::FilesGone, String::new(), None),
+                    Some(Folder::Unwritten(reason)) => self.toast(ToastKind::FilesNotWritten, reason, None),
+                    _ => {}
+                }
             }
             Event::Loaded(_) => {}
+            // The option is off again, so there is nothing to repeat.
+            Event::Failed(_, Error::Folder(problem, about)) => self.toast(refusal(problem), about, None),
             Event::Failed(job, error) => self.toast(ToastKind::NotSaved, error.to_string(), Some(job)),
             Event::Created(existing) => {
                 self.creating = false;
@@ -181,10 +196,22 @@ impl Board {
         }
     }
 
-    pub fn create_project(&mut self, place: PathBuf, name: String) {
+    pub fn create_project(&mut self, place: PathBuf, name: String, shared: bool) {
         // Pressing twice would find the folder of the first press and report that it was there.
         if !std::mem::replace(&mut self.creating, true) {
-            self.worker.create_project(place, name);
+            self.worker.create_project(place, name, shared);
+        }
+    }
+
+    /// Keeps the tasks of the open project in its folder too, or stops that.
+    pub fn share_project(&mut self, shared: bool) {
+        let Some(project) = self.shown.as_mut().and_then(|shown| shown.project.as_mut()) else { return };
+        project.shared = shared;
+        let id = project.id;
+        self.render();
+        self.run(move |store| store.set_shared(id, shared));
+        if !shared {
+            self.toast(ToastKind::FilesRemoved, String::new(), Some(Arc::new(move |store| store.set_shared(id, true))));
         }
     }
 
@@ -662,6 +689,7 @@ impl Board {
         let project = shown.project.as_ref();
         state.set_project_id(project.map_or(0, |p| p.id as i32));
         state.set_project_name(project.map_or("", |p| &p.name).into());
+        state.set_project_shared(project.is_some_and(|p| p.shared));
         state.set_project_root(project.map_or("", |p| &p.root).into());
         state.set_overview(project.map_or("", |p| &p.overview).into());
         update_fields(&self.rows.project_notes, shown.notes.iter().map(note_row).collect());
@@ -709,6 +737,7 @@ fn refusal(problem: FolderProblem) -> ToastKind {
         FolderProblem::Taken => ToastKind::PlaceTaken,
         FolderProblem::System => ToastKind::NotAProject,
         FolderProblem::NotMade => ToastKind::FolderNotMade,
+        FolderProblem::NotWritten => ToastKind::FilesNotWritten,
     }
 }
 
@@ -791,6 +820,7 @@ fn project_row(project: &Project) -> ProjectRow {
         name: project.name.as_str().into(),
         root: project.root.as_str().into(),
         tasks: project.tasks as i32,
+        shared: project.shared,
         initial: project.name.chars().take(1).flat_map(char::to_uppercase).collect::<String>().into(),
     }
 }

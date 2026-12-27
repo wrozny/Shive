@@ -46,7 +46,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 - **Start screen** – logo, *Open project…*, *Create project…*, *Copy agent command*, the recent projects with their folders, and *Settings*. The first project an agent adds opens by itself; later ones only join the list.
 - **Project menu** – *Open project…*, *Create project…*, *Recent projects*, *Close project*, *Archived tasks*, *Copy agent command*, *Settings*.
 - **Recent projects** – list beside the project menu: the ten projects used last, and *More projects…* when there are more, which opens the list of all of them as a dialog. Opens by pointing or clicking.
-- **Create project** – dialog with the cursor in *Name*, the *Place* with *Change…*, the folder that will be made, *Cancel* and *Create*. The place is the folder in which the last project lies, or *Documents*. The dialog closes when the project is open; a refusal is a toast, and what was typed stays.
+- **Create project** – dialog with the cursor in *Name*, the *Place* with *Change…*, the folder that will be made, *Tasks in the project folder*, *Cancel* and *Create*. The place is the folder in which the last project lies, or *Documents*. The dialog closes when the project is open; a refusal is a toast, and what was typed stays.
 - **Settings** – dialog with two tabs. *Personalization*: language, theme (*Same as Windows*, *Light*, *Dark*) and text size (*Small*, *Normal*, *Large*, *Very large*: 90, 100, 115 and 130 % of the whole interface). *Danger*, in red: all projects, also those taken off the lists, each with *Delete…*.
 - **Delete this project?** – dialog above the settings: what is deleted and what stays, the project with its folder and number of tasks, *Cancel* and *Confirm*, which counts down five seconds first.
 - **Archived tasks** – dialog with the archived tasks of the project, the latest first. A click opens one in the panel, the arrow brings it back.
@@ -70,6 +70,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 | Hand a task over | *Hand over to agent* in the panel; *Undo* in the toast until an agent has started it |
 | Open or change the project | Project menu → *Open project…* or *Recent projects*, or the list on the start screen |
 | Create a project | Project menu or start screen → *Create project…*, a name, Enter. Shive makes an empty folder; one that exists is opened as it is |
+| Keep the tasks in the project folder | *Tasks in the project folder* below the path in the project panel, or in *Create project*. Off by default. A folder that brings `.shive` along turns it on. Turning it off removes the files; *Undo* in the toast |
 | Close the project | Project menu → *Close project*. The next start shows the start screen as well |
 | Move or reorder | Drag, or right-click → a column |
 | Change the priority | Panel, or right-click → *Priority*. The card stays in its place |
@@ -128,6 +129,7 @@ An area takes one of twelve hues, derived from its name. If an alphabetically ea
 | Hand over to agent / Not handed over yet / An agent has already worked on this | Przekaż agentowi / Jeszcze nie przekazane / Agent już nad tym pracował |
 | Open project… / Create project… / Close project | Otwórz projekt… / Utwórz projekt… / Zamknij projekt |
 | Name / Place / Change… / Create | Nazwa / Miejsce / Zmień… / Utwórz |
+| Tasks in the project folder | Zadania w folderze projektu |
 | Recent projects / More projects… | Ostatnie projekty / Więcej projektów… |
 | Settings / Personalization / Danger | Ustawienia / Personalizacja / Niebezpieczne |
 | Delete… / Cancel / Confirm | Usuń… / Anuluj / Potwierdź |

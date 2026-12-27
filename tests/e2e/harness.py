@@ -38,6 +38,12 @@ class Env:
         self.path = pathlib.Path(self._dir.name).resolve()
         self.home = self.path / "home"
         self._children = []
+        self._others = []
+
+    def another(self):
+        """Another computer: a board and folders of its own."""
+        self._others.append(Env())
+        return self._others[-1]
 
     def folder(self, name, git=True):
         folder = self.path / name
@@ -59,6 +65,8 @@ class Env:
         return Window(self, visible, SHIVE_LANG=windows_language, **variables)
 
     def close(self):
+        for other in self._others:
+            other.close()
         for child in self._children:
             if child.poll() is None:
                 child.kill()

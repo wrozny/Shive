@@ -85,7 +85,10 @@ fn connect(app: &App) {
         "" => SharedString::new(),
         name => Path::new(&place).join(name).to_string_lossy().as_ref().into(),
     });
-    actions.on_create_project(|place, name| with_board(|b| b.create_project(place.as_str().into(), name.into())));
+    actions.on_create_project(|place, name, shared| {
+        with_board(|b| b.create_project(place.as_str().into(), name.into(), shared));
+    });
+    actions.on_share_project(|shared| with_board(|b| b.share_project(shared)));
     actions.on_close_project(|| with_board(Board::close_project));
     actions.on_remove_project(|id| with_board(|b| b.remove_project(id.into())));
     actions.on_hide_project(|id| with_board(|b| b.hide_project(id.into())));

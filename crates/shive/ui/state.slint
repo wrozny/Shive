@@ -1,6 +1,6 @@
 // The boundary between the interface and Rust: `State` flows in, `Actions` flow out.
 
-export struct ProjectRow { id: int, name: string, root: string, initial: string, tasks: int }
+export struct ProjectRow { id: int, name: string, root: string, initial: string, tasks: int, shared: bool }
 // Nothing belongs to an `empty` area, so it can be removed.
 export struct AreaRow { name: string, hue: int, open: int, empty: bool }
 export struct CardRow {
@@ -44,7 +44,7 @@ export struct QuestionRow { id: int, text: string, options: [string], answer: st
 export struct NoteRow { id: int, text: string, owner: bool }
 export struct DigestRow { area: string, hue: int, text: string }
 
-export enum ToastKind { not-saved, task-deleted, task-archived, tasks-archived, task-handed-over, note-deleted, project-removed, project-hidden, area-removed, area-exists, command-copied, outcome-copied, not-a-project, folder-existed, bad-name, bad-place, place-taken, folder-not-made }
+export enum ToastKind { not-saved, task-deleted, task-archived, tasks-archived, task-handed-over, note-deleted, project-removed, project-hidden, area-removed, area-exists, command-copied, outcome-copied, not-a-project, folder-existed, bad-name, bad-place, place-taken, folder-not-made, files-removed, files-gone, files-not-written }
 export struct ToastRow { id: int, kind: ToastKind, detail: string, count: int }
 
 export global State {
@@ -71,6 +71,8 @@ export global State {
     in property <int> project-id;
     in property <string> project-name;
     in property <string> project-root;
+    // The tasks are also files in that folder.
+    in property <bool> project-shared;
     in property <string> overview;
     in property <[NoteRow]> project-notes;
     in property <[DigestRow]> digests;
@@ -150,8 +152,10 @@ export global Actions {
     callback choose-place(string);
     // The folder that a name gets in a place, or nothing without a name.
     pure callback new-folder(string, string) -> string;
-    // In a place, with a name.
-    callback create-project(string, string);
+    // In a place, with a name, and whether its tasks are files in the folder too.
+    callback create-project(string, string, bool);
+    // Keeps the tasks of the open project in its folder too, or stops that.
+    callback share-project(bool);
     callback close-project();
     // With all its data.
     callback remove-project(int);

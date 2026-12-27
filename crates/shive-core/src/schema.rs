@@ -97,6 +97,20 @@ const MIGRATIONS: &[&str] = &[
     "
     ALTER TABLE task ADD COLUMN worktree TEXT NOT NULL DEFAULT '';
 ",
+    // `shared` is unknown until the project folder brings tasks along or the owner decides.
+    // `base` is the text on which a file and the board agreed last.
+    "
+    ALTER TABLE project ADD COLUMN shared INTEGER;
+    CREATE TABLE file (
+        project_id INTEGER NOT NULL REFERENCES project(id) ON DELETE CASCADE,
+        path TEXT NOT NULL,
+        task_id INTEGER REFERENCES task(id) ON DELETE SET NULL,
+        base TEXT NOT NULL,
+        present INTEGER NOT NULL,
+        PRIMARY KEY (project_id, path)
+    ) WITHOUT ROWID;
+    CREATE INDEX file_task ON file(task_id);
+",
 ];
 
 pub fn upgrade(db: &mut Connection) -> rusqlite::Result<()> {

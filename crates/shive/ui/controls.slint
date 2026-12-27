@@ -276,3 +276,35 @@ export component Prose inherits TextInput {
         }
     }
 }
+
+export component Explained inherits VerticalLayout {
+    in property <string> label;
+    in property <string> explanation;
+    alignment: center;
+    horizontal-stretch: 0;
+    InfoButton {
+        label: @tr("What is “{}” for?", root.label);
+        text: root.explanation;
+    }
+}
+
+// Something that is on or off, with its explanation.
+export component ExplainedCheck inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> explanation;
+    in property <bool> checked;
+    callback toggled();
+    // The box lines up with the texts around it.
+    padding-left: -6px;
+    alignment: start;
+    horizontal-stretch: 0;
+    Check {
+        label: root.label;
+        checked: root.checked;
+        clicked => { root.toggled(); }
+    }
+    Explained {
+        label: root.label;
+        explanation: root.explanation;
+    }
+}

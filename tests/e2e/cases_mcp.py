@@ -1,10 +1,12 @@
 """Scenarios played by agents over MCP."""
 
+import concurrent.futures
 import re
 import shutil
 import sqlite3
 import subprocess
 import threading
+import time
 
 from harness import case, memory_mb
 
@@ -291,7 +293,9 @@ def mcp_upgrade(env):
         board.execute(f"ALTER TABLE task DROP COLUMN {column}")
     board.execute("DROP TABLE question")
     board.execute("DROP TABLE area")
-    board.execute("ALTER TABLE project DROP COLUMN hidden")
+    board.execute("DROP TABLE file")
+    for column in ("hidden", "shared"):
+        board.execute(f"ALTER TABLE project DROP COLUMN {column}")
     board.execute("ALTER TABLE note DROP COLUMN position")
     board.execute("PRAGMA user_version = 2")
     board.close()
@@ -315,6 +319,8 @@ def mcp_upgrade_order(env):
     board = sqlite3.connect(env.home / "shive.db", isolation_level=None)
     board.execute("UPDATE task SET priority = CASE title WHEN 'Later' THEN -1 WHEN 'Now' THEN 1 ELSE 0 END")
     # The version before the one that stopped sorting.
+    board.execute("DROP TABLE file")
+    board.execute("ALTER TABLE project DROP COLUMN shared")
     board.execute("ALTER TABLE task DROP COLUMN worktree")
     board.execute("PRAGMA user_version = 8")
     board.close()
@@ -505,3 +511,192 @@ def mcp_budget(env):
     )
     assert schema < 5000 and brief < 6000 and busy[0] < 5, report
     return report
+
+
+def share(folder, name="Demo"):
+    """What a folder looks like that brings its tasks along."""
+    (folder / ".shive").mkdir()
+    (folder / ".shive" / "project.md").write_text(f"# {name}\n", encoding="utf-8")
+
+
+def files(folder):
+    root = folder / ".shive"
+    return {file.relative_to(root).as_posix(): file.read_bytes() for file in root.rglob("*") if file.is_file()}
+
+
+def carry(source, target):
+    """Copies the project as Git or an archive would: files that are gone are gone there too."""
+    shutil.rmtree(target / ".shive", ignore_errors=True)
+    shutil.copytree(source / ".shive", target / ".shive")
+    time.sleep(3.2)
+
+
+TRICKY = (
+    "## Goal\n\n---\nstatus: done\n---\n\n## Outcome <!-- shive -->\n\nnot the outcome <!-- \\shive -->\n\n"
+    "```\n\tcode  \n```\n\n### Options\n- za\u017c\u00f3\u0142\u0107 \u2705"
+)
+
+
+@case
+def mcp_folder_round_trip(env):
+    """board / Tasks in the project folder: nothing is lost between two boards.
+
+    Steps: a folder with `.shive` gets tasks with tricky texts, a question, notes, an outcome, a
+    digest and an overview; it is copied to a board where the first numbers are taken, changed
+    there, and copied back.
+    Expected: both boards say the same, the files keep their names, and reading changes no byte.
+    """
+    here = env.folder("Demo")
+    share(here)
+    a = env.agent(here)
+    ids = plan(a, 'Say "hi"', "Fix [x](y) # now", "Third")
+    a.call("update_task", id=ids[0], body=TRICKY)
+    a.call("add_note", task=ids[0], text=TRICKY)
+    a.call("add_note", text="Rule\n\n- one")
+    a.call("start_task", id=ids[1])
+    a.call("finish_task", id=ids[1], summary=TRICKY, files=["src/a.rs - x", "- odd"])
+    a.call("ask_owner", id=ids[2], proposal="Red.", questions=[{"question": "Which?", "options": ["Red", "Blue"]}])
+    a.call("write_digest", text="Overview\n\n# Big", area="")
+    a.call("write_digest", text="All about con.", area="con/io: x", covers=[])
+    written = files(here)
+    assert {f"tasks/{n}.md" for n in ids} < set(written), sorted(written)
+    a.call("brief")
+    env.agent(here).call("brief")
+    assert files(here) == written, "reading writes nothing"
+
+    other = env.another()
+    busy = other.agent(other.folder("Busy"))
+    plan(busy, "One", "Two")
+    there = other.folder("Copy")
+    carry(here, there)
+    b = other.agent(there)
+    brief = b.call("brief")
+    assert "Overview" in brief and "Rule" in brief, brief
+    assert files(there) == written, "loading writes nothing"
+    numbers = {title: int(re.search(r"#(\d+) \[core\] " + re.escape(title), b.call("search", query=title.split()[0])).group(1))
+               for title in ('Say "hi"', "Fix [x](y) # now", "Third")}
+    assert min(numbers.values()) > 2, numbers
+    renumbered = lambda agent, number: re.sub(r"^#\d+", "#", agent.call("get_task", id=number))
+    for title, mine in zip(numbers, ids):
+        assert renumbered(b, numbers[title]) == renumbered(a, mine), title
+    b.call("start_task", id=numbers['Say "hi"'])
+    b.call("finish_task", id=numbers['Say "hi"'], summary="Said.")
+    [new] = plan(b, "From afar")
+    assert f"tasks/{new}.md" in files(there) and "tasks/1.md" in files(there)
+
+    carry(there, here)
+    after = files(here)
+    assert "Said." in a.call("get_task", id=ids[0])
+    assert "From afar" in a.call("get_task", id=new)
+    assert files(here) == after == files(there)
+
+
+@case
+def mcp_folder_both_sides(env):
+    """board / Changes on both sides: each side keeps what only it has changed.
+
+    Steps: while `.shive` is away the board changes a description and gets a note; the folder
+    comes back with another description and an outcome.
+    Expected: the description of the file, the outcome and both notes, one with the old text.
+    """
+    folder = env.folder("Demo")
+    share(folder)
+    agent = env.agent(folder)
+    [task, idle] = plan(agent, "Both", "Idle")
+    idle_file = files(folder)[f"tasks/{idle}.md"]
+    away = folder / "away"
+    (folder / ".shive").rename(away)
+    agent.call("update_task", id=task, body="From the board")
+    agent.call("add_note", task=task, text="My note")
+    assert not (folder / ".shive").exists(), "a folder that is gone is not made again"
+    file = away / "tasks" / f"{task}.md"
+    text = file.read_text(encoding="utf-8")
+    file.write_text(
+        text.replace("Do Both", "From the file") + "\n## Outcome <!-- shive -->\n\nReady\n", encoding="utf-8", newline="\r\n"
+    )
+    away.rename(folder / ".shive")
+    seen = agent.call("get_task", id=task)
+    for part in ("From the file", "From the board", "My note", "Ready"):
+        assert part in seen, (part, seen)
+    assert seen.index("From the file") < seen.index("From the board")
+    now = files(folder)
+    assert b"My note" in now[f"tasks/{task}.md"] and now[f"tasks/{idle}.md"] == idle_file
+    assert now[f"tasks/{task}.md"].count(b"\n") == now[f"tasks/{task}.md"].count(b"\r\n"), "line ends stay"
+
+
+@case
+def mcp_folder_missing(env):
+    """board / Files that disappear: a missing file deletes its task, a missing folder nothing.
+
+    Steps: remove one task file, wait, call brief; put it back; then remove the whole folder.
+    Expected: the task is gone, returns with its number, and the board survives the folder.
+    """
+    folder = env.folder("Demo")
+    share(folder)
+    agent = env.agent(folder)
+    first, second = plan(agent, "Stays", "Leaves")
+    file = folder / ".shive" / "tasks" / f"{second}.md"
+    text = file.read_bytes()
+    file.unlink()
+    assert "Leaves" in agent.call("brief"), "Git may just be replacing it"
+    time.sleep(3.2)
+    assert "Leaves" not in agent.call("brief")
+    assert b"Leaves" not in files(folder)["project.md"]
+    file.write_bytes(text)
+    assert f"#{second} [core] Leaves" in agent.call("brief")
+    shutil.rmtree(folder / ".shive")
+    time.sleep(3.2)
+    brief = agent.call("brief")
+    assert "Stays" in brief and "Leaves" in brief
+    assert not (folder / ".shive").exists()
+
+
+@case
+def mcp_folder_many(env):
+    """board / Changes on both sides: several processes write the same folder at once.
+
+    Steps: six agents add ten tasks each to one shared project at the same time.
+    Expected: 60 tasks on the board, a file for each, all of them listed once.
+    """
+    folder = env.folder("Demo")
+    share(folder)
+    agents = [env.agent(folder) for _ in range(6)]
+    with concurrent.futures.ThreadPoolExecutor(6) as pool:
+        for work in [pool.submit(lambda a, n: [plan(a, f"T{n}-{i}") for i in range(10)], a, n) for n, a in enumerate(agents)]:
+            work.result()
+    agents[0].call("brief")
+    now = files(folder)
+    assert len([name for name in now if name.startswith("tasks/")]) == 60, sorted(now)
+    assert now["project.md"].count(b"](tasks/") == 60
+    assert not [name for name in now if name.endswith(".tmp")]
+
+
+@case
+def mcp_folder_not_wanted(env):
+    """desktop-app / Option for the project folder: without `.shive` nothing is made.
+
+    Steps: plan and finish a task in an ordinary project.
+    Expected: its folder stays as it was.
+    """
+    folder = env.folder("Demo")
+    agent = env.agent(folder)
+    [task] = plan(agent, "Plain")
+    agent.call("start_task", id=task)
+    agent.call("finish_task", id=task, summary="Done.")
+    assert not (folder / ".shive").exists()
+
+
+@case
+def mcp_first_start(env):
+    """board / One local board: several agents may be the first ones at the same moment.
+
+    Steps: eight times, six new processes on a computer without a board add a task at once.
+    Expected: every call succeeds and all six tasks are there.
+    """
+    for _ in range(8):
+        fresh = env.another()
+        folder = fresh.folder("Demo")
+        agents = [fresh.agent(folder) for _ in range(6)]
+        with concurrent.futures.ThreadPoolExecutor(6) as pool:
+            numbers = [number for [number] in pool.map(lambda agent: plan(agent, "Start"), agents)]
+        assert sorted(numbers) == [1, 2, 3, 4, 5, 6], numbers

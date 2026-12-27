@@ -7,7 +7,7 @@ A small task board for one person and their coding agents. You set the direction
 - **Made for handing over work.** `brief` gives an agent the overview, your rules, the next tasks and what every part of the project already contains, in about a thousand tokens even with hundreds of finished tasks.
 - **You stay in charge.** Notes you leave on a task or on the project are binding for agents. Only you can accept a finished task.
 - **Almost no memory.** Around 1 MB for the MCP server and 10 MB for the app. Native Rust, no browser inside.
-- **One file.** Everything is in `%USERPROFILE%\.shive\shive.db`. No account, no server, no network access.
+- **One file.** By default everything is in `%USERPROFILE%\.shive\shive.db`. No account, no server, no network access.
 
 Windows 10 (x64) or later.
 
@@ -57,6 +57,12 @@ The project is the Git repository the agent works in. It appears on the board wi
 | `add_note`, `write_digest` | Leave findings, fold finished work together |
 
 The prompts `plan`, `next` and `digest` cover the recurring steps. The API is in English; agents write tasks and summaries in the language you speak with them, even in an English repository.
+
+## Tasks in the project folder
+
+Everything stays in the one file of the board unless you turn on *Tasks in the project folder*, in the panel of the project or when you create one. Then Shive also writes tasks, notes and digests as Markdown to `.shive` in the project folder and keeps both sides the same. Commit the folder, let somebody work on it elsewhere, get it back, and the board shows what has changed. Another computer with Shive loads the project from it by itself.
+
+Everyone who gets the folder can read it, also in a public repository.
 
 ## Development
 

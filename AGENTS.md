@@ -23,7 +23,7 @@ Every change serves these goals, in this order. When two solutions meet the task
 
 | Place | Content |
 | --- | --- |
-| [`crates/shive-core`](crates/shive-core/src) | The board: SQLite schema, all rules about tasks (`store.rs`), project identity (`place.rs`) |
+| [`crates/shive-core`](crates/shive-core/src) | The board: SQLite schema, all rules about tasks (`store.rs`), project identity (`place.rs`), tasks as files in `.shive` (`folder.rs`) |
 | [`crates/shive-mcp`](crates/shive-mcp/src) | MCP server: protocol (`main.rs`), tools (`tools.rs`), answers (`text.rs`), prompts |
 | [`crates/shive`](crates/shive) | Desktop app: interface (`ui/*.slint`), shown state (`board.rs`), storage thread (`worker.rs`) |
 | [`tests/e2e`](tests/e2e) | Scenarios that drive the MCP server and the window |

@@ -68,7 +68,7 @@ pub(crate) fn new_root(place: &Path, name: &str) -> Result<PathBuf> {
 
 /// Whether Windows allows a file or folder with this name. Some names stand for devices, also
 /// with an extension, and a dot at the end is dropped silently.
-fn is_file_name(name: &str) -> bool {
+pub(crate) fn is_file_name(name: &str) -> bool {
     let device = name.split('.').next().unwrap_or_default().trim_end().to_uppercase();
     let numbered =
         |prefix| device.strip_prefix(prefix).is_some_and(|n| n.chars().count() == 1 && "123456789¹²³".contains(n));

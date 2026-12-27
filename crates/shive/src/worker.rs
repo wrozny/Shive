@@ -1,7 +1,7 @@
 //! The storage thread. It alone touches the board file, so the window never waits for disk.
 
 use crate::language;
-use shive_core::{Card, Digest, Error, Note, Project, Result, Store, Task, board_path};
+use shive_core::{Card, Digest, Error, Folder, Note, Project, Result, Store, Synced, Task, board_path};
 use std::{
     collections::HashSet,
     path::PathBuf,
@@ -45,6 +45,8 @@ pub struct Snapshot {
     pub projects: Vec<Project>,
     /// `None` on the start screen.
     pub project: Option<Project>,
+    /// Whether its folder and the board say the same.
+    pub folder: Folder,
     pub areas: Vec<String>,
     pub cards: Vec<Card>,
     /// Tasks matching the query; `None` when there is no query.
@@ -66,8 +68,8 @@ pub enum Event {
 enum Message {
     Show(u64, View),
     OpenFolder(u64, PathBuf),
-    /// Makes a folder with this name in a place and opens it.
-    CreateProject(u64, PathBuf, String),
+    /// Makes a folder with this name in a place and opens it. Its tasks may be files in it too.
+    CreateProject(u64, PathBuf, String, bool),
     /// Adds a draft to an area of a project and opens it.
     AddDraft(u64, i64, String),
     Do(Job),
@@ -104,9 +106,9 @@ impl Worker {
         self.send(Message::OpenFolder(self.request, folder));
     }
 
-    pub fn create_project(&mut self, place: PathBuf, name: String) {
+    pub fn create_project(&mut self, place: PathBuf, name: String, shared: bool) {
         self.request += 1;
-        self.send(Message::CreateProject(self.request, place, name));
+        self.send(Message::CreateProject(self.request, place, name, shared));
     }
 
     pub fn add_draft(&mut self, project: i64, area: String) {
@@ -134,6 +136,8 @@ fn run(inbox: mpsc::Receiver<Message>, report: impl Fn(Event)) {
     let mut view = View::default();
     let mut request = 0;
     let mut seen = 0;
+    // What the last look at the project folder found.
+    let mut folder = Folder::Off;
     // When the next task goes to the archive.
     let mut due = None;
     loop {
@@ -185,12 +189,15 @@ fn run(inbox: mpsc::Receiver<Message>, report: impl Fn(Event)) {
                     Err(error) => report(Event::FolderRefused(error)),
                 }
             }
-            Some(Message::CreateProject(number, place, name)) => {
+            Some(Message::CreateProject(number, place, name, shared)) => {
                 request = number;
                 match board.create_project(&place, &name) {
                     Ok((project, existed)) => {
                         enter(board, &mut view, &project);
                         report(Event::Created(existed.then_some(project.root)));
+                        if let Some(Err(error)) = shared.then(|| board.set_shared(project.id, true)) {
+                            report(Event::Failed(Arc::new(|_| Ok(())), error));
+                        }
                     }
                     Err(error) => report(Event::FolderRefused(error)),
                 }
@@ -216,13 +223,19 @@ fn run(inbox: mpsc::Receiver<Message>, report: impl Fn(Event)) {
             let _ = board.set_shown_project(Some(id));
             view.screen = Screen::Project(id);
         }
+        let synced = match view.screen {
+            Screen::Project(id) => board.sync(id).unwrap_or_default(),
+            _ => Synced::default(),
+        };
+        let news = synced.changed || synced.folder != folder;
+        folder = synced.folder;
         let version = board.version().unwrap_or(seen);
-        if idle && version == seen && due.is_none_or(|due| now() < due) {
+        if idle && !news && version == seen && due.is_none_or(|due| now() < due) {
             continue;
         }
         seen = version;
         due = board.archive_old().unwrap_or(due);
-        match load(board, &view, request) {
+        match load(board, &view, request, &folder) {
             Ok(snapshot) => report(Event::Loaded(Box::new(snapshot))),
             Err(error) => report(Event::Failed(Arc::new(|_| Ok(())), error)),
         }
@@ -262,7 +275,7 @@ fn open(store: &mut Option<Store>) -> Result<&mut Store> {
     Ok(store.as_mut().expect("opened above"))
 }
 
-fn load(store: &Store, view: &View, request: u64) -> Result<Snapshot> {
+fn load(store: &Store, view: &View, request: u64, folder: &Folder) -> Result<Snapshot> {
     let projects = store.projects()?;
     let project = projects.iter().find(|p| view.screen == Screen::Project(p.id)).cloned();
     let mut snapshot = Snapshot {
@@ -272,6 +285,7 @@ fn load(store: &Store, view: &View, request: u64) -> Result<Snapshot> {
         text_size: store.window_text_size()?.unwrap_or_default(),
         projects,
         project,
+        folder: folder.clone(),
         areas: Vec::new(),
         cards: Vec::new(),
         hits: None,
