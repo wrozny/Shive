@@ -9,8 +9,8 @@ export struct CardRow {
     with-owner: bool, handed-back: bool,
     // Its place among the priorities, the most important one first.
     priority: int,
-    // Nothing happens to the task until the owner looks at it.
-    needs-owner: bool,
+    // An agent waits for an answer of the owner.
+    asks: bool,
     // Appears for the first time.
     fresh: bool,
     // How many new cards above have just moved it down.

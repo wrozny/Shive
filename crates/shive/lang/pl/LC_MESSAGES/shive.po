@@ -267,8 +267,8 @@ msgstr "Jeszcze nie przekazane"
 msgid "Back with the agent"
 msgstr "Wróciło do agenta"
 
-msgid "Waiting for you"
-msgstr "Czeka na Ciebie"
+msgid "Waiting for your answer"
+msgstr "Czeka na Twoją odpowiedź"
 
 msgid "I'm not sure about this"
 msgstr "Mam wątpliwości"

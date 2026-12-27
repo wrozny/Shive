@@ -220,11 +220,6 @@ impl Card {
         self.open_questions > 0 && self.status != Status::Done
     }
 
-    /// Nothing happens to the task until the owner looks at it.
-    pub fn needs_owner(&self) -> bool {
-        self.status == Status::Review || self.asks()
-    }
-
     /// Has been with the owner before, so an agent already spent work on it.
     fn came_back(&self) -> bool {
         !self.gist.is_empty() || self.questions > 0
