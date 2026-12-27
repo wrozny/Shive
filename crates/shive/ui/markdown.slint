@@ -1,0 +1,201 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Focus } from "theme.slint";
+import { Label, Icon, Prose } from "controls.slint";
+import { BlockKind, BlockRow } from "state.slint";
+
+// Formatted text that can be selected, a block at a time.
+component Rich inherits StyledText {
+    in property <string> plain;
+    // A long word is broken instead of widening what is around it.
+    min-width: 0px;
+    accessible-role: text;
+    accessible-label: root.plain;
+    default-color: Theme.text;
+    default-font-size: Theme.body;
+    link-color: Theme.info;
+    selectable: true;
+    selection-background-color: Theme.muted.with-alpha(35%);
+    selection-foreground-color: Theme.text;
+    // Only addresses of the web are links, see `markdown.rs`.
+    link-clicked(address) => { Platform.open-url(address); }
+}
+
+// As wide as its content asks for, but at least so wide that no usual word is broken.
+component Table inherits Rectangle {
+    in property <BlockRow> table;
+    in property <length> room;
+
+    property <length> letter: Theme.body * 0.57;
+    property <length> gap: 8px;
+    property <length> least: table.letters * letter + table.columns.length * 2 * gap;
+    property <length> spare: (root.room - root.least).clamp(0px, table.more * letter);
+
+    width: root.least + root.spare;
+    height: rows.preferred-height;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: Theme.border;
+    accessible-role: AccessibleRole.table;
+
+    rows := VerticalLayout {
+        for row[i] in root.table.rows: Rectangle {
+            background: i == 0 ? Theme.hover : transparent;
+            if i > 0: Rectangle {
+                y: 0;
+                height: 1px;
+                background: Theme.border;
+            }
+            HorizontalLayout {
+                for cell[k] in row.cells: VerticalLayout {
+                    property <length> column: root.table.columns[k].letters * root.letter + 2 * root.gap
+                        + (root.table.more > 0 ? root.spare * (root.table.columns[k].more / root.table.more) : 0px);
+                    width: self.column;
+                    padding: 6px;
+                    padding-left: root.gap;
+                    padding-right: root.gap;
+                    alignment: start;
+                    Rich {
+                        text: cell.text;
+                        plain: cell.plain;
+                        horizontal-alignment: root.table.columns[k].right ? right
+                            : root.table.columns[k].centered ? center
+                            : left;
+                    }
+                }
+            }
+        }
+    }
+}
+
+component Block inherits HorizontalLayout {
+    in property <BlockRow> block;
+    in property <BlockRow> above;
+    in property <bool> first;
+
+    property <length> step: 20px;
+    property <bool> marked: block.kind == BlockKind.item || block.kind == BlockKind.ticked || block.kind == BlockKind.unticked;
+    property <bool> heading: block.kind == BlockKind.heading1 || block.kind == BlockKind.heading2 || block.kind == BlockKind.heading3;
+    property <length> gap: root.first ? 0px
+        : root.heading ? 14px
+        : root.marked && root.above.depth > 0 ? 4px
+        : 8px;
+
+    if root.block.quoted: Rectangle {
+        width: 14px;
+        Rectangle {
+            x: 0;
+            // One line beside the whole quote.
+            y: root.above.quoted ? 0px : root.gap;
+            width: 3px;
+            height: parent.height - self.y;
+            background: Theme.border;
+        }
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        padding-top: root.gap;
+        padding-left: max(0, root.block.depth - (root.marked ? 1 : 0)) * root.step;
+
+        if root.marked: HorizontalLayout {
+            VerticalLayout {
+                min-width: root.step;
+                horizontal-stretch: 0;
+                alignment: start;
+                if root.block.kind == BlockKind.item: Label { text: root.block.mark; }
+                if root.block.kind != BlockKind.item: Rectangle {
+                    height: 18px;
+                    Rectangle {
+                        x: 0;
+                        width: 14px;
+                        height: 14px;
+                        border-radius: 3px;
+                        border-width: 1px;
+                        border-color: Theme.muted;
+                        accessible-role: checkbox;
+                        accessible-label: root.block.plain;
+                        accessible-checked: root.block.kind == BlockKind.ticked;
+                        if root.block.kind == BlockKind.ticked: Icon {
+                            width: 12px;
+                            height: 12px;
+                            source: @image-url("icons/check.svg");
+                            colorize: Theme.text;
+                        }
+                    }
+                }
+            }
+            Rich {
+                horizontal-stretch: 1;
+                text: root.block.text;
+                plain: root.block.plain;
+            }
+        }
+        if root.heading || root.block.kind == BlockKind.text: Rich {
+            text: root.block.text;
+            plain: root.block.plain;
+            default-font-size: root.block.kind == BlockKind.heading1 ? Theme.heading1
+                : root.block.kind == BlockKind.heading2 ? Theme.heading2
+                : Theme.body;
+        }
+        if root.block.kind == BlockKind.code: Rectangle {
+            border-radius: 6px;
+            background: Theme.hover;
+            VerticalLayout {
+                padding: 8px;
+                padding-left: 10px;
+                padding-right: 10px;
+                Prose {
+                    accessible-label: root.block.plain;
+                    text: root.block.plain;
+                    font-family: Theme.mono;
+                    font-size: Theme.small;
+                }
+            }
+        }
+        if root.block.kind == BlockKind.rule: Rectangle {
+            height: 1px;
+            background: Theme.border;
+        }
+        if root.block.kind == BlockKind.table: Rectangle {
+            // The table must not widen what is around it.
+            min-width: 0px;
+            preferred-width: 0px;
+            height: table.height + (self.scrolls ? 14px : 0px);
+            property <bool> scrolls: table.width > self.width;
+            view := ScrollView {
+                content-width: max(table.width, self.width);
+                content-height: self.height;
+                vertical-scrollbar-policy: ScrollBarPolicy.always-off;
+                table := Table {
+                    x: 0;
+                    y: 0;
+                    table: root.block;
+                    room: view.width;
+                }
+            }
+        }
+    }
+}
+
+// A text of an agent, split into blocks by `markdown.rs`.
+export component Markdown inherits Rectangle {
+    in property <[BlockRow]> blocks;
+
+    VerticalLayout {
+        for block[i] in root.blocks: Block {
+            block: block;
+            above: root.blocks[i - 1];
+            first: i == 0;
+        }
+    }
+    // Text that is selected takes the focus without telling anybody. While something is being
+    // typed, the first press therefore only ends that edit.
+    TouchArea {
+        enabled: Focus.typing;
+        mouse-cursor: text;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down {
+                Focus.release();
+            }
+        }
+    }
+}

@@ -18,12 +18,31 @@ export struct CardRow {
     // How many new cards above have just moved it down.
     pushed: int,
 }
+// A piece of formatted text, see `markdown.rs` and `markdown.slint`.
+export enum BlockKind { text, heading1, heading2, heading3, item, ticked, unticked, code, rule, table }
+export struct CellRow { text: styled-text, plain: string }
+export struct TableRow { cells: [CellRow] }
+// The letters it needs at least, and how many more its longest line has.
+export struct ColumnRow { letters: float, more: float, right: bool, centered: bool }
+export struct BlockRow {
+    kind: BlockKind,
+    text: styled-text,
+    // The same without its format. The only text of `code`.
+    plain: string,
+    // What stands in front of an `item`.
+    mark: string,
+    // How many lists it is in.
+    depth: int,
+    quoted: bool,
+    // Of a `table`, whose first row is its head. The numbers are the sums of the columns.
+    columns: [ColumnRow], rows: [TableRow], letters: float, more: float,
+}
 // `chosen` is the place of the answer among the options, -1 when it is not one of them.
-export struct QuestionRow { id: int, text: string, options: [string], answer: string, chosen: int }
+export struct QuestionRow { id: int, text: [BlockRow], options: [string], answer: string, chosen: int }
 export struct NoteRow { id: int, text: string, owner: bool }
-export struct DigestRow { area: string, hue: int, text: string }
+export struct DigestRow { area: string, hue: int, text: [BlockRow] }
 
-export enum ToastKind { not-saved, task-deleted, task-archived, tasks-archived, task-handed-over, note-deleted, project-removed, project-hidden, area-removed, area-exists, command-copied, not-a-project }
+export enum ToastKind { not-saved, task-deleted, task-archived, tasks-archived, task-handed-over, note-deleted, project-removed, project-hidden, area-removed, area-exists, command-copied, outcome-copied, not-a-project }
 export struct ToastRow { id: int, kind: ToastKind, detail: string, count: int }
 
 export global State {
@@ -81,9 +100,9 @@ export global State {
     // Whether there is a result the owner can decide about.
     out property <bool> task-decidable: task-column >= 2 && !task-asks;
     // Whether an agent has left anything the owner should know.
-    out property <bool> task-worked: task-summary != "" || task-worktree != "";
+    out property <bool> task-worked: task-summary.length > 0 || task-worktree != "";
     in property <string> task-body;
-    in property <string> task-summary;
+    in property <[BlockRow]> task-summary;
     in property <string> task-files;
     // Relative to the folder of the project, "." for that folder itself, empty while unknown.
     in property <string> task-worktree;
@@ -137,6 +156,8 @@ export global Actions {
     callback archive-done();
     callback restore-task(int);
     callback delete-task(int);
+    // The outcome of the open task, as it was written.
+    callback copy-outcome();
 
     // The first argument is the task, or 0 for the whole project.
     callback add-note(int, string);

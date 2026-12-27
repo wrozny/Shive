@@ -1,5 +1,6 @@
 import { Theme } from "theme.slint";
-import { Label, Icon, Dot, Pressable, IconButton, InfoButton, TextButton, Check, Prose, Section, Field } from "controls.slint";
+import { Label, Muted, Icon, Dot, Pressable, IconButton, InfoButton, TextButton, Check, Prose, Section, Field } from "controls.slint";
+import { Markdown } from "markdown.slint";
 import { Select } from "select.slint";
 import { Menu, AreaItem } from "menu.slint";
 import { NoteList, NewNote } from "notes.slint";
@@ -195,10 +196,7 @@ component Question inherits VerticalLayout {
     in property <bool> changeable;
     spacing: 6px;
 
-    Prose {
-        text: root.question.text;
-        font-weight: 600;
-    }
+    Markdown { blocks: root.question.text; }
     if root.changeable: VerticalLayout {
         spacing: 6px;
         for option[i] in root.question.options: Option {
@@ -241,9 +239,23 @@ export component TaskQuestions inherits VerticalLayout {
 // What an agent has handed in and where. Belongs on the screen while `State.task-worked`.
 export component TaskOutcome inherits VerticalLayout {
     spacing: 18px;
-    if State.task-summary != "": Section {
-        title: @tr("Outcome");
-        Prose { text: State.task-summary; }
+    if State.task-summary.length > 0: VerticalLayout {
+        spacing: 6px;
+        Rectangle {
+            height: name.preferred-height;
+            name := Muted {
+                x: 0;
+                text: @tr("Outcome");
+            }
+            // Taller than the line, which stays as high as in every other section.
+            IconButton {
+                x: parent.width - self.width + 6px;
+                label: @tr("Copy outcome");
+                icon: @image-url("icons/copy.svg");
+                clicked => { Actions.copy-outcome(); }
+            }
+        }
+        Markdown { blocks: State.task-summary; }
     }
     if State.task-worktree != "": Section {
         title: @tr("Worktree");

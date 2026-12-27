@@ -124,12 +124,12 @@ class Agent:
         return text
 
     def refused(self, tool, **arguments):
-        """Calls a tool that must fail and returns the explanation."""
+        """Calls a tool that must fail and returns the explanation. `Window.wait` asks again until it does."""
         try:
             text = self.call(tool, **arguments)
         except ToolError as error:
             return str(error)
-        raise AssertionError(f"{tool} should have been refused, got: {text}")
+        raise ToolError(f"{tool} should have been refused, got: {text}")
 
 
 def window_of(process):

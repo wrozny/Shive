@@ -1579,7 +1579,8 @@ def window_task_worktree(env):
     window.wait(lambda: prose() == [r".worktrees\export"])
     assert not window.all("Outcome")
     agent.call("finish_task", id=task, summary="Result.", files=["a.rs - code"])
-    window.wait(lambda: sorted(prose()) == sorted(["Result.", r".worktrees\export", "a.rs - code"]))
+    window.shows("Result.", "Text")
+    window.wait(lambda: prose() == [r".worktrees\export", "a.rs - code"])
     tops = [window.all(title)[0]["absolutePosition"]["y"] for title in ("Outcome", "Worktree", "Files")]
     assert tops == sorted(tops)
 
@@ -1596,6 +1597,193 @@ def window_task_worktree(env):
     window.click("Silent")
     window.hides("Outcome")
     window.hides("Worktree")
+
+
+OUTCOME = r"""Works.
+Second line.
+
+# Shop data
+## Changes
+- New button **Export**
+  - with `Ctrl+E`
+1. first
+2. *second*
+
+- [x] done
+- [ ] open
+
+| Format | Size |
+|---|---:|
+| **CSV** | 12 KB |
+| JSON | 30 KB | extra
+
+> Quoted ~~text~~
+
+---
+```rust
+let a = "<b>";
+```
+#28 stays, so does <area>, 2 * 3 * 4 and **this, in D:\Shop\.shive.
+[Site](https://example.com/a_b), [file](docs/ui.md), see https://example.com/x."""
+
+# The texts of the outcome as they are read on the screen.
+READ = [
+    "Works.\nSecond line.", "Shop data", "Changes", "New button Export", "with Ctrl+E", "first", "second",
+    "done", "open", "Format", "Size", "CSV", "12 KB", "JSON", "30 KB | extra", "Quoted text", 'let a = "<b>";',
+    "#28 stays, so does <area>, 2 * 3 * 4 and **this, in D:\\Shop\\.shive.\n"
+    "Site, file (docs/ui.md), see https://example.com/x.",
+]
+
+
+@case
+def window_formatted_outcome(env):
+    """desktop-app / Formatted texts of agents: Outcome with every element, Not Markdown, Only addresses
+    of the web are links.
+
+    Steps: an agent finishes a task with an outcome that has every element, names in angle brackets, a
+    number sign, an unfinished mark and a path; asks a question and writes a digest with formats; look at
+    the outcome in the panel and in the large view, at the question and at the project.
+    Expected: every text is there without its markup and in its order, what is not Markdown stays as it
+    was written, the target of a link to a file is shown; the boxes tell what is done.
+    """
+    agent = env.agent(env.folder("Shop"))
+    task, asked = plan(agent, "Export", "Import")
+    agent.call("start_task", id=task)
+    agent.call("finish_task", id=task, summary=OUTCOME)
+    agent.call("ask_owner", id=asked, proposal="P", questions=[{"question": "Is **CSV** `ok`?", "options": ["Yes", "No"]}])
+    agent.call("write_digest", area="mobile app", text="## Decisions\n- **CSV** first")
+    window = env.window()
+    window.shows("Decisions", "Text")
+    window.shows("CSV first", "Text")
+
+    def read(view):
+        """Reads from the beginning and then from the end, because only what is on the screen is found."""
+        seen, boxes = set(), {}
+        for part, wheel in ((READ[0], -3000), (READ[-1], 3000)):
+            view.shows(part)
+            # Cards have the names of their tasks, and code can be selected like the text of a field.
+            found = [(text, e) for text in READ for e in view.all(text) if e["accessibleRole"] in ("Text", "TextInput")]
+            tops = [element["absolutePosition"]["y"] for _, element in found]
+            assert tops == sorted(tops), found
+            seen.update(text for text, _ in found)
+            boxes |= {name: e.get("accessibleChecked", False) for name in ("done", "open") for e in view.all(name, "Checkbox")}
+            view.tool("scroll_element", elementHandle=found[0][1]["handle"], deltaY=wheel)
+        assert seen == set(READ), set(READ) - seen
+        assert boxes == {"done": True, "open": False}
+
+    window.click("Export")
+    read(window)
+    window.click("Open large view")
+    large = window.inside(f"Task #{task}")
+    read(large)
+    large.click("Close")
+    window.click("Import")
+    window.shows("Is CSV ok?", "Text")
+
+
+@case
+def window_formatted_table(env):
+    """desktop-app / Formatted texts of agents: Table in the panel.
+
+    Steps: open a task whose outcome has a table of six columns and, as text and as code, a word longer
+    than a line; turn the wheel sideways over the table; look at it in the large view.
+    Expected: the long words are broken into lines; every column begins at the same place in all rows; in
+    the panel the last one is reached by scrolling, while the rest of the panel stays where it is; in the
+    large view all columns fit.
+    """
+    agent = env.agent(env.folder("Shop"))
+    [task] = plan(agent, "Settings")
+    names = ["Number", "Area", "Environment variable", "Default", "Remarks", "State"]
+    rows = [[f"no. {i}", f"area {i}", f"SHIVE_HOME_{i}", f"%USERPROFILE%/{i}", "changes the folder " * i, f"done {i}"]
+            for i in range(1, 4)]
+    lines = [names, ["---"] * 6, *rows]
+    agent.call("start_task", id=task)
+    agent.call("finish_task", id=task, summary="\n".join([
+        "Table:", "", *[f"| {' | '.join(line)} |" for line in lines], "", "w" * 60, "```", "c" * 90, "```",
+    ]))
+    window = env.window()
+    window.click("Settings")
+    window.shows("Table:", "Text")
+
+    def columns(view):
+        """The names of the columns that are on the screen, each at the same place in all rows."""
+        edge = window.span(view.all("Copy outcome", "Button")[0])[1]
+        shown = []
+        for k, name in enumerate(names):
+            spans = [{window.span(e) for e in view.all(row[k].strip(), "Text")} for row in [names, *rows]]
+            if common := set.intersection(*spans):
+                [(_, right)] = common
+                shown.append((name, right <= edge))
+            else:
+                assert not any(spans[1:]), (name, spans)
+        return shown
+
+    def fixed():
+        return [window.span(window.all(name)[0]) for name in ("Table:", "Copy outcome", "Priority")]
+
+    before = fixed()
+    assert columns(window)[0] == ("Number", True)
+    assert ("State", True) not in columns(window), "wider than the panel"
+    for word in ("w" * 60, "c" * 90):
+        [element] = window.all(word)
+        assert window.span(element)[1] <= before[1][1] and element["size"]["height"] > 25, element
+    window.tool("scroll_element", elementHandle=window.all("area 1", "Text")[0]["handle"], deltaX=-1000)
+    window.wait(lambda: columns(window)[-1] == ("State", True))
+    assert fixed() == before
+
+    window.click("Open large view")
+    large = window.inside(f"Task #{task}")
+    large.shows("Table:", "Text")
+    assert columns(large) == [(name, True) for name in names]
+
+
+@case
+def window_outcome_copied(env):
+    """desktop-app / Formatted texts of agents: Selection while agents work, and copying an outcome.
+
+    Steps: select a word of the outcome with a double-click, let an agent change another task, copy the
+    word and paste it into the search; press on the outcome and then Esc; open the task again, type into
+    the description and press on the outcome; copy the whole outcome with its button and paste it into the
+    description.
+    Expected: the word is still selected after the change; Esc closes the task; the press on the outcome
+    saves the description; what is pasted in the end is the text of the agent with all its markup.
+    """
+    agent = env.agent(env.folder("Shop"))
+    task, other = plan(agent, "Export", "Other")
+    agent.call("start_task", id=task)
+    first = " ".join(["data"] * 12)
+    outcome = first + "\n\n## Changes\n- **New** button\n\n| A | B |\n|---|---|\n| `1` | 2 |"
+    agent.call("finish_task", id=task, summary=outcome)
+    window = env.window()
+    window.click("Export")
+    window.click(first, "Text", action="DoubleClick")
+    agent.call("start_task", id=other)
+    window.shows("Other", "Button", within="In progress")
+    window.shortcut("c")
+    window.click("Search", "TextInput")
+    window.shortcut("v")
+    window.wait(lambda: window.all("Search", "TextInput")[0].get("accessibleValue") == "data")
+    window.key(window.ESCAPE)
+    window.click(first, "Text")
+    window.key(window.ESCAPE)
+    window.hides("Outcome")
+
+    window.click("Export")
+    window.type("Description", "")
+    window.key(window.END)
+    window.key("!")
+    window.click(first, "Text")
+    window.wait(lambda: "\nDo Export!\n" in agent.call("get_task", id=task))
+
+    window.click("Copy outcome")
+    window.shows("Outcome copied")
+    window.click("Description", "TextInput")
+    window.shortcut("a")
+    window.shortcut("v")
+    window.key(window.CONTROL, "Press")
+    window.key(window.RETURN)
+    window.key(window.CONTROL, "Release")
+    window.wait(lambda: agent.call("get_task", id=task).count(outcome) == 2)
 
 
 @case

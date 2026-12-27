@@ -177,6 +177,9 @@ msgstr "Zwróć do poprawy"
 msgid "Outcome"
 msgstr "Wynik"
 
+msgid "Copy outcome"
+msgstr "Kopiuj wynik"
+
 msgid "Files"
 msgstr "Pliki"
 
@@ -221,6 +224,9 @@ msgstr "Usunięto projekt z Shive"
 
 msgid "Command copied"
 msgstr "Skopiowano polecenie"
+
+msgid "Outcome copied"
+msgstr "Skopiowano wynik"
 
 msgid "Try again"
 msgstr "Ponów"
