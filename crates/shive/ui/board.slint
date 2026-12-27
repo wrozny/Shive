@@ -1,5 +1,5 @@
 import { ListView } from "std-widgets.slint";
-import { Theme } from "theme.slint";
+import { Theme, Focus } from "theme.slint";
 import { Label, Muted, Heading, Icon, Dot, Pressable, TextButton } from "controls.slint";
 import { Menu, MenuItem, AreaItem, MenuHeading, MenuSeparator } from "menu.slint";
 import { NoteDrag } from "notes.slint";
@@ -127,6 +127,12 @@ component CardBody inherits Rectangle {
     }
 }
 
+component ArchiveAll inherits MenuItem {
+    label: @tr("Archive all");
+    icon: @image-url("icons/archive.svg");
+    chosen => { Actions.archive-done(); }
+}
+
 component CardMenu inherits Menu {
     in property <CardRow> card;
     in property <int> column;
@@ -136,7 +142,7 @@ component CardMenu inherits Menu {
     property <int> last: root.first-area + State.areas.length;
     // Accepted tasks can be archived as well.
     property <bool> archivable: root.column == 3;
-    rows: root.last + (root.archivable ? 2 : 1);
+    rows: root.last + (root.archivable ? 3 : 1);
 
     MenuHeading { text: @tr("Move to"); }
     for name[i] in root.columns: MenuItem {
@@ -176,6 +182,7 @@ component CardMenu inherits Menu {
         icon: @image-url("icons/archive.svg");
         chosen => { Actions.archive-task(root.card.id); }
     }
+    if root.archivable: ArchiveAll { index: root.last + 1; }
     MenuItem {
         index: root.rows - 1;
         label: @tr("Delete task");
@@ -264,6 +271,29 @@ component Placeholder inherits Rectangle {
     opacity: 0.45 + 0.25 * sin(animation-tick() / 1.5s * 360deg);
 }
 
+// What the cards of *Done* leave free. A right click there offers to clear the column.
+component DoneArea inherits TouchArea {
+    in property <bool> empty;
+    pointer-event(event) => {
+        if event.kind == PointerEventKind.down {
+            Focus.release();
+        }
+        if event.kind == PointerEventKind.up && event.button == PointerEventButton.right && !root.empty {
+            root.menu-x = root.mouse-x;
+            root.menu-y = root.mouse-y;
+            menu.show();
+        }
+    }
+    property <length> menu-x;
+    property <length> menu-y;
+    menu := Menu {
+        x: root.menu-x;
+        y: root.menu-y;
+        rows: 1;
+        ArchiveAll { index: 0; }
+    }
+}
+
 component Column inherits Rectangle {
     in property <string> name;
     in property <int> index;
@@ -297,6 +327,7 @@ component Column inherits Rectangle {
     accessible-role: AccessibleRole.list;
     accessible-label: root.name;
 
+    if root.index == 3: DoneArea { empty: root.count == 0; }
     VerticalLayout {
         spacing: 8px;
         HorizontalLayout {

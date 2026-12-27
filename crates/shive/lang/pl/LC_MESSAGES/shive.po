@@ -117,6 +117,15 @@ msgstr "Archiwum zadań"
 msgid "Task archived"
 msgstr "Zadanie w archiwum"
 
+msgid "Tasks archived"
+msgstr "Zadania w archiwum"
+
+msgid "Tasks: {}"
+msgstr "Zadania: {}"
+
+msgid "Archive all"
+msgstr "Archiwizuj wszystko"
+
 msgid "Nothing here yet. Accepted tasks move here after 24 hours."
 msgstr "Jeszcze nic tu nie ma. Zatwierdzone zadania trafiają tu po 24 godzinach."
 

@@ -95,6 +95,7 @@ fn connect(app: &App) {
     actions.on_answer(|question, text| with_board(|b| b.answer(question.into(), text.into())));
     actions.on_hand_over(|id| with_board(|b| b.hand_over(id.into())));
     actions.on_archive_task(|id| with_board(|b| b.archive_task(id.into())));
+    actions.on_archive_done(|| with_board(Board::archive_done));
     actions.on_restore_task(|id| with_board(|b| b.restore_task(id.into())));
     actions.on_delete_task(|id| with_board(|b| b.delete_task(id.into())));
 
