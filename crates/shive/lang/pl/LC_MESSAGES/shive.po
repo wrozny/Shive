@@ -375,3 +375,48 @@ msgstr "Potwierdź"
 
 msgid "Confirm ({})"
 msgstr "Potwierdź ({})"
+
+msgid "Create project…"
+msgstr "Utwórz projekt…"
+
+msgid "Create project"
+msgstr "Utwórz projekt"
+
+msgid "Name"
+msgstr "Nazwa"
+
+msgid "Place"
+msgstr "Miejsce"
+
+msgid "Change…"
+msgstr "Zmień…"
+
+msgid "The folder gets the same name."
+msgstr "Folder dostanie tę samą nazwę."
+
+msgid "New folder: {}"
+msgstr "Nowy folder: {}"
+
+msgid "Create"
+msgstr "Utwórz"
+
+msgid "Project not created"
+msgstr "Projekt nie powstał"
+
+msgid "The folder was already there"
+msgstr "Taki folder już był"
+
+msgid "{} cannot be a project. Choose a folder of your own."
+msgstr "{} nie może być projektem. Wybierz własny folder."
+
+msgid "{} is open as it is. Nothing in it has changed."
+msgstr "{} jest otwarty taki, jaki był. Nic się w nim nie zmieniło."
+
+msgid "Windows does not allow the name {}."
+msgstr "Windows nie pozwala na nazwę {}."
+
+msgid "{} cannot be reached."
+msgstr "Nie ma dostępu do {}."
+
+msgid "This place belongs to the project {}. Choose one outside of it."
+msgstr "To miejsce należy do projektu {}. Wybierz inne, poza nim."

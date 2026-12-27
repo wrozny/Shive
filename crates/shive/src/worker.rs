@@ -57,6 +57,8 @@ pub struct Snapshot {
 pub enum Event {
     Loaded(Box<Snapshot>),
     Failed(Job, Error),
+    /// The new project is open. With its folder if that was there before.
+    Created(Option<String>),
     /// The chosen folder cannot be a project.
     FolderRefused(Error),
 }
@@ -64,6 +66,8 @@ pub enum Event {
 enum Message {
     Show(u64, View),
     OpenFolder(u64, PathBuf),
+    /// Makes a folder with this name in a place and opens it.
+    CreateProject(u64, PathBuf, String),
     /// Adds a draft to an area of a project and opens it.
     AddDraft(u64, i64, String),
     Do(Job),
@@ -98,6 +102,11 @@ impl Worker {
     pub fn open_folder(&mut self, folder: PathBuf) {
         self.request += 1;
         self.send(Message::OpenFolder(self.request, folder));
+    }
+
+    pub fn create_project(&mut self, place: PathBuf, name: String) {
+        self.request += 1;
+        self.send(Message::CreateProject(self.request, place, name));
     }
 
     pub fn add_draft(&mut self, project: i64, area: String) {
@@ -147,7 +156,7 @@ fn run(inbox: mpsc::Receiver<Message>, report: impl Fn(Event)) {
                         (request, view) = (number, wanted);
                         report(Event::Failed(Arc::new(|_| Ok(())), error));
                     }
-                    Some(Message::OpenFolder(..)) => report(Event::FolderRefused(error)),
+                    Some(Message::OpenFolder(..) | Message::CreateProject(..)) => report(Event::FolderRefused(error)),
                     Some(Message::AddDraft(number, project, area)) => {
                         request = number;
                         report(Event::Failed(adding(project, area), error));
@@ -172,11 +181,16 @@ fn run(inbox: mpsc::Receiver<Message>, report: impl Fn(Event)) {
             Some(Message::OpenFolder(number, folder)) => {
                 request = number;
                 match board.open_project(&folder) {
-                    Ok(project) => {
-                        let _ = board.set_shown_project(Some(project.id));
-                        leave_task(board, &view);
-                        let query = std::mem::take(&mut view.query);
-                        view = View { screen: Screen::Project(project.id), query, task: None };
+                    Ok(project) => enter(board, &mut view, &project),
+                    Err(error) => report(Event::FolderRefused(error)),
+                }
+            }
+            Some(Message::CreateProject(number, place, name)) => {
+                request = number;
+                match board.create_project(&place, &name) {
+                    Ok((project, existed)) => {
+                        enter(board, &mut view, &project);
+                        report(Event::Created(existed.then_some(project.root)));
                     }
                     Err(error) => report(Event::FolderRefused(error)),
                 }
@@ -217,6 +231,13 @@ fn run(inbox: mpsc::Receiver<Message>, report: impl Fn(Event)) {
 
 fn now() -> i64 {
     SystemTime::UNIX_EPOCH.elapsed().map_or(0, |time| time.as_secs() as i64)
+}
+
+/// Shows a project that was just opened from a folder.
+fn enter(board: &mut Store, view: &mut View, project: &Project) {
+    let _ = board.set_shown_project(Some(project.id));
+    leave_task(board, view);
+    *view = View { screen: Screen::Project(project.id), query: std::mem::take(&mut view.query), task: None };
 }
 
 /// Every way of leaving a task passes here, after its last edit was written.

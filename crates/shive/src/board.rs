@@ -3,16 +3,17 @@
 //! Moves and deletions change the shown board at once; the write follows on the storage
 //! thread, and the snapshot that comes back confirms it.
 
+use crate::folders;
 use crate::language::{self, LANGUAGES};
 use crate::worker::{Event, Job, Screen, Snapshot, View, Worker};
 use crate::zoom::Zoom;
 use crate::{App, AreaRow, CardRow, DigestRow, NoteRow, ProjectRow, QuestionRow, State, ToastKind, ToastRow};
-use shive_core::{Author, Card, Error, Note, Priority, Project, Question, Result, Spot, Status, Store};
+use shive_core::{Author, Card, Error, FolderProblem, Note, Priority, Project, Question, Result, Spot, Status, Store};
 use shive_core::{TaskEdit, area_name, landing};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
-    path::PathBuf,
+    path::{Path, PathBuf},
     rc::Rc,
     sync::Arc,
 };
@@ -65,6 +66,8 @@ pub struct Board {
     fresh: HashSet<i64>,
     rows: Rows,
     zoom: Zoom,
+    /// A new project was asked for, and the answer is not there yet.
+    creating: bool,
     toasts: Vec<Toast>,
     last_toast: i32,
 }
@@ -98,6 +101,7 @@ impl Board {
             fresh: HashSet::new(),
             rows,
             zoom: Zoom::default(),
+            creating: false,
             toasts: Vec::new(),
             last_toast: 0,
         }
@@ -121,9 +125,23 @@ impl Board {
             }
             Event::Loaded(_) => {}
             Event::Failed(job, error) => self.toast(ToastKind::NotSaved, error.to_string(), Some(job)),
+            Event::Created(existing) => {
+                self.creating = false;
+                self.area.clear();
+                if let Some(app) = self.app.upgrade() {
+                    let state = app.global::<State>();
+                    state.set_created(state.get_created() + 1);
+                }
+                if let Some(folder) = existing {
+                    self.toast(ToastKind::FolderExisted, folder, None);
+                }
+            }
             Event::FolderRefused(error) => {
-                let kind = if matches!(error, Error::Rule(_)) { ToastKind::NotAProject } else { ToastKind::NotSaved };
-                self.toast(kind, error.to_string(), None);
+                self.creating = false;
+                match error {
+                    Error::Folder(problem, about) => self.toast(refusal(problem), about, None),
+                    other => self.toast(ToastKind::NotSaved, other.to_string(), None),
+                }
             }
         }
     }
@@ -149,6 +167,25 @@ impl Board {
         self.view.task = None;
         self.area.clear();
         self.worker.open_folder(folder);
+    }
+
+    /// Puts the place that a new project most likely gets into the dialog.
+    pub fn suggest_place(&self) {
+        let projects = self.shown.as_ref().map_or(&[][..], |shown| &shown.projects);
+        self.set_place(&folders::for_new_project(projects));
+    }
+
+    pub fn set_place(&self, place: &Path) {
+        if let Some(app) = self.app.upgrade() {
+            app.global::<State>().set_new_place(place.to_string_lossy().as_ref().into());
+        }
+    }
+
+    pub fn create_project(&mut self, place: PathBuf, name: String) {
+        // Pressing twice would find the folder of the first press and report that it was there.
+        if !std::mem::replace(&mut self.creating, true) {
+            self.worker.create_project(place, name);
+        }
     }
 
     pub fn remove_project(&mut self, id: i64) {
@@ -661,6 +698,17 @@ impl Board {
         state.set_task_loaded(details.is_some());
         state.set_task_id(card.map_or(0, |c| c.id as i32));
         state.set_loaded(true);
+    }
+}
+
+/// The message about a folder that did not become a project.
+fn refusal(problem: FolderProblem) -> ToastKind {
+    match problem {
+        FolderProblem::Name => ToastKind::BadName,
+        FolderProblem::Unreachable => ToastKind::BadPlace,
+        FolderProblem::Taken => ToastKind::PlaceTaken,
+        FolderProblem::System => ToastKind::NotAProject,
+        FolderProblem::NotMade => ToastKind::FolderNotMade,
     }
 }
 

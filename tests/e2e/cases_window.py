@@ -1,7 +1,10 @@
 """Scenarios played by the owner in the window, mostly together with an agent."""
 
+import ctypes
+import os
 import re
 import sqlite3
+import subprocess
 import time
 
 from cases_mcp import plan, repository
@@ -1033,8 +1036,8 @@ def window_recent_projects(env):
 
     add([11, 12])
     window.click("Project: Project 10")
-    window.key(window.DOWN)
-    window.key(window.DOWN)
+    for _ in range(3):
+        window.key(window.DOWN)
     window.key(window.RIGHT)
     window.shows("More projects…", "Button")
     window.key(window.LEFT)
@@ -1311,6 +1314,149 @@ def visible_window_text_size(env):
     outer = frame.outer()
     assert left <= outer[0] and top <= outer[1] and outer[2] <= right and outer[3] <= bottom, outer
     return f"{scale} of {windows}, window {outer}"
+
+
+def documents():
+    """The folder for documents, as Windows knows it."""
+    path = ctypes.create_unicode_buffer(260)
+    ctypes.windll.shell32.SHGetFolderPathW(None, 5, None, 0, path)
+    return path.value
+
+
+@case
+def window_create_project(env):
+    """desktop-app / Creating a project: a name and Enter are enough, from the menu and from the start screen.
+
+    Steps: with a project open choose "Create project…" in its menu; type a name without clicking and
+    press Enter; write a task; close the project and create one from the start screen, in a place that was
+    chosen, with the button, whose folder is there already and has a file.
+    Expected: the dialog suggests the folder beside the open project and shows the whole path; the new
+    folder is empty and its board is open; the existing one keeps its file, and a message says that it
+    was there; both are on the list.
+    """
+    plan(env.agent(env.folder("Before")), "Old")
+    other = env.folder("Elsewhere", git=False)
+    (other / "Shop").mkdir()
+    (other / "Shop" / "plan.txt").write_text("mine")
+    window = env.window(SHIVE_CHOOSES=str(other))
+    window.click("Project: Before")
+    window.click("Create project…")
+    dialog = window.inside("Create project")
+    dialog.shows(str(env.path))
+    dialog.shows("The folder gets the same name.")
+    for character in " Brand new":
+        window.key(character)
+    dialog.shows(f"New folder: {env.path / 'Brand new'}")
+    assert not (env.path / "Brand new").exists(), "nothing is made while typing"
+    window.key(window.RETURN)
+    window.shows("Project: Brand new")
+    window.hides("Create project", "Groupbox")
+    assert list((env.path / "Brand new").iterdir()) == []
+    window.hides("The folder was already there")
+    window.write_task("First one")
+    window.hand_over()
+    assert "First one" in env.agent(env.path / "Brand new").call("brief")
+
+    window.click("Project: Brand new")
+    window.click("Close project")
+    window.click("Create project…")
+    dialog = window.inside("Create project")
+    dialog.click("Change…")
+    dialog.shows(str(other))
+    dialog.type("Name", "shop")
+    dialog.click("Create")
+    window.shows("Project: Shop")
+    window.shows("The folder was already there")
+    assert [(f.name, f.read_text()) for f in (other / "Shop").iterdir()] == [("plan.txt", "mine")]
+    window.click("Project: Shop")
+    window.click("Close project")
+    for name in ("Shop", "Brand new", "Before"):
+        window.shows(name)
+
+
+@case
+def window_create_first_project(env):
+    """desktop-app / Creating a project: without any project the dialog suggests the documents.
+
+    Steps: start with an empty board; choose "Create project…"; press Escape twice after typing.
+    Expected: the folder for documents of Windows is shown; the start screen is back, and nothing was made.
+    """
+    window = env.window()
+    window.click("Create project…")
+    dialog = window.inside("Create project")
+    dialog.shows(documents())
+    name = f"shive e2e {time.time()}"
+    dialog.type("Name", name)
+    dialog.shows(f"New folder: {os.path.join(documents(), name)}")
+    window.key(window.ESCAPE)
+    window.key(window.ESCAPE)
+    window.hides("Create project", "Groupbox")
+    window.shows("Open project…", "Button")
+    assert not os.path.exists(os.path.join(documents(), name))
+
+
+@case
+def window_create_refused(env):
+    """desktop-app / Folders that cannot be created: a message gives the reason, and what was typed stays.
+
+    Steps: try names that Windows forbids; then a good name in a Git repository, below one, in a place
+    without the right to write, in the folder of Windows, and in a place that is gone.
+    Expected: each time a message in the language of the owner, no folder, the dialog with the name, and
+    the keyboard still in it; a good place then works from the same dialog.
+    """
+    plan(env.agent(env.folder("Taken")), "Old")
+    (env.path / "Taken" / "deep").mkdir()
+    for name in ("Locked", "Gone", "Good"):
+        env.folder(name, git=False)
+    user = os.environ["USERNAME"]
+    subprocess.run(["icacls", str(env.path / "Locked"), "/deny", f"{user}:(AD)"], check=True, capture_output=True)
+    answer = env.path / "answer.txt"
+    window = env.window(windows_language="pl-PL", SHIVE_CHOOSES=f"@{answer}")
+    window.click("Projekt: Taken")
+    window.click("Utwórz projekt…")
+    dialog = window.inside("Utwórz projekt")
+
+    def refused(name, reason, place=None):
+        if place:
+            answer.write_text(str(place), encoding="utf-8")
+            dialog.click("Zmień…")
+            dialog.shows(str(place))
+        before = sorted(env.path.rglob("*"))
+        dialog.click("Nazwa", "TextInput")
+        window.shortcut("a")
+        for character in name + window.RETURN:
+            window.key(character)
+        toast = window.wait(lambda: [t for t in window.all("Projekt nie powstał") if reason in described(t)])
+        assert dialog.all("Nazwa", "TextInput")[0]["accessibleValue"] == name
+        assert sorted(env.path.rglob("*")) == before
+        return toast
+
+    def described(toast):
+        return toast.get("accessibleDescription", "")
+
+    for name in ("CON", "nul.txt", "com1", "kropka.", "a/b", "co?"):
+        refused(name, f"Windows nie pozwala na nazwę {name}.")
+    refused("Nowy", f"należy do projektu {env.path / 'Taken'}.", env.path / "Taken")
+    refused("Nowy", f"należy do projektu {env.path / 'Taken'}.", env.path / "Taken" / "deep")
+    refused("Nowy", "(os error 5)", env.path / "Locked")
+    windows = os.environ["SystemRoot"]
+    answer.write_text(windows, encoding="utf-8")
+    dialog.click("Zmień…")
+    dialog.shows(windows)
+    dialog.click("Utwórz")
+    window.shows("Nie dodano folderu")
+    assert not os.path.exists(os.path.join(windows, "Nowy"))
+    answer.write_text(str(env.path / "Gone"), encoding="utf-8")
+    dialog.click("Zmień…")
+    dialog.shows(str(env.path / "Gone"))
+    (env.path / "Gone").rmdir()
+    refused("Nowy", f"Nie ma dostępu do {env.path / 'Gone'}.")
+    answer.write_text(str(env.path / "Good"), encoding="utf-8")
+    dialog.click("Zmień…")
+    dialog.shows(str(env.path / "Good"))
+    dialog.click("Utwórz")
+    window.shows("Projekt: Nowy")
+    assert (env.path / "Good" / "Nowy").is_dir()
 
 
 @case

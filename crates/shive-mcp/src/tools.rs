@@ -336,7 +336,7 @@ fn open_project(store: &mut Store, args: &Value) -> Result<Project> {
         Some(name) if Path::new(name).is_dir() && Path::new(name).is_absolute() => store.open_project(Path::new(name)),
         Some(name) => named_project(store, name),
         None => store.open_project(&current_dir()?).map_err(|e| match e {
-            Error::Rule(text) => Error::Rule(format!("{text} Pass `project` with a name or an absolute folder path.")),
+            Error::Folder(..) => Error::Rule(format!("{e} Pass `project` with a name or an absolute folder path.")),
             other => other,
         }),
     }

@@ -10,9 +10,14 @@ global Pointed {
 
 component Toast inherits Rectangle {
     in property <ToastRow> toast;
-    property <bool> failed: toast.kind == ToastKind.not-saved || toast.kind == ToastKind.not-a-project;
+    // A new project that did not come about.
+    property <bool> refused: toast.kind == ToastKind.bad-name || toast.kind == ToastKind.bad-place
+        || toast.kind == ToastKind.place-taken || toast.kind == ToastKind.folder-not-made;
+    property <bool> failed: root.refused || toast.kind == ToastKind.not-saved || toast.kind == ToastKind.not-a-project;
     property <string> title: toast.kind == ToastKind.not-saved ? @tr("Problem with the board file")
         : toast.kind == ToastKind.not-a-project ? @tr("Folder not added")
+        : root.refused ? @tr("Project not created")
+        : toast.kind == ToastKind.folder-existed ? @tr("The folder was already there")
         : toast.kind == ToastKind.task-deleted ? @tr("Task deleted")
         : toast.kind == ToastKind.task-handed-over ? @tr("Handed over to agent")
         : toast.kind == ToastKind.task-archived ? @tr("Task archived")
@@ -27,9 +32,14 @@ component Toast inherits Rectangle {
     property <string> message: toast.kind == ToastKind.command-copied ? @tr("Paste it into a terminal to connect Claude Code.")
         : toast.kind == ToastKind.project-hidden ? @tr("{} – its tasks stay.", toast.detail)
         : toast.kind == ToastKind.tasks-archived ? @tr("Tasks: {}", toast.detail)
+        : toast.kind == ToastKind.not-a-project ? @tr("{} cannot be a project. Choose a folder of your own.", toast.detail)
+        : toast.kind == ToastKind.folder-existed ? @tr("{} is open as it is. Nothing in it has changed.", toast.detail)
+        : toast.kind == ToastKind.bad-name ? @tr("Windows does not allow the name {}.", toast.detail)
+        : toast.kind == ToastKind.bad-place ? @tr("{} cannot be reached.", toast.detail)
+        : toast.kind == ToastKind.place-taken ? @tr("This place belongs to the project {}. Choose one outside of it.", toast.detail)
         : toast.detail;
     property <string> action: toast.kind == ToastKind.not-saved ? @tr("Try again")
-        : toast.kind == ToastKind.not-a-project || toast.kind == ToastKind.area-exists
+        : root.refused || toast.kind == ToastKind.folder-existed || toast.kind == ToastKind.not-a-project || toast.kind == ToastKind.area-exists
             || toast.kind == ToastKind.command-copied || toast.kind == ToastKind.outcome-copied ? ""
         : @tr("Undo");
 

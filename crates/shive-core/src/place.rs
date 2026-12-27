@@ -1,5 +1,6 @@
 //! Where the board file lives and which folder identifies a project.
 
+use crate::{Error, FolderProblem, Result};
 use std::path::{Path, PathBuf};
 
 /// `%SHIVE_HOME%\shive.db`, by default `%USERPROFILE%\.shive\shive.db`.
@@ -39,6 +40,46 @@ pub(crate) fn is_workspace(root: &Path) -> bool {
     let inside = |var| std::env::var_os(var).is_some_and(|dir| root.starts_with(dir));
     let above_home = std::env::home_dir().is_some_and(|home| home.starts_with(root));
     !(above_home || inside("SystemRoot") || inside("ProgramFiles") || inside("ProgramFiles(x86)"))
+}
+
+/// The folder that a project called `name` gets in `place`, once it is certain that the folder
+/// would identify this project and no other. It may be there already.
+pub(crate) fn new_root(place: &Path, name: &str) -> Result<PathBuf> {
+    let refuse = |problem, about: &Path| Err(Error::Folder(problem, about.display().to_string()));
+    let name = name.trim();
+    if !is_file_name(name) {
+        return refuse(FolderProblem::Name, Path::new(name));
+    }
+    let folder = match place.canonicalize() {
+        Ok(found) if found.is_dir() => plain(&found).join(name),
+        _ => return refuse(FolderProblem::Unreachable, place),
+    };
+    // Written as it is on the disk, where upper and lower case may differ from `name`.
+    let folder = folder.canonicalize().map_or(folder, |found| plain(&found));
+    let root = project_root(&folder);
+    if root != folder {
+        return refuse(FolderProblem::Taken, &root);
+    }
+    if !is_workspace(&folder) {
+        return refuse(FolderProblem::System, &folder);
+    }
+    Ok(folder)
+}
+
+/// Whether Windows allows a file or folder with this name. Some names stand for devices, also
+/// with an extension, and a dot at the end is dropped silently.
+fn is_file_name(name: &str) -> bool {
+    let device = name.split('.').next().unwrap_or_default().trim_end().to_uppercase();
+    let numbered =
+        |prefix| device.strip_prefix(prefix).is_some_and(|n| n.chars().count() == 1 && "123456789¹²³".contains(n));
+    let reserved = matches!(device.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$");
+    let forbidden = |c: char| c.is_control() || r#"<>:"/\|?*"#.contains(c);
+    !(name.is_empty()
+        || name.ends_with('.')
+        || name.contains(forbidden)
+        || reserved
+        || numbered("COM")
+        || numbered("LPT"))
 }
 
 /// The checkout a linked worktree belongs to. Its `.git` is a file that reads

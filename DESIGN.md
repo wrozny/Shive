@@ -101,7 +101,7 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 - A dialog that shows an object instead of settings or a list, such as the large view, is built on `DialogBase` and has a head of its own that does not scroll.
 - One choice out of several is a `Select` from `select.slint`: a field that opens a list of its own width.
 - The settings are grouped in tabs on the left. A tab exists only when it has settings.
-- A dialog has a title and a close button. Esc and a click beside the card close it as well. There is no *OK*: every choice applies at once.
+- A dialog has a title and a close button. Esc and a click beside the card close it as well. There is no *OK*: every choice applies at once. The exception is a dialog that makes something new, where there is nothing yet to apply a choice to: it ends with *Cancel* and one main button that names the action. Enter presses it, and the dialog stays open with everything typed until it has worked.
 - What destroys data is red and asks with a `ConfirmDialog`. It says what is lost and what stays, names the object, and offers *Cancel* and *Confirm*, which can be pressed after five seconds.
 - The keyboard stays within an open dialog. Afterwards the board is as it was.
 

@@ -1,0 +1,77 @@
+import { Theme } from "theme.slint";
+import { Label, Muted, TextButton } from "controls.slint";
+import { Dialog } from "dialog.slint";
+import { Field } from "field.slint";
+import { State, Actions } from "state.slint";
+
+// Makes a folder and opens it as a project. It has a button at its end, unlike other dialogs,
+// because there is nothing yet that a change could apply to.
+export component CreateDialog inherits Dialog {
+    title: @tr("Create project");
+
+    property <string> name;
+    // Empty until there is a name.
+    property <string> folder: Actions.new-folder(State.new-place, root.name);
+    // It closes only once the project is open, so that nothing typed is lost before.
+    property <int> created: State.created;
+    changed created => { root.close(); }
+    // The dialog itself has just taken the keyboard.
+    init => { name-field.focus(); }
+
+    function create() {
+        if root.folder != "" {
+            Actions.create-project(State.new-place, root.name);
+        }
+    }
+
+    VerticalLayout {
+        spacing: 4px;
+        Muted { text: @tr("Name"); }
+        name-field := Field {
+            label: @tr("Name");
+            live: true;
+            submits: true;
+            starts-edit: true;
+            edited(text) => { root.name = text; }
+            submitted => { root.create(); }
+        }
+    }
+    VerticalLayout {
+        spacing: 4px;
+        Muted { text: @tr("Place"); }
+        HorizontalLayout {
+            spacing: 8px;
+            Label {
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                overflow: elide;
+                text: State.new-place;
+            }
+            TextButton {
+                label: @tr("Change…");
+                clicked => { Actions.choose-place(State.new-place); }
+            }
+        }
+    }
+    Muted {
+        text: root.folder == "" ? @tr("The folder gets the same name.") : @tr("New folder: {}", root.folder);
+        wrap: word-wrap;
+        vertical-alignment: top;
+        // Two lines, so that the dialog stays where it is while a name is typed.
+        min-height: 36px;
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        TextButton {
+            label: @tr("Cancel");
+            clicked => { root.close(); }
+        }
+        TextButton {
+            label: @tr("Create");
+            main: true;
+            enabled: root.folder != "";
+            clicked => { root.create(); }
+        }
+    }
+}
