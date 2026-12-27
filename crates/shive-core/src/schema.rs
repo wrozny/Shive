@@ -111,6 +111,11 @@ const MIGRATIONS: &[&str] = &[
     ) WITHOUT ROWID;
     CREATE INDEX file_task ON file(task_id);
 ",
+    // What files did to a task the owner has not opened since: 1 changed it, 2 added it, and 3
+    // when the owner was told about it.
+    "
+    ALTER TABLE task ADD COLUMN outside INTEGER NOT NULL DEFAULT 0;
+",
 ];
 
 pub fn upgrade(db: &mut Connection) -> rusqlite::Result<()> {

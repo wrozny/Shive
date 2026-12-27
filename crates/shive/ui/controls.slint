@@ -164,6 +164,19 @@ component Plate inherits Rectangle {
     border-color: Theme.border;
 }
 
+// Gives an area without words a name as its tooltip.
+export component Named inherits Rectangle {
+    in property <string> label;
+    Tooltip {
+        Plate {
+            HorizontalLayout {
+                padding: 8px;
+                Label { text: root.label; }
+            }
+        }
+    }
+}
+
 // The icon alone does not explain itself, so its name is also the tooltip.
 export component IconButton inherits Pressable {
     in property <image> icon;
@@ -173,16 +186,7 @@ export component IconButton inherits Pressable {
     height: 28px;
 
     Icon { source: root.icon; }
-    if root.explain: Rectangle {
-        Tooltip {
-            Plate {
-                HorizontalLayout {
-                    padding: 8px;
-                    Label { text: root.label; }
-                }
-            }
-        }
-    }
+    if root.explain: Named { label: root.label; }
 }
 
 // A mark that is on or off.

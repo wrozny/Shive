@@ -456,3 +456,18 @@ msgstr ".shive/{} zawiera dwie wersje z Gita. Dopóki nie wybierzesz jednej, tab
 
 msgid ".shive/{} is empty or not a text. Until it is repaired, the board keeps what it had."
 msgstr ".shive/{} jest pusty albo nie jest tekstem. Do naprawy tablica trzyma to, co miała."
+
+msgid "Changes from the project folder"
+msgstr "Zmiany z folderu projektu"
+
+msgid "To review: {}"
+msgstr "Do sprawdzenia: {}"
+
+msgid "New: {}"
+msgstr "Nowe: {}"
+
+msgid "Changed: {}"
+msgstr "Zmienione: {}"
+
+msgid "Changed outside of Shive"
+msgstr "Zmienione poza Shive"

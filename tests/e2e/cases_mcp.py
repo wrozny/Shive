@@ -289,7 +289,7 @@ def mcp_upgrade(env):
     folder = env.folder("Old")
     plan(env.agent(folder), "Kept")
     board = sqlite3.connect(env.home / "shive.db", isolation_level=None)
-    for column in ("priority", "unsure", "remember", "done_at", "archived_at", "handed", "worktree"):
+    for column in ("priority", "unsure", "remember", "done_at", "archived_at", "handed", "worktree", "outside"):
         board.execute(f"ALTER TABLE task DROP COLUMN {column}")
     board.execute("DROP TABLE question")
     board.execute("DROP TABLE area")
@@ -322,6 +322,7 @@ def mcp_upgrade_order(env):
     board.execute("DROP TABLE file")
     board.execute("ALTER TABLE project DROP COLUMN shared")
     board.execute("ALTER TABLE task DROP COLUMN worktree")
+    board.execute("ALTER TABLE task DROP COLUMN outside")
     board.execute("PRAGMA user_version = 8")
     board.close()
     agent = env.agent(folder)

@@ -13,6 +13,8 @@ export struct CardRow {
     priority: int,
     // An agent waits for an answer of the owner.
     asks: bool,
+    // Changed through the files of the project folder and not opened since.
+    outside: bool,
     // Appears for the first time.
     fresh: bool,
     // How many new cards above have just moved it down.
@@ -44,8 +46,9 @@ export struct QuestionRow { id: int, text: string, options: [string], answer: st
 export struct NoteRow { id: int, text: string, owner: bool }
 export struct DigestRow { area: string, hue: int, text: string }
 
-export enum ToastKind { not-saved, task-deleted, task-archived, tasks-archived, task-handed-over, note-deleted, project-removed, project-hidden, area-removed, area-exists, command-copied, outcome-copied, not-a-project, folder-existed, bad-name, bad-place, place-taken, folder-not-made, files-removed, files-gone, files-not-written, file-in-conflict, file-unreadable }
-export struct ToastRow { id: int, kind: ToastKind, detail: string, count: int }
+export enum ToastKind { not-saved, task-deleted, task-archived, tasks-archived, task-handed-over, note-deleted, project-removed, project-hidden, area-removed, area-exists, command-copied, outcome-copied, not-a-project, folder-existed, bad-name, bad-place, place-taken, folder-not-made, files-removed, files-gone, files-not-written, file-in-conflict, file-unreadable, files-taken }
+// The last three are numbers of tasks and belong to `files-taken`.
+export struct ToastRow { id: int, kind: ToastKind, detail: string, count: int, review: int, added: int, changed: int }
 
 export global State {
     // False until the board has been read for the first time.

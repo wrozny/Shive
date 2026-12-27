@@ -11,7 +11,7 @@ use crate::{App, AreaRow, CardRow, DigestRow, NoteRow, ProjectRow, QuestionRow, 
 use shive_core::{
     Author, Card, Error, Folder, FolderProblem, Note, Priority, Project, Question, Result, Spot, Status, Store,
 };
-use shive_core::{TaskEdit, Unreadable, area_name, landing};
+use shive_core::{News, TaskEdit, Unreadable, area_name, landing};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
@@ -157,6 +157,7 @@ impl Board {
                     self.toast(ToastKind::FolderExisted, folder, None);
                 }
             }
+            Event::News(news) => self.tell(news),
             Event::FolderRefused(error) => {
                 self.creating = false;
                 match error {
@@ -346,6 +347,7 @@ impl Board {
 
     pub fn open_task(&mut self, id: i64) {
         self.view.task = Some(id).filter(|id| *id != 0);
+        self.card(id).into_iter().for_each(|card| card.outside = false);
         self.show();
         self.render();
     }
@@ -581,7 +583,7 @@ impl Board {
         let mut toast = match same {
             Some(at) => self.toasts.remove(at),
             None => Toast {
-                row: ToastRow { id: 0, kind, detail: detail.into(), count: 0 },
+                row: ToastRow { kind, detail: detail.into(), ..ToastRow::default() },
                 jobs: Vec::new(),
                 project: None,
             },
@@ -591,6 +593,20 @@ impl Board {
         toast.row.count += 1;
         toast.jobs.extend(job);
         self.toasts.push(toast);
+        self.render_toasts();
+    }
+
+    /// What came from the files, together with what the owner has not dismissed yet.
+    fn tell(&mut self, news: News) {
+        let old =
+            self.toasts.iter().position(|t| t.row.kind == ToastKind::FilesTaken).map(|at| self.toasts.remove(at).row);
+        let old = old.unwrap_or_default();
+        self.toast(ToastKind::FilesTaken, String::new(), None);
+        if let Some(toast) = self.toasts.last_mut() {
+            toast.row.review = old.review + news.review as i32;
+            toast.row.added = old.added + news.added as i32;
+            toast.row.changed = old.changed + news.changed as i32;
+        }
         self.render_toasts();
     }
 
@@ -851,6 +867,7 @@ fn card_row(card: &Card, hue: i32) -> CardRow {
         worked_on: card.worked_on(),
         priority: place_of(card.priority),
         asks: card.asks(),
+        outside: card.outside,
         ..CardRow::default()
     }
 }

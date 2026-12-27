@@ -1,6 +1,6 @@
 import { ListView } from "std-widgets.slint";
 import { Theme, Focus } from "theme.slint";
-import { Label, Muted, Heading, Icon, Dot, Pressable, TextButton } from "controls.slint";
+import { Label, Muted, Heading, Icon, Dot, Pressable, TextButton, Named } from "controls.slint";
 import { Menu, MenuItem, AreaItem, MenuHeading, MenuSeparator } from "menu.slint";
 import { NoteDrag } from "notes.slint";
 import { State, Actions, CardRow } from "state.slint";
@@ -124,6 +124,24 @@ component CardBody inherits Rectangle {
             if root.card.notes > 0: Muted { text: root.card.notes; }
             Muted { text: "#" + root.card.id; }
         }
+    }
+    // In the corner, where it takes no room from the title and is not the dot of an area.
+    if root.card.outside: Rectangle {
+        x: parent.width - self.width;
+        y: 0px;
+        width: 16px;
+        height: 16px;
+        accessible-role: image;
+        accessible-label: @tr("Changed outside of Shive");
+        Rectangle {
+            x: parent.width - self.width - 3px;
+            y: 3px;
+            width: 8px;
+            height: 8px;
+            border-radius: 4px;
+            background: Theme.info;
+        }
+        Named { label: @tr("Changed outside of Shive"); }
     }
 }
 

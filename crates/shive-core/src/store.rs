@@ -1,7 +1,8 @@
 use crate::folder::{Seen, brings_tasks};
 use crate::place::{checkout_root, is_linked, is_workspace, new_root, project_root};
 use crate::{
-    Author, Card, DEFAULT_AREA, Digest, Error, FolderProblem, NewQuestion, NewTask, Note, Priority, Project, Question,
+    Author, Card, DEFAULT_AREA, Digest, Error, FolderProblem, NewQuestion, NewTask, News, Note, Priority, Project,
+    Question,
 };
 use crate::{Result, Spot, Status, Task, TaskEdit, first_line, landing, schema};
 use rusqlite::{Connection, ErrorCode, OptionalExtension, Row, Transaction, TransactionBehavior, params};
@@ -16,7 +17,7 @@ const CARD: &str = "t.id, t.title, t.area, t.status, substr(t.summary, 1, 600), 
     (SELECT count(*) FROM note n WHERE n.task_id = t.id AND n.deleted_at IS NULL), t.digested, \
     t.priority, t.unsure, t.remember, (SELECT count(*) FROM question q WHERE q.task_id = t.id), \
     (SELECT count(*) FROM question q WHERE q.task_id = t.id AND q.answer = ''), \
-    t.archived_at, t.handed";
+    t.archived_at, t.handed, t.outside > 0";
 
 /// How long to wait for other processes that write.
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -43,6 +44,7 @@ fn card(r: &Row) -> rusqlite::Result<Card> {
         open_questions: r.get(11)?,
         archived_at: r.get(12)?,
         handed: r.get(13)?,
+        outside: r.get(14)?,
     })
 }
 
@@ -513,6 +515,29 @@ impl Store {
 
     pub fn set_task_deleted(&self, id: i64, deleted: bool) -> Result<()> {
         set_deleted(&self.db, "task", id, deleted)
+    }
+
+    /// What the files have changed since the last call. The marks of the tasks stay.
+    pub fn take_news(&self, project: i64) -> Result<Option<News>> {
+        let of_project = "project_id = ? AND outside IN (1, 2) AND deleted_at IS NULL";
+        let news = self
+            .db
+            .prepare_cached(&format!(
+                "SELECT count(*) FILTER (WHERE status = 'review'), count(*) FILTER (WHERE status <> 'review' AND outside = 2), \
+                 count(*) FILTER (WHERE status <> 'review' AND outside = 1) FROM task WHERE {of_project}"
+            ))?
+            .query_row([project], |r| Ok(News { review: r.get(0)?, added: r.get(1)?, changed: r.get(2)? }))?;
+        if news == News::default() {
+            return Ok(None);
+        }
+        self.db.execute(&format!("UPDATE task SET outside = 3 WHERE {of_project}"), [project])?;
+        Ok(Some(news))
+    }
+
+    /// The owner sees the task, whatever has changed it.
+    pub fn set_opened(&self, id: i64) -> Result<()> {
+        self.db.prepare_cached("UPDATE task SET outside = 0 WHERE id = ? AND outside <> 0")?.execute([id])?;
+        Ok(())
     }
 
     // Areas

@@ -164,6 +164,16 @@ pub fn landing(column: &[i64], card: &Card, status: Status, spot: Spot) -> usize
     }
 }
 
+/// How many tasks the files of the project folder have changed since the owner was told last.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct News {
+    /// Waiting for the owner now.
+    pub review: i64,
+    pub added: i64,
+    /// Changed in any other way.
+    pub changed: i64,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Author {
     Owner,
@@ -217,6 +227,8 @@ pub struct Card {
     pub archived_at: Option<i64>,
     /// The owner has said everything, so agents may take it.
     pub handed: bool,
+    /// Files of the project folder have added or changed it, and the owner has not opened it since.
+    pub outside: bool,
 }
 
 impl Card {

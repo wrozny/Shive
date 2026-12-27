@@ -60,7 +60,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 - **Draft** – a task without a title: *Untitled* in muted text. Without any text it disappears when it is left.
 - **Note** – a field that shows its frame when pointed at; *Agent* above a note written by one. The six dots on the right are its handle, the × deletes it.
 - **Waiting for an answer** – the notes with the proposal move above the questions, *Accept* and *Send back* are gone. The last answer sends the task to the top of *To do*, where the answers can still be changed. Once an agent works on it they are plain text.
-- **Card** – title in at most two lines, area with its dot, double arrow up for urgent and arrow down for whenever, red triangle while a question is open, pencil while it is not handed over, yellow triangle from the moment it is sent back or answered until an agent starts it, number of notes, task number.
+- **Card** – title in at most two lines, area with its dot, double arrow up for urgent and arrow down for whenever, red triangle while a question is open, pencil while it is not handed over, yellow triangle from the moment it is sent back or answered until an agent starts it, number of notes, task number. A blue dot in the upper right corner marks what the files of `.shive` have changed, until the task is opened.
 
 ## Actions
 
@@ -70,7 +70,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 | Hand a task over | *Hand over to agent* in the panel; *Undo* in the toast until an agent has started it |
 | Open or change the project | Project menu → *Open project…* or *Recent projects*, or the list on the start screen |
 | Create a project | Project menu or start screen → *Create project…*, a name, Enter. Shive makes an empty folder; one that exists is opened as it is |
-| Keep the tasks in the project folder | *Tasks in the project folder* below the path in the project panel, or in *Create project*. Off by default. A folder that brings `.shive` along turns it on. Turning it off removes the files; *Undo* in the toast. A toast tells when the folder disappears, cannot be written, or has a file with a Git conflict or without text |
+| Keep the tasks in the project folder | *Tasks in the project folder* below the path in the project panel, or in *Create project*. Off by default. A folder that brings `.shive` along turns it on. Turning it off removes the files; *Undo* in the toast. A toast tells when the folder disappears, cannot be written, or has a file with a Git conflict or without text. One more tells how many tasks the files have changed since the last time: to review, new, changed |
 | Close the project | Project menu → *Close project*. The next start shows the start screen as well |
 | Move or reorder | Drag, or right-click → a column |
 | Change the priority | Panel, or right-click → *Priority*. The card stays in its place |
@@ -129,7 +129,7 @@ An area takes one of twelve hues, derived from its name. If an alphabetically ea
 | Hand over to agent / Not handed over yet / An agent has already worked on this | Przekaż agentowi / Jeszcze nie przekazane / Agent już nad tym pracował |
 | Open project… / Create project… / Close project | Otwórz projekt… / Utwórz projekt… / Zamknij projekt |
 | Name / Place / Change… / Create | Nazwa / Miejsce / Zmień… / Utwórz |
-| Tasks in the project folder | Zadania w folderze projektu |
+| Tasks in the project folder / Changed outside of Shive | Zadania w folderze projektu / Zmienione poza Shive |
 | Recent projects / More projects… | Ostatnie projekty / Więcej projektów… |
 | Settings / Personalization / Danger | Ustawienia / Personalizacja / Niebezpieczne |
 | Delete… / Cancel / Confirm | Usuń… / Anuluj / Potwierdź |
