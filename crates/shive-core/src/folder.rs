@@ -293,6 +293,11 @@ impl Run<'_> {
             }
             if on_board.as_ref() != Some(&merged) {
                 self.store_task(id, on_board.as_ref(), &merged)?;
+                if !self.first {
+                    // One that is still to be announced as new stays new.
+                    let how = if known.is_some() { 1 } else { 2 };
+                    self.tx.execute("UPDATE task SET outside = iif(outside = 2, 2, ?) WHERE id = ?", [how, id])?;
+                }
             }
             for (part, text) in lost {
                 self.keep(Some(id), part, &text)?;

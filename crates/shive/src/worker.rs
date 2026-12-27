@@ -1,7 +1,9 @@
 //! The storage thread. It alone touches the board file, so the window never waits for disk.
 
 use crate::language;
-use shive_core::{Card, Digest, Error, Folder, Note, Project, Result, Store, Synced, Task, Unreadable, board_path};
+use shive_core::{
+    Card, Digest, Error, Folder, News, Note, Project, Result, Store, Synced, Task, Unreadable, board_path,
+};
 use std::{
     collections::{BTreeMap, HashSet},
     path::PathBuf,
@@ -63,6 +65,8 @@ pub enum Event {
     Failed(Job, Error),
     /// The new project is open. With its folder if that was there before.
     Created(Option<String>),
+    /// Files of the project folder have changed tasks.
+    News(News),
     /// The chosen folder cannot be a project.
     FolderRefused(Error),
 }
@@ -237,6 +241,12 @@ fn run(inbox: mpsc::Receiver<Message>, report: impl Fn(Event)) {
         }
         seen = version;
         due = board.archive_old().unwrap_or(due);
+        if let Screen::Project(id) = view.screen
+            && let Ok(Some(news)) = board.take_news(id)
+        {
+            report(Event::News(news));
+        }
+        let _ = view.task.map_or(Ok(()), |task| board.set_opened(task));
         match load(board, &view, request, &found) {
             Ok(snapshot) => report(Event::Loaded(Box::new(snapshot))),
             Err(error) => report(Event::Failed(Arc::new(|_| Ok(())), error)),

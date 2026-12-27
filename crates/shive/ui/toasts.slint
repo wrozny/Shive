@@ -25,6 +25,7 @@ component Toast inherits Rectangle {
         : toast.kind == ToastKind.files-not-written ? @tr("Tasks not written to the folder")
         : toast.kind == ToastKind.file-in-conflict ? @tr("Conflict in a file of the folder")
         : toast.kind == ToastKind.file-unreadable ? @tr("A file of the folder cannot be read")
+        : toast.kind == ToastKind.files-taken ? @tr("Changes from the project folder")
         : toast.kind == ToastKind.task-deleted ? @tr("Task deleted")
         : toast.kind == ToastKind.task-handed-over ? @tr("Handed over to agent")
         : toast.kind == ToastKind.task-archived ? @tr("Task archived")
@@ -36,7 +37,14 @@ component Toast inherits Rectangle {
         : toast.kind == ToastKind.area-exists ? @tr("This area already exists")
         : toast.kind == ToastKind.outcome-copied ? @tr("Outcome copied")
         : @tr("Command copied");
-    property <string> message: toast.kind == ToastKind.command-copied ? @tr("Paste it into a terminal to connect Claude Code.")
+    // Only what there is, in one line.
+    property <string> review: toast.review > 0 ? @tr("To review: {}", toast.review) : "";
+    property <string> added: toast.added > 0 ? @tr("New: {}", toast.added) : "";
+    property <string> changed: toast.changed > 0 ? @tr("Changed: {}", toast.changed) : "";
+    property <string> first: root.review + (root.review != "" && root.added != "" ? " · " : "") + root.added;
+    property <string> taken: root.first + (root.first != "" && root.changed != "" ? " · " : "") + root.changed;
+    property <string> message: toast.kind == ToastKind.files-taken ? root.taken
+        : toast.kind == ToastKind.command-copied ? @tr("Paste it into a terminal to connect Claude Code.")
         : toast.kind == ToastKind.project-hidden ? @tr("{} – its tasks stay.", toast.detail)
         : toast.kind == ToastKind.tasks-archived ? @tr("Tasks: {}", toast.detail)
         : toast.kind == ToastKind.not-a-project ? @tr("{} cannot be a project. Choose a folder of your own.", toast.detail)
@@ -50,7 +58,7 @@ component Toast inherits Rectangle {
         : toast.kind == ToastKind.place-taken ? @tr("This place belongs to the project {}. Choose one outside of it.", toast.detail)
         : toast.detail;
     property <string> action: toast.kind == ToastKind.not-saved ? @tr("Try again")
-        : root.refused || root.unreadable || toast.kind == ToastKind.files-gone || toast.kind == ToastKind.files-not-written || toast.kind == ToastKind.folder-existed || toast.kind == ToastKind.not-a-project || toast.kind == ToastKind.area-exists
+        : root.refused || root.unreadable || toast.kind == ToastKind.files-taken || toast.kind == ToastKind.files-gone || toast.kind == ToastKind.files-not-written || toast.kind == ToastKind.folder-existed || toast.kind == ToastKind.not-a-project || toast.kind == ToastKind.area-exists
             || toast.kind == ToastKind.command-copied || toast.kind == ToastKind.outcome-copied ? ""
         : @tr("Undo");
 

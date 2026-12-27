@@ -7,7 +7,7 @@ import sqlite3
 import subprocess
 import time
 
-from cases_mcp import files, plan, repository, share
+from cases_mcp import by_hand, files, plan, repository, share
 from harness import BIN, GUI, Frame, ToolError, case, close_window, cpu_seconds, memory_mb
 
 
@@ -2506,3 +2506,60 @@ def window_folder_conflict(env):
     window.shows("Steady", "Button")
     file.write_text(good.replace("Steady", "Two"), encoding="utf-8")
     window.shows("Two", "Button")
+
+
+@case
+def window_folder_marks(env):
+    """desktop-app / Changes from the project folder: marks and one message, also after a restart.
+
+    Steps: share a project and open it; change it over MCP; change two files and add one by hand; open one
+    of the tasks; close the window; change a file and let an agent read it first; start again; once more.
+    Expected: no mark for the first loading and for MCP; three marks and one message with the numbers;
+    opening removes one for good; the second start tells about the new change, the third is silent.
+    """
+    MARK, NEWS = "Changed outside of Shive", "Changes from the project folder"
+    folder = env.folder("Shop")
+    share(folder, "Shop")
+    (folder / ".shive" / "tasks").mkdir()
+    (folder / ".shive" / "tasks" / "1.md").write_text("# Alpha\n", encoding="utf-8")
+    agent = env.agent(folder)
+    beta, gamma = plan(agent, "Beta", "Gamma")
+    window = env.window()
+    window.shows("Gamma", "Button")
+    agent.call("update_task", id=beta, title="Beta 2")
+    window.shows("Beta 2", "Button")
+    assert not window.all(MARK) and not window.all(NEWS)
+
+    def leave():
+        try:
+            window.click("Close window")
+        except OSError:
+            pass  # The process may end before it answers.
+        assert window.process.wait(timeout=5) == 0
+
+    told = lambda text: [t for t in window.all(NEWS) if t.get("accessibleDescription") == text]
+    away = folder / "away"
+    (folder / ".shive").rename(away)
+    file = away / "tasks" / f"{beta}.md"
+    file.write_text(file.read_text(encoding="utf-8").replace("todo", "review") + "\n## Outcome\n\nReady.\n", encoding="utf-8")
+    file = away / "tasks" / f"{gamma}.md"
+    file.write_text(file.read_text(encoding="utf-8").replace("Do Gamma", "Do more"), encoding="utf-8")
+    (away / "tasks" / "delta.md").write_text("# Delta\n", encoding="utf-8")
+    away.rename(folder / ".shive")
+    window.wait(lambda: told("To review: 1 \u00b7 New: 1 \u00b7 Changed: 1"))
+    assert len(window.all(MARK)) == 3
+    window.click("Gamma")
+    window.wait(lambda: len(window.all(MARK)) == 2)
+    window.key(window.ESCAPE)
+    leave()
+
+    by_hand(folder, "tasks/1.md", lambda t: t + "\nMore words.\n")
+    agent.call("brief")
+    window = env.window()
+    window.wait(lambda: told("Changed: 1"))
+    assert len(window.all(MARK)) == 3
+    leave()
+    window = env.window()
+    window.wait(lambda: len(window.all(MARK)) == 3)
+    time.sleep(1.5)
+    assert not window.all(NEWS)
