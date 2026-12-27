@@ -4,9 +4,8 @@
 //! thread, and the snapshot that comes back confirms it.
 
 use crate::language::{self, LANGUAGES};
-use crate::markdown;
 use crate::worker::{Event, Job, Screen, Snapshot, View, Worker};
-use crate::{App, AreaRow, BlockRow, CardRow, DigestRow, NoteRow, ProjectRow, QuestionRow, State, ToastKind, ToastRow};
+use crate::{App, AreaRow, CardRow, DigestRow, NoteRow, ProjectRow, QuestionRow, State, ToastKind, ToastRow};
 use shive_core::{Author, Card, Error, Note, Priority, Project, Question, Result, Spot, Status, Store};
 use shive_core::{TaskEdit, area_name, landing};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
@@ -49,29 +48,6 @@ struct Rows {
     toasts: Rc<VecModel<ToastRow>>,
 }
 
-/// Formatted texts that are on the screen. Each is split into blocks once and keeps its rows as
-/// long as it stays the same, so that a selection in it survives changes elsewhere.
-#[derive(Default)]
-struct Texts {
-    shown: HashMap<(String, bool), ModelRc<BlockRow>>,
-    before: HashMap<(String, bool), ModelRc<BlockRow>>,
-}
-
-impl Texts {
-    /// Forgets the texts that have not been asked for since the last time.
-    fn renew(&mut self) {
-        self.before = std::mem::take(&mut self.shown);
-    }
-
-    fn blocks(&mut self, text: &str, strong: bool) -> ModelRc<BlockRow> {
-        let before = &mut self.before;
-        let rows = self.shown.entry((text.to_owned(), strong)).or_insert_with_key(|key| {
-            before.remove(key).unwrap_or_else(|| ModelRc::new(VecModel::from(markdown::blocks(text, strong))))
-        });
-        rows.clone()
-    }
-}
-
 pub struct Board {
     app: Weak<App>,
     worker: Worker,
@@ -82,7 +58,6 @@ pub struct Board {
     /// Cards that appear with the snapshot being drawn.
     fresh: HashSet<i64>,
     rows: Rows,
-    texts: Texts,
     toasts: Vec<Toast>,
     last_toast: i32,
 }
@@ -115,7 +90,6 @@ impl Board {
             shown: None,
             fresh: HashSet::new(),
             rows,
-            texts: Texts::default(),
             toasts: Vec::new(),
             last_toast: 0,
         }
@@ -586,7 +560,6 @@ impl Board {
     fn render(&mut self) {
         let (Some(app), Some(shown)) = (self.app.upgrade(), &self.shown) else { return };
         let state = app.global::<State>();
-        self.texts.renew();
 
         language::apply(&shown.language);
         let language = LANGUAGES.iter().position(|(code, _)| *code == shown.language);
@@ -633,7 +606,7 @@ impl Board {
         let digests = shown.digests.iter().map(|d| DigestRow {
             area: d.area.as_str().into(),
             hue: hue(&d.area),
-            text: self.texts.blocks(&d.body, false),
+            text: d.body.as_str().into(),
         });
         update(&self.rows.digests, digests.collect());
 
@@ -654,11 +627,11 @@ impl Board {
         }
         if let Some((task, notes)) = details {
             state.set_task_body(task.body.as_str().into());
-            state.set_task_summary(self.texts.blocks(&task.summary, false));
+            state.set_task_summary(task.summary.as_str().into());
             state.set_task_files(task.files.as_str().into());
             state.set_task_worktree(checkout_name(&task.worktree, project.map_or("", |p| &p.root)).into());
             update_fields(&self.rows.task_notes, notes.iter().map(note_row).collect());
-            update_questions(&self.rows.task_questions, &task.questions, &mut self.texts);
+            update_questions(&self.rows.task_questions, &task.questions);
         }
         state.set_task_loaded(details.is_some());
         state.set_task_id(card.map_or(0, |c| c.id as i32));
@@ -720,13 +693,13 @@ fn update_areas(model: &VecModel<AreaRow>, rows: Vec<AreaRow>) {
 
 /// Lists of options are compared by content, so that an update from outside does not replace
 /// the field in which the owner is typing an answer.
-fn update_questions(model: &VecModel<QuestionRow>, questions: &[Question], texts: &mut Texts) {
+fn update_questions(model: &VecModel<QuestionRow>, questions: &[Question]) {
     let rows = questions.iter().enumerate().map(|(i, question)| {
         let options: Vec<SharedString> = question.options.iter().map(SharedString::from).collect();
         let same = model.row_data(i).filter(|row| row.options.iter().eq(options.iter().cloned()));
         QuestionRow {
             id: question.id as i32,
-            text: texts.blocks(&question.body, true),
+            text: question.body.as_str().into(),
             options: same.map_or_else(|| ModelRc::new(VecModel::from(options)), |row| row.options),
             answer: question.answer.as_str().into(),
             chosen: question.options.iter().position(|o| *o == question.answer).map_or(-1, |place| place as i32),

@@ -1682,6 +1682,99 @@ def window_formatted_outcome(env):
 
 
 @case
+def window_formatted_field(env):
+    """desktop-app / Formatted fields: a text is formatted until it is edited, in the panel and in the large view.
+
+    Steps: open a task whose description and note have formats; click a heading and type, save; click
+    again, type and give up; click a line that is a link; drag over a line; reach the description with
+    Tab; correct the note in the large view and click the description at once; let the agent change the
+    description during an edit and give up; correct the overview.
+    Expected: every edit shows the source with the cursor in the block that was clicked and ends with a
+    formatted text; the upper edge of the field stays; the link and the drag begin no edit; an edit that
+    was given up changes nothing, and shows what the agent wrote meanwhile.
+    """
+    agent = env.agent(env.folder("Fields"))
+    link = "https://example.invalid/a/long/address/of/a/page"
+    body = f"Why **now**.\n\n## Done when\n- `one` works\n- two\n\n{link}\n\nEnd of it"
+    agent.call("add_tasks", tasks=[{"title": "Task", "body": body, "area": "core"}])
+    agent.call("add_note", task=1, text="Use *this*:\n- first\n- second")
+    agent.call("write_digest", text="# Shop\nSells **things**.")
+    window = env.window()
+
+    def source(view, begins, label="Description"):
+        """Waits for the change to or from the source of the only field with this name."""
+        shown = {"Description": "Done when", "Note": "first", "Overview": "Shop"}[label]
+        texts = lambda: [e for e in view.all(shown, "Text")]
+        view.wait(lambda: bool(texts()) != begins)
+
+    def top():
+        return window.all("Description", "TextInput")[0]["absolutePosition"]["y"]
+
+    def write(text):
+        for character in text:
+            window.key(character)
+
+    window.click("Shop", "Text")
+    source(window, True, "Overview")
+    write(" 2")
+    window.click("Task")
+    window.wait(lambda: "# Shop 2\nSells **things**." in agent.call("brief"))
+
+    window.shows("Why now.", "Text")
+    place = top()
+    window.click("Done when", "Text")
+    source(window, True)
+    assert top() == place
+    write(" all")
+    window.shortcut(window.RETURN)
+    window.shows("Done when all", "Text")
+    body = body.replace("Done when", "Done when all")
+    window.wait(lambda: f"\n{body}\n" in agent.call("get_task", id=1))
+    assert top() == place
+
+    window.click("Done when all", "Text")
+    window.hides("Done when all", "Text")
+    write("x")
+    window.key(window.ESCAPE)
+    window.shows("Done when all", "Text")
+    window.click(link, "Text")
+    last = window.all("End of it", "Text")[0]
+    x, y = last["absolutePosition"]["x"], last["absolutePosition"]["y"]
+    window.tool("drag_element", elementHandle=last["handle"], target={"x": x + 2, "y": y + 5})
+    time.sleep(0.3)
+    window.shows("Done when all", "Text")
+    assert f"\n{body}\n" in agent.call("get_task", id=1)
+
+    window.click("Title", "TextInput")
+    for _ in range(12):
+        window.key("\t")
+        if not window.all("Done when all", "Text"):
+            break
+    window.hides("Done when all", "Text")
+    window.key(window.END)
+    write("?")
+    window.key(window.ESCAPE)
+    window.shows("Done when all", "Text")
+
+    window.click("Open large view")
+    large = window.inside("Task #1")
+    large.click("first", "Text")
+    source(large, True, "Note")
+    write("!")
+    large.click("End of it", "Text")
+    window.wait(lambda: "owner" not in agent.call("get_task", id=1) and "- first!\n- second" in agent.call("get_task", id=1))
+    large.shows("first!", "Text")
+    large.hides("Done when all", "Text")
+    write("x")
+    agent.call("update_task", id=1, body="Changed by **an agent**")
+    time.sleep(0.5)
+    assert large.all("Description", "TextInput")[0]["accessibleValue"] == body + "x"
+    window.key(window.ESCAPE)
+    large.shows("Changed by an agent", "Text")
+    assert "Changed by **an agent**" in agent.call("get_task", id=1)
+
+
+@case
 def window_formatted_table(env):
     """desktop-app / Formatted texts of agents: Table in the panel.
 

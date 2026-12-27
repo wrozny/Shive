@@ -1,6 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
-import { Label, Muted, Dot, IconButton, Section, Field } from "controls.slint";
+import { Label, Muted, Dot, IconButton, Section } from "controls.slint";
+import { Field } from "field.slint";
 import { Markdown } from "markdown.slint";
 import { NoteList, NewNote } from "notes.slint";
 import { State, Actions } from "state.slint";
@@ -83,6 +84,7 @@ component ProjectPanel inherits VerticalLayout {
             label: @tr("Overview");
             placeholder: @tr("Agents describe the project here");
             multiline: true;
+            formatted: true;
             key: State.project-id;
             value: State.overview;
             saved(_, text) => { Actions.edit-overview(text); }
@@ -99,7 +101,7 @@ component ProjectPanel inherits VerticalLayout {
             }
             Muted { text: digest.area; }
         }
-        Markdown { blocks: digest.text; }
+        Markdown { text: digest.text; }
     }
 }
 

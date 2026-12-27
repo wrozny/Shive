@@ -3,6 +3,13 @@ import { Theme, Focus } from "theme.slint";
 import { Label, Icon, Prose } from "controls.slint";
 import { BlockKind, BlockRow } from "state.slint";
 
+export global Format {
+    // Splits a text into blocks, see `markdown.rs`. The paragraphs of a strong one are bold.
+    pure callback blocks(text: string, strong: bool) -> [BlockRow];
+    // The last press opened a link.
+    in-out property <bool> followed;
+}
+
 // Formatted text that can be selected, a block at a time.
 component Rich inherits StyledText {
     in property <string> plain;
@@ -17,7 +24,10 @@ component Rich inherits StyledText {
     selection-background-color: Theme.muted.with-alpha(35%);
     selection-foreground-color: Theme.text;
     // Only addresses of the web are links, see `markdown.rs`.
-    link-clicked(address) => { Platform.open-url(address); }
+    link-clicked(address) => {
+        Format.followed = true;
+        Platform.open-url(address);
+    }
 }
 
 // As wide as its content asks for, but at least so wide that no usual word is broken.
@@ -176,25 +186,60 @@ component Block inherits HorizontalLayout {
     }
 }
 
-// A text of an agent, split into blocks by `markdown.rs`.
+// A text of the board. Every block of it can be selected.
 export component Markdown inherits Rectangle {
-    in property <[BlockRow]> blocks;
+    in property <string> text;
+    in property <bool> strong;
+    // Reports a click, unless it opened a link or selected something, and with it the place in
+    // the text where the block under the pointer ends.
+    in property <bool> clickable;
+    callback clicked(int);
 
-    VerticalLayout {
-        for block[i] in root.blocks: Block {
-            block: block;
-            above: root.blocks[i - 1];
-            first: i == 0;
+    property <[BlockRow]> blocks: Format.blocks(root.text, root.strong);
+    property <int> end;
+    // The press that has been passed on to the text.
+    property <Point> passed;
+    property <bool> pressed;
+
+    pointer := SwipeGestureHandler {
+        enabled: root.clickable;
+
+        VerticalLayout {
+            for block[i] in root.blocks: Block {
+                property <bool> pointed: pointer.pressed-position.y >= self.y && pointer.pressed-position.y < self.y + self.height;
+                changed pointed => {
+                    if self.pointed {
+                        root.end = block.end;
+                    }
+                }
+                block: block;
+                above: root.blocks[i - 1];
+                first: i == 0;
+            }
         }
-    }
-    // Text that is selected takes the focus without telling anybody. While something is being
-    // typed, the first press therefore only ends that edit.
-    TouchArea {
-        enabled: Focus.typing;
-        mouse-cursor: text;
-        pointer-event(event) => {
-            if event.kind == PointerEventKind.down {
-                Focus.release();
+        // Slint tells only about clicks on a link, and a text that can be selected keeps every
+        // press for itself. So this area takes part in a press twice. It is there as soon as
+        // `pointer` has a new one, and passes it on by switching itself off. The text then holds
+        // the pointer, and the first thing that arrives here again is a move after the release.
+        TouchArea {
+            enabled: Focus.typing || root.pressed || (root.clickable && pointer.pressed-position != root.passed);
+            mouse-cursor: MouseCursor.text;
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down {
+                    // A text takes the focus without announcing it.
+                    if Focus.typing {
+                        Focus.epoch += 1;
+                    }
+                    root.passed = pointer.pressed-position;
+                } else if event.kind == PointerEventKind.cancel {
+                    Format.followed = false;
+                    root.pressed = root.clickable;
+                } else if root.pressed {
+                    root.pressed = false;
+                    if !Format.followed && abs(self.mouse-x - root.passed.x) < 4px && abs(self.mouse-y - root.passed.y) < 4px {
+                        root.clicked(root.end);
+                    }
+                }
             }
         }
     }

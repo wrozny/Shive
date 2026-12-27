@@ -1,4 +1,4 @@
-//! Splits a text of an agent into the blocks that `markdown.slint` draws.
+//! Splits a text of the board into the blocks that `markdown.slint` draws.
 //!
 //! Slint formats what is inside a paragraph, but refuses a text with headings, tables, quotes,
 //! code blocks or HTML. So the blocks are told apart here, and Slint gets the inside of each of
@@ -36,6 +36,7 @@ pub fn blocks(text: &str, strong: bool) -> Vec<BlockRow> {
     builder.end_line(BlockKind::Text);
     for (span, target) in addresses {
         if !builder.targets.contains(&target) {
+            builder.at = span.end;
             builder.line.text(text[span].trim());
             builder.end_line(BlockKind::Text);
         }
@@ -46,6 +47,8 @@ pub fn blocks(text: &str, strong: bool) -> Vec<BlockRow> {
 #[derive(Default)]
 struct Builder<'a> {
     source: &'a str,
+    /// Up to where it has been read.
+    at: usize,
     strong: bool,
     blocks: Vec<BlockRow>,
     line: Line,
@@ -70,6 +73,10 @@ struct Table {
 
 impl Builder<'_> {
     fn take(&mut self, event: Event, range: Range<usize>) {
+        // What surrounds other blocks ends after the last of them.
+        if !matches!(event, Event::Start(_) | Event::End(TagEnd::Item | TagEnd::List(_) | TagEnd::BlockQuote(_))) {
+            self.at = range.end;
+        }
         match event {
             Event::Start(tag) => self.start(tag),
             Event::End(tag) => self.end(tag, range),
@@ -209,7 +216,12 @@ impl Builder<'_> {
 
     fn push(&mut self, block: BlockRow) {
         self.end_mark();
-        self.blocks.push(BlockRow { depth: self.lists.len().min(DEPTH) as i32, quoted: self.quotes > 0, ..block });
+        self.blocks.push(BlockRow {
+            depth: self.lists.len().min(DEPTH) as i32,
+            quoted: self.quotes > 0,
+            end: self.source[..self.at].trim_end().len() as i32,
+            ..block
+        });
     }
 
     /// The parser drops the cells for which the table has no column. They join the last one.
