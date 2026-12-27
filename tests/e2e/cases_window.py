@@ -73,13 +73,13 @@ def window_send_back_with_note(env):
 
 @case
 def window_hand_over(env):
-    """desktop-app / Hand-over button, Marks for the hand-over: agents get a task when the owner is ready.
+    """desktop-app / Hand-over button, Mark until the hand-over: agents get a task when the owner is ready.
 
     Steps: send a finished task with a long description back; with the panel at its top hand it over;
     undo; delete another task, whose message must not cover the button; scroll down, type a note, hand
     the task over without saving the note and let an agent start it.
-    Expected: the button is on the screen without scrolling; the card shows a pencil, then a yellow
-    triangle, then neither; agents see the task only while it is handed over, with the note.
+    Expected: the button is on the screen without scrolling; the card shows a yellow triangle from the
+    moment it is sent back until an agent starts it, and a pencil until it is handed over; agents see the task only while it is handed over, with the note.
     """
     agent = env.agent(env.folder("Ready"))
     agent.call("add_tasks", tasks=[
@@ -92,6 +92,7 @@ def window_hand_over(env):
     window.hides("Hand over to agent")
     window.click("Send back")
     window.shows("Not handed over yet", within="To do")
+    window.shows("An agent has already worked on this", within="To do")
     listed = lambda: "Long" in agent.call("brief")
     window.wait(lambda: not listed())
     assert agent.call("search", query="Long") == "Nothing found."
@@ -105,7 +106,7 @@ def window_hand_over(env):
     left, top, right, bottom = button()
     assert 1100 < right <= 1240 and 700 < bottom <= 780, "bottom right corner"
     window.hand_over()
-    window.shows("Back with the agent", within="To do")
+    window.shows("An agent has already worked on this", within="To do")
     window.hides("Not handed over yet")
     window.wait(listed)
     window.click("Undo")
@@ -127,7 +128,7 @@ def window_hand_over(env):
     text = agent.call("start_task", id=1)
     assert "owner: Smaller" in text, text
     window.shows("Long", "Button", within="In progress")
-    window.hides("Back with the agent")
+    window.hides("An agent has already worked on this")
 
 
 @case
@@ -1272,7 +1273,7 @@ def window_answer(env):
     window.wait(lambda: "owner: Server" in agent.call("get_task", id=task))
     assert "with the owner" in agent.refused("start_task", id=task)
     window.hand_over()
-    window.shows("Back with the agent", within="To do")
+    window.shows("An agent has already worked on this", within="To do")
     window.wait(lambda: "Sync" in agent.call("brief"))
     text = agent.call("start_task", id=task)
     assert "- Which way?\n  owner: Server" in text and "- Which format?\n  owner: TOML please" in text, text

@@ -5,8 +5,10 @@ export struct ProjectRow { id: int, name: string, root: string, initial: string 
 export struct AreaRow { name: string, hue: int, open: int, empty: bool }
 export struct CardRow {
     id: int, title: string, area: string, hue: int, notes: int,
-    // Not handed over to the agents yet, or handed over once more.
-    with-owner: bool, handed-back: bool,
+    // Not handed over to the agents yet.
+    with-owner: bool,
+    // To be done once more: sent back or answered.
+    worked-on: bool,
     // Its place among the priorities, the most urgent one first.
     priority: int,
     // An agent waits for an answer of the owner.

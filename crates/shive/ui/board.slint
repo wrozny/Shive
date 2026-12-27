@@ -114,11 +114,11 @@ component CardBody inherits Rectangle {
                 accessible-role: image;
                 accessible-label: @tr("Not handed over yet");
             }
-            if root.card.handed-back: Icon {
+            if root.card.worked-on: Icon {
                 source: @image-url("icons/attention.svg");
                 colorize: Theme.warning;
                 accessible-role: image;
-                accessible-label: @tr("Back with the agent");
+                accessible-label: @tr("An agent has already worked on this");
             }
             if root.card.notes > 0: Icon { source: @image-url("icons/note.svg"); }
             if root.card.notes > 0: Muted { text: root.card.notes; }

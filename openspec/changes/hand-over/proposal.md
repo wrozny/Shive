@@ -9,7 +9,7 @@
 
 - A new task belongs to the owner until *Hand over to agent* is pressed. So does a task that comes back from review: sent back, or with its last question answered. Agents neither see nor start it before that.
 - The button floats in the bottom right corner of the panel, above the text that scrolls, and is there as long as the task waits for it.
-- A pencil marks cards that are not handed over yet. A yellow triangle marks those that went back to the agents, until one starts them. It replaces the orange arrow.
+- A pencil marks cards that are not handed over yet. A yellow triangle, described in the change `triangle-on-send-back`, replaces the orange arrow.
 - Tasks added by agents are handed over from the start, because they come from a conversation with the owner.
 
 The owner chose all of this in the questions of the task.

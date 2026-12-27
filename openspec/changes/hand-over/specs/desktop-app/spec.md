@@ -11,9 +11,9 @@ While an open task with a title is with the owner and no question is open, the p
 - **WHEN** the owner types a note and presses the button
 - **THEN** the note is saved, and the agent that starts the task reads it
 
-### Requirement: Marks for the hand-over
-A card in *To do* that is with the owner SHALL carry a pencil. A card that has been with the owner before and is handed over again SHALL carry a yellow triangle until an agent starts it.
+### Requirement: Mark until the hand-over
+A card in *To do* that is with the owner SHALL carry a pencil.
 
 #### Scenario: Correction
 - **WHEN** the owner sends a task back, adds a note and hands it over
-- **THEN** its card shows the pencil first, then the yellow triangle, and neither once an agent works on it
+- **THEN** its card shows the pencil until it is handed over

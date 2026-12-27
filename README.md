@@ -44,7 +44,7 @@ The project is the Git repository the agent works in. It appears on the board wi
 1. Tell an agent the goal, for example with the `plan` prompt. It splits the goal into tasks.
 2. Look over the route. Reorder, say what is urgent and what can wait, correct, add notes such as *use the existing parser*. Mark what you are not sure about, and agents propose before they build. A task you add yourself stays with you until you press *Hand over to agent*.
 3. Agents take the most urgent task, among equal ones the upper one, treat it as a direction rather than a specification, and describe the outcome for whoever comes next.
-4. A red triangle marks tasks with a question for you. Answer with one click or in your own words. Finished tasks wait in *To review*. Accept the result, or send it back, add notes and hand it over again. A yellow triangle marks what went back to the agents.
+4. A red triangle marks tasks with a question for you. Answer with one click or in your own words. Finished tasks wait in *To review*. Accept the result, or send it back, add notes and hand it over again. A yellow triangle marks what came back like this, until an agent takes it.
 5. From time to time run the `digest` prompt. Finished tasks fold into one short text per area.
 
 | Tool | Purpose |
