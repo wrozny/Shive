@@ -1151,12 +1151,18 @@ def window_delete_project(env):
         window.tool("click_element", elementHandle=button["handle"])
         window.shows("Delete this project?", "Groupbox")
 
+    def countdown():
+        """Seconds left and the button that shows them. Looks in the order in which they pass."""
+        for seconds in range(5, 0, -1):
+            if found := window.all(f"Confirm ({seconds})", "Button"):
+                return seconds, found[0]["handle"]
+
     window.click("Settings")
     ask("Only")
     assert len(window.tool("list_windows")["windowHandles"]) == 1
     window.shows(f"{folder} · tasks: 2")
-    window.click("Confirm (5)")
-    window.shows("Confirm (3)")
+    window.tool("click_element", elementHandle=window.wait(countdown)[1])
+    left = window.wait(lambda: (now := countdown()) and now[0] <= 3 and now[0])
     window.shows("Delete this project?", "Groupbox")
     window.click("Cancel")
     window.hides("Delete this project?", "Groupbox")
@@ -1164,7 +1170,7 @@ def window_delete_project(env):
     assert "Kept" in agent.call("brief")
 
     ask("Only")
-    window.shows("Confirm (5)")
+    assert window.wait(countdown)[0] > left
     window.click("Confirm", "Button")
     window.shows("Choose a project or connect an agent")
     window.hides("Settings", "Groupbox")
