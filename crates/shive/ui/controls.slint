@@ -147,6 +147,15 @@ export component TextButton inherits Pressable {
     }
 }
 
+// What a tooltip looks like. Slint lays every tooltip on a plate of its own, in other colours. This
+// one covers it, as long as both have the same corners and the content tells its true size.
+component Plate inherits Rectangle {
+    background: Theme.card;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: Theme.border;
+}
+
 // The icon alone does not explain itself, so its name is also the tooltip.
 export component IconButton inherits Pressable {
     in property <image> icon;
@@ -158,11 +167,7 @@ export component IconButton inherits Pressable {
     Icon { source: root.icon; }
     if root.explain: Rectangle {
         Tooltip {
-            Rectangle {
-                background: Theme.card;
-                border-radius: 6px;
-                border-width: 1px;
-                border-color: Theme.border;
+            Plate {
                 HorizontalLayout {
                     padding: 8px;
                     Label { text: root.label; }
@@ -207,13 +212,11 @@ export component Check inherits Pressable {
     }
 }
 
-component Explanation inherits Rectangle {
+component Explanation inherits Plate {
     in property <string> text;
     width: 260px;
-    background: Theme.card;
-    border-radius: 6px;
-    border-width: 1px;
-    border-color: Theme.border;
+    // Otherwise a tooltip is as wide as the text would be in a single line.
+    preferred-width: self.width;
     VerticalLayout {
         padding: 10px;
         Label {

@@ -58,6 +58,7 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 
 - Only an icon that does not explain itself has a tooltip, and the text is its name. Close, plain text buttons and fields have none.
 - The tooltip text is the accessible name.
+- A tooltip is a `Plate` from `controls.slint`. Slint draws a frame of its own behind every tooltip. The plate hides it, so it has the same corners, 4 px, and tells its true width.
 - An `InfoButton` explains the option beside it in one to three short sentences: when pointed at, and when pressed, so that it works with the keyboard as well.
 
 ### Colour

@@ -1236,8 +1236,8 @@ def window_marks(env):
 
     Steps: point at and press the button beside "Remember this"; close the text with Esc; set both
     marks; let an agent start the task; clear "I'm not sure about this" and finish it.
-    Expected: the text appears both ways; the agent is told to propose and to remember; the mark
-    comes off again, so the task can be finished.
+    Expected: the text appears both ways, with no frame around its card; the agent is told to propose and
+    to remember; the mark comes off again, so the task can be finished.
     """
     agent = env.agent(env.folder("Marks"))
     [task] = plan(agent, "Idea")
@@ -1250,7 +1250,10 @@ def window_marks(env):
     info = "What is “Remember this” for?"
     window.hides(explanation)
     window.hover(info)
-    window.shows(explanation)
+    # Positions in a tooltip count from the frame that Slint draws behind it. A frame wider than the
+    # card would show as a grey plate on both sides of it.
+    margin = window.span(window.wait(lambda: window.all(explanation)[0]))[0]
+    assert margin <= 12, f"the frame begins {margin} px before the text"
     window.hover("Delete task")
     window.hides(explanation)
     window.click(info)
