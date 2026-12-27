@@ -38,7 +38,7 @@ def window_plan_and_accept(env):
     window.write_task("Second")
     window.hand_over()
     window.shows("Second", "Button", within="To do")
-    window.wait(lambda: "## Next\n#1 [general] First\n#2 [general] Second" in agent.call("brief"))
+    window.wait(lambda: "=== Next ===\n#1 [general] First\n#2 [general] Second" in agent.call("brief"))
 
     agent.call("start_task", id=1)
     window.shows("First", "Button", within="In progress")
@@ -66,7 +66,7 @@ def window_send_back_with_note(env):
     window.click("Send back")
     window.shows("Fix me", "Button", within="To do")
     window.hand_over()
-    window.wait(lambda: f"## Next\n#{task} [core] Fix me (sent back, notes: 1)" in agent.call("brief"))
+    window.wait(lambda: f"=== Next ===\n#{task} [core] Fix me (sent back, notes: 1)" in agent.call("brief"))
     text = agent.call("start_task", id=task)
     assert "owner: Use the old format" in text and "Attempt one." in text, text
 
@@ -143,7 +143,7 @@ def window_standing_note(env):
     window = env.window()
     window.type("New note", "No new dependencies")
     window.shortcut(window.RETURN)
-    window.wait(lambda: "binding)\n- No new dependencies" in agent.call("brief"))
+    window.wait(lambda: "binding) ===\n- No new dependencies" in agent.call("brief"))
     assert "- No new dependencies" in agent.call("start_task", id=task)
 
 
@@ -159,12 +159,12 @@ def window_drag(env):
     window = env.window()
     top = window.wait(lambda: window.all("One", "Button")[0])["absolutePosition"]
     window.drag("Three", top["x"] + 40, top["y"] + 5)
-    order = f"## Next\n#{third} [core] Three\n#{first} [core] One\n#{second} [core] Two"
+    order = f"=== Next ===\n#{third} [core] Three\n#{first} [core] One\n#{second} [core] Two"
     window.wait(lambda: order in agent.call("brief"))
     [column] = window.all("In progress", "List")
     window.drag("One", window.span(column)[0] + 50, 300)
     window.shows("One", "Button", within="In progress")
-    window.wait(lambda: f"## In progress\n#{first} [core] One" in agent.call("brief"))
+    window.wait(lambda: f"=== In progress ===\n#{first} [core] One" in agent.call("brief"))
 
 
 @case
@@ -331,7 +331,7 @@ def window_delete_undo(env):
 
 def notes_of(agent, task):
     """The notes of a task in the order an agent reads them."""
-    return re.findall(r"^- (\w+: .*)", agent.call("get_task", id=task).split("## Notes\n")[1], re.M)
+    return re.findall(r"^- (\w+: .*)", agent.call("get_task", id=task).split("=== Notes ===\n")[1], re.M)
 
 
 @case
@@ -524,7 +524,7 @@ def window_draft(env):
         pass  # The process may end before it answers.
     assert window.process.wait(timeout=5) == 0
     assert deleted(5)
-    queue = agent.call("brief").split("## Next\n")[1]
+    queue = agent.call("brief").split("=== Next ===\n")[1]
     assert "Old" in queue and "Right" in queue, queue
 
 
@@ -1288,7 +1288,7 @@ def window_priority(env):
     def ordered(cards, queue):
         def same():
             tops = [window.top(title) for title in cards]
-            lines = agent.call("brief").split("## Next\n")[1].split("\n\n")[0].splitlines()
+            lines = agent.call("brief").split("=== Next ===\n")[1].split("\n\n")[0].splitlines()
             return None not in tops and tops == sorted(tops) and [line.split()[2] for line in lines] == queue
         window.wait(same)
 

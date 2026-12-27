@@ -1,7 +1,7 @@
 //! How the board reads to an agent. Every line costs tokens in every session, so lists are
 //! capped and long texts are cut to one line unless the caller asked for that very item.
 
-use shive_core::{Author, Card, Digest, Note, Priority, Project, Status, Task};
+use shive_core::{Author, Card, Digest, Note, Priority, Project, Status, Task, first_line};
 use std::fmt::Write;
 
 /// Longest list in the project brief; an area brief shows more of its own part.
@@ -25,14 +25,14 @@ pub fn brief(project: &Project, notes: &[Note], cards: &[Card], areas: &[String]
 
     // Areas are listed in full: they are the map that tells an agent where to look next.
     if !areas.is_empty() {
-        out += "\n## Areas (brief with `area` shows the full digest)\n";
+        out += &heading("Areas (brief with `area` shows the full digest)");
     }
     for area in areas {
         let open = cards.iter().filter(|c| c.area == *area && !finished(c)).count();
         let done = cards.iter().filter(|c| c.area == *area && finished(c)).count();
         let _ = write!(out, "{area} ({open} open, {done} finished)");
         if let Some(digest) = digests.iter().find(|d| d.area == *area) {
-            let _ = write!(out, ": {}", clip(digest.body.lines().next().unwrap_or_default(), GIST));
+            let _ = write!(out, ": {}", clip(&first_line(&digest.body), GIST));
         }
         out.push('\n');
     }
@@ -64,20 +64,24 @@ pub fn task(task: &Task, notes: &[Note]) -> String {
         let _ = write!(out, ", {}", card.priority.as_str());
     }
     out += ")\n";
-    section(&mut out, "Worktree: ", &task.worktree);
-    section(&mut out, "", &task.body);
+    if !task.worktree.is_empty() {
+        let _ = writeln!(out, "Worktree: {}", task.worktree);
+    }
+    if !task.body.is_empty() {
+        let _ = writeln!(out, "{}", task.body);
+    }
     if card.returned() {
         out += "\nThe owner sent this back for changes. Check the owner notes and the previous outcome.\n";
     }
     if !notes.is_empty() {
-        out += "\n## Notes\n";
+        out += &heading("Notes");
         for note in notes {
             let who = if note.author == Author::Owner { "owner" } else { "agent" };
             let _ = writeln!(out, "- {who}: {}", note.body);
         }
     }
     if !task.questions.is_empty() {
-        out += "\n## Questions to the owner (answers are binding)\n";
+        out += &heading("Questions to the owner (answers are binding)");
         for question in &task.questions {
             let _ = writeln!(out, "- {}", question.body);
             if question.answer.is_empty() {
@@ -87,8 +91,11 @@ pub fn task(task: &Task, notes: &[Note]) -> String {
             }
         }
     }
-    section(&mut out, "\n## Outcome\n", &task.summary);
-    section(&mut out, "\n## Files\n", &task.files);
+    for (name, text) in [("Outcome", &task.summary), ("Files", &task.files)] {
+        if !text.is_empty() {
+            let _ = writeln!(out, "{}{text}", heading(name));
+        }
+    }
     out
 }
 
@@ -96,7 +103,7 @@ pub fn task(task: &Task, notes: &[Note]) -> String {
 /// repeats the core of the server instructions.
 pub fn approach(task: &Task) -> String {
     let card = &task.card;
-    let mut out = String::from("\n## How to take it\n");
+    let mut out = heading("How to take it");
     out += if card.unsure {
         "The owner is not sure about this one. Do not build it: work out the best solution and propose it with ask_owner, \
          then stop.\n"
@@ -130,11 +137,11 @@ pub fn finished_task(card: &Card) -> String {
 
 /// Standing instructions of the owner. Never shortened: they are binding.
 pub fn owner_notes(notes: &[Note]) -> String {
-    notes_of(notes, Author::Owner, "\n## Owner notes (binding)\n", usize::MAX)
+    notes_of(notes, Author::Owner, "Owner notes (binding)", usize::MAX)
 }
 
 fn agent_notes(notes: &[Note]) -> String {
-    notes_of(notes, Author::Agent, "\n## Agent notes\n", 300)
+    notes_of(notes, Author::Agent, "Agent notes", 300)
 }
 
 pub fn hits(cards: &[Card]) -> String {
@@ -175,22 +182,22 @@ fn finished(card: &Card) -> bool {
     matches!(card.status, Status::Review | Status::Done) && !card.asks()
 }
 
-fn notes_of(notes: &[Note], author: Author, heading: &str, limit: usize) -> String {
+fn notes_of(notes: &[Note], author: Author, name: &str, limit: usize) -> String {
     let mut out = String::new();
     for note in notes.iter().filter(|n| n.author == author) {
         if out.is_empty() {
-            out += heading;
+            out += &heading(name);
         }
         let _ = writeln!(out, "- {}", clip(&note.body, limit));
     }
     out
 }
 
-fn list(heading: &str, cards: &[&Card], limit: usize, with_gist: bool) -> String {
+fn list(name: &str, cards: &[&Card], limit: usize, with_gist: bool) -> String {
     if cards.is_empty() {
         return String::new();
     }
-    let mut out = format!("\n## {heading}\n");
+    let mut out = heading(name);
     for card in cards.iter().take(limit) {
         out += &line(card, with_gist);
         out.push('\n');
@@ -226,10 +233,10 @@ fn more(out: &mut String, total: usize, limit: usize) {
     }
 }
 
-fn section(out: &mut String, heading: &str, body: &str) {
-    if !body.is_empty() {
-        let _ = writeln!(out, "{heading}{body}");
-    }
+/// Begins a part of an answer. The texts of the board are Markdown and are passed on unchanged, so
+/// the headings between them must not look like their own.
+fn heading(name: &str) -> String {
+    format!("\n=== {name} ===\n")
 }
 
 fn clip(text: &str, limit: usize) -> std::borrow::Cow<'_, str> {

@@ -46,7 +46,7 @@ pub fn render(name: &str, arguments: &Value) -> Option<String> {
                  1. Call {call}. Owner notes are binding.\n\
                  2. Claim the first task under Next with `start_task`. It is a direction, not a specification: fill its gaps. If it is marked as unsure, propose with `ask_owner` and stop.\n\
                  3. Do it and check the result by using it as I will.\n\
-                 4. Hand it over with `finish_task`. Write the summary for an agent that will not see the diff: what works now, where it is, which decisions were made and what to watch out for. For a fix that leaves nothing to know, one line and `routine` are enough.\n\
+                 4. Hand it over with `finish_task`. Begin the summary with the result in one plain sentence. Then tell an agent that will not see the diff what works now, where it is, which decisions were made and what to watch out for. For a fix that leaves nothing to know, one line and `routine` are enough.\n\
                  5. If new work turned up, add it with `add_tasks` instead of widening the task."
             )
         }

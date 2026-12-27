@@ -1,12 +1,11 @@
 use crate::place::{checkout_root, is_linked, is_workspace, project_root};
 use crate::{Author, Card, DEFAULT_AREA, Digest, Error, NewQuestion, NewTask, Note, Priority, Project, Question};
-use crate::{Result, Spot, Status, Task, TaskEdit, landing, schema};
+use crate::{Result, Spot, Status, Task, TaskEdit, first_line, landing, schema};
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
 use std::{path::Path, time::Duration};
 
-/// Columns read by [`card`], in order.
-const CARD: &str = "t.id, t.title, t.area, t.status, \
-    substr(t.summary, 1, instr(t.summary || char(10), char(10)) - 1), \
+/// Columns read by [`card`], in order. The beginning of a summary is enough to find its first line.
+const CARD: &str = "t.id, t.title, t.area, t.status, substr(t.summary, 1, 600), \
     (SELECT count(*) FROM note n WHERE n.task_id = t.id AND n.deleted_at IS NULL), t.digested, \
     t.priority, t.unsure, t.remember, (SELECT count(*) FROM question q WHERE q.task_id = t.id), \
     (SELECT count(*) FROM question q WHERE q.task_id = t.id AND q.answer = ''), \
@@ -24,7 +23,7 @@ fn card(r: &Row) -> rusqlite::Result<Card> {
         title: r.get(1)?,
         area: r.get(2)?,
         status: Status::parse(&r.get::<_, String>(3)?),
-        gist: r.get::<_, String>(4)?.trim_end().to_owned(),
+        gist: first_line(r.get_ref(4)?.as_str()?),
         notes: r.get(5)?,
         digested: r.get(6)?,
         priority: Priority::from_number(r.get(7)?),
