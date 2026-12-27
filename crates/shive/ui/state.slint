@@ -80,9 +80,13 @@ export global State {
     out property <bool> task-ready: task-id != 0 && task-with-owner && task-title != "" && !task-asks;
     // Whether there is a result the owner can decide about.
     out property <bool> task-decidable: task-column >= 2 && !task-asks;
+    // Whether an agent has left anything the owner should know.
+    out property <bool> task-worked: task-summary != "" || task-worktree != "";
     in property <string> task-body;
     in property <string> task-summary;
     in property <string> task-files;
+    // Relative to the folder of the project, "." for that folder itself, empty while unknown.
+    in property <string> task-worktree;
     in property <[NoteRow]> task-notes;
     in property <[QuestionRow]> task-questions;
 

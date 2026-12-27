@@ -123,6 +123,12 @@ msgstr "Zadania w archiwum"
 msgid "Tasks: {}"
 msgstr "Zadania: {}"
 
+msgid "Worktree"
+msgstr "Worktree"
+
+msgid "Main project folder"
+msgstr "Główny katalog projektu"
+
 msgid "Archive all"
 msgstr "Archiwizuj wszystko"
 

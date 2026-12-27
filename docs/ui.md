@@ -48,8 +48,8 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 - **Card menu** – *Move to* with the four columns, *Priority*, *Area* with all areas, *Archive* and *Archive all* in *Done*, *Delete task*.
 - **Menu of Done** – *Archive all*, on a right-click beside the cards while there are some.
 - **Project panel** – name and folder, standing notes for agents, overview, one digest per area.
-- **Task panel** – area, number, large view, delete, close; title; *Accept* and *Send back* for finished tasks, *Archive* or *Bring back* for accepted ones; priority (*Urgent*, *Normal*, *Whenever*) and the marks *I'm not sure about this* and *Remember this*, each with an explanation; questions with their answers; outcome and files written by the agent; description; notes.
-- **Large view** – the task of the panel in a dialog. In the head, which does not scroll: area, number, *Accept*, *Send back*, *Archive*, *Bring back* or *Hand over to agent*, delete, close; title; priority and marks. Below it two columns that scroll on their own: outcome, files and description on the left, questions and notes on the right. It stays open after a decision and closes when the task leaves the panel.
+- **Task panel** – area, number, large view, delete, close; title; *Accept* and *Send back* for finished tasks, *Archive* or *Bring back* for accepted ones; priority (*Urgent*, *Normal*, *Whenever*) and the marks *I'm not sure about this* and *Remember this*, each with an explanation; questions with their answers; outcome, *Worktree* and files written by the agent; description; notes. *Worktree* tells in which checkout an agent took the task up last: relative to the folder of the project, in full outside of it, or *Main project folder*. It appears as soon as the agent tells it, and is missing while Shive does not know.
+- **Large view** – the task of the panel in a dialog. In the head, which does not scroll: area, number, *Accept*, *Send back*, *Archive*, *Bring back* or *Hand over to agent*, delete, close; title; priority and marks. Below it two columns that scroll on their own: outcome, worktree, files and description on the left, questions and notes on the right. It stays open after a decision and closes when the task leaves the panel.
 - **With the owner** – a new task, and one that comes back to *To do* from *To review* or *Done*. Agents do not see it. *Hand over to agent* floats in the bottom right corner of the panel once the task has a title and no open question; toasts stay above it.
 - **Draft** – a task without a title: *Untitled* in muted text. Without any text it disappears when it is left.
 - **Note** – a field that shows its frame when pointed at; *Agent* above a note written by one. The six dots on the right are its handle, the × deletes it.
@@ -108,6 +108,7 @@ An area takes one of twelve hues, derived from its name. If an alphabetically ea
 | Archive / Archive all / Archived tasks / Bring back | Archiwizuj / Archiwizuj wszystko / Archiwum zadań / Przywróć na tablicę |
 | Open large view | Otwórz duży widok |
 | Outcome | Wynik |
+| Worktree / Main project folder | Worktree / Główny katalog projektu |
 | Keep in mind, always | Zasady dla agentów |
 | Area / Add area / Remove area | Obszar / Dodaj obszar / Usuń obszar |
 | Overview | Opis projektu |

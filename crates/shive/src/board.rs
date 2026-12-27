@@ -621,12 +621,24 @@ impl Board {
             state.set_task_body(task.body.as_str().into());
             state.set_task_summary(task.summary.as_str().into());
             state.set_task_files(task.files.as_str().into());
+            state.set_task_worktree(checkout_name(&task.worktree, project.map_or("", |p| &p.root)).into());
             update_fields(&self.rows.task_notes, notes.iter().map(note_row).collect());
             update_questions(&self.rows.task_questions, &task.questions);
         }
         state.set_task_loaded(details.is_some());
         state.set_task_id(card.map_or(0, |c| c.id as i32));
         state.set_loaded(true);
+    }
+}
+
+/// A checkout as the owner knows it: inside the project folder relative to it, "." for that
+/// folder itself, and the full path elsewhere.
+fn checkout_name(checkout: &str, project: &str) -> String {
+    let inside = checkout.get(..project.len()).filter(|start| start.eq_ignore_ascii_case(project));
+    match inside.map(|_| &checkout[project.len()..]) {
+        Some("") => ".".into(),
+        Some(rest) if rest.starts_with('\\') => rest[1..].into(),
+        _ => checkout.into(),
     }
 }
 

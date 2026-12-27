@@ -94,6 +94,9 @@ const MIGRATIONS: &[&str] = &[
         FROM task WHERE status NOT IN ('doing', 'review', 'done')
     ) AS queue WHERE queue.id = task.id;
 ",
+    "
+    ALTER TABLE task ADD COLUMN worktree TEXT NOT NULL DEFAULT '';
+",
 ];
 
 pub fn upgrade(db: &mut Connection) -> rusqlite::Result<()> {
