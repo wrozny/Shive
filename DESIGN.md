@@ -97,7 +97,7 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 
 ### Dialogs
 
-- Everything opens inside the main window. A dialog is a `Dialog` from `dialog.slint`: a card above the dimmed board, never a window of its own. The top bar is not dimmed. Only the folder picker belongs to Windows.
+- Everything opens inside the main window. A dialog is a `Dialog` from `dialog.slint`: a card above the dimmed board, never a window of its own. The top bar is not dimmed. Only the folder picker belongs to Windows. There is one at a time, and the window waits for it.
 - A dialog that shows an object instead of settings or a list, such as the large view, is built on `DialogBase` and has a head of its own that does not scroll.
 - One choice out of several is a `Select` from `select.slint`: a field that opens a list of its own width.
 - The settings are grouped in tabs on the left. A tab exists only when it has settings.
@@ -120,7 +120,7 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 
 - Long texts on the board are Markdown and are shown by `Markdown` from `markdown.slint`: outcomes, digests, questions, and with `formatted` also a `Field`: descriptions, notes, the overview. Titles, names and answers are plain.
 - A formatted field shows its source while it is edited.
-- The format serves reading, not decoration: headings differ by size and weight, lists by their indent, code by its font and surface. No colours besides those of the text and of links.
+- The format serves reading, not decoration: headings differ by size and weight, lists by their indent, code by its font and surface, and within a line by its weight as well, because the font is thin. No colours besides those of the text and of links.
 - Nothing is left out. What Shive does not know stays text, markup included.
 - A text never widens its surroundings. Lines wrap, only a table with too many columns scrolls sideways.
 - Only addresses of the web are links, and they open in the browser. Other targets are shown as text.

@@ -113,9 +113,9 @@ impl Builder<'_> {
 
     fn start(&mut self, tag: Tag) {
         match tag {
-            Tag::Strong => self.line.style("**"),
-            Tag::Emphasis => self.line.style("*"),
-            Tag::Strikethrough => self.line.style("~~"),
+            Tag::Strong => self.line.style("**", true),
+            Tag::Emphasis => self.line.style("*", true),
+            Tag::Strikethrough => self.line.style("~~", true),
             Tag::Link { dest_url, .. } | Tag::Image { dest_url, .. } => {
                 self.targets.push(dest_url.to_string());
                 self.line.start_link(&dest_url);
@@ -154,9 +154,9 @@ impl Builder<'_> {
 
     fn end(&mut self, tag: TagEnd, range: Range<usize>) {
         match tag {
-            TagEnd::Strong => self.line.style("**"),
-            TagEnd::Emphasis => self.line.style("*"),
-            TagEnd::Strikethrough => self.line.style("~~"),
+            TagEnd::Strong => self.line.style("**", false),
+            TagEnd::Emphasis => self.line.style("*", false),
+            TagEnd::Strikethrough => self.line.style("~~", false),
             TagEnd::Link | TagEnd::Image => self.line.end_link(),
             TagEnd::Heading(level) => self.end_line(match level {
                 HeadingLevel::H1 => BlockKind::Heading1,
@@ -278,6 +278,10 @@ struct Line {
     plain: String,
     /// All of it is bold.
     strong: bool,
+    /// The current place is inside of bold text.
+    bold: bool,
+    /// Where `markdown` ended when the last style did.
+    closed: usize,
     /// The links around the current place, and whether they can be opened.
     links: Vec<(String, bool)>,
 }
@@ -311,6 +315,9 @@ impl Line {
         for letter in text.chars() {
             if letter.is_ascii_punctuation() {
                 self.markdown.push('\\');
+            } else if self.closed > 0 && self.closed == self.markdown.len() && !letter.is_whitespace() {
+                self.markdown += &entity(letter);
+                continue;
             }
             self.markdown.push(letter);
         }
@@ -323,8 +330,16 @@ impl Line {
         let inside = code.split(|c| c != '`').map(str::len).max().unwrap_or(0);
         let fence = "`".repeat(inside + 1);
         let gap = if code.starts_with('`') || code.ends_with('`') { " " } else { "" };
+        // Its font is thin, and Slint lets nothing but the weight be chosen.
+        let light = !self.bold;
+        if light {
+            self.style("**", true);
+        }
         self.markdown.extend([&fence, gap, code, gap, &fence]);
         self.plain.push_str(code);
+        if light {
+            self.style("**", false);
+        }
     }
 
     fn break_line(&mut self) {
@@ -342,10 +357,31 @@ impl Line {
 
     /// Begins or ends a style. Bold inside of bold would end it, and Slint loses the target of a
     /// link that has styles inside.
-    fn style(&mut self, mark: &str) {
+    ///
+    /// Markdown takes no mark for one between a letter and a sign, as in ``a**`b`**c``, and joins
+    /// two that touch. So a letter beside a mark is written as an entity, which begins and ends with
+    /// a sign, and something without a width keeps two marks apart.
+    fn style(&mut self, mark: &str, begins: bool) {
         self.settle();
-        if self.links.is_empty() && !(self.strong && mark == "**") {
-            self.markdown.push_str(mark);
+        if !self.links.is_empty() || (self.strong && mark == "**") {
+            return;
+        }
+        if mark == "**" {
+            self.bold = begins;
+        }
+        if begins && self.closed > 0 && self.closed == self.markdown.len() {
+            self.markdown += &entity('\u{200b}');
+        } else if begins
+            && let Some(letter) = self.markdown.chars().next_back()
+            && !letter.is_whitespace()
+            && !letter.is_ascii_punctuation()
+        {
+            self.markdown.pop();
+            self.markdown += &entity(letter);
+        }
+        self.markdown.push_str(mark);
+        if !begins {
+            self.closed = self.markdown.len();
         }
     }
 
@@ -384,6 +420,10 @@ impl Line {
         let plain = self.plain.trim().to_owned();
         (text.unwrap_or_else(|_| StyledText::from_plain_text(&plain)), plain)
     }
+}
+
+fn entity(letter: char) -> String {
+    format!("&#{};", letter as u32)
 }
 
 /// About how wide a text is, in small letters of usual width.
