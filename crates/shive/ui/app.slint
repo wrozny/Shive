@@ -10,6 +10,7 @@ import { DialogKind } from "dialog.slint";
 import { ProjectsDialog } from "projects.slint";
 import { ArchiveDialog } from "archive.slint";
 import { CreateDialog } from "create.slint";
+import { ProjectDialog } from "project.slint";
 import { SettingsDialog } from "settings.slint";
 import { TaskDialog } from "task-dialog.slint";
 import { Toasts } from "toasts.slint";
@@ -48,7 +49,7 @@ export component App inherits Window {
 
     // Saves whatever is being typed.
     public function end-edit() {
-        if task.is-open || settings.is-open || projects.is-open || archive.is-open || create.is-open {
+        if task.is-open || project.is-open || settings.is-open || projects.is-open || archive.is-open || create.is-open {
             Focus.to-dialog += 1;
         } else {
             keys.focus();
@@ -72,7 +73,9 @@ export component App inherits Window {
     }
 
     function open-dialog(kind: DialogKind) {
-        if kind == DialogKind.settings {
+        if kind == DialogKind.project {
+            project.show();
+        } else if kind == DialogKind.settings {
             settings.show();
         } else if kind == DialogKind.projects {
             projects.show();
@@ -159,6 +162,10 @@ export component App inherits Window {
     Toasts { }
 
     task := TaskDialog {
+        width: root.width;
+        height: root.height;
+    }
+    project := ProjectDialog {
         width: root.width;
         height: root.height;
     }

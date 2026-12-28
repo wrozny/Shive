@@ -13,8 +13,6 @@ const AGENT: &str = "Note from an agent";
 pub struct TaskText {
     pub title: String,
     pub status: Status,
-    /// The owner has not handed it over yet.
-    pub draft: bool,
     pub area: String,
     pub priority: Priority,
     pub unsure: bool,
@@ -97,7 +95,6 @@ impl TaskText {
         let mut task = TaskText {
             title: title.unwrap_or_else(|| first_line(&body)),
             status: Status::Todo,
-            draft: false,
             area: String::new(),
             priority: Priority::Normal,
             unsure: false,
@@ -117,7 +114,8 @@ impl TaskText {
             let yes = matches!(value.to_lowercase().as_str(), "yes" | "true");
             match key.trim().to_lowercase().as_str() {
                 "status" => task.status = status(value),
-                "draft" => task.draft = yes,
+                // Written by an older Shive.
+                "draft" => {}
                 "area" => task.area = value.to_owned(),
                 "priority" => {
                     task.priority = match value.to_lowercase().as_str() {
@@ -136,7 +134,6 @@ impl TaskText {
             }
         }
         task.area = crate::area_name(&task.area);
-        task.draft &= task.status == Status::Todo;
         if task.status != Status::Done {
             task.done.clear();
             task.archived.clear();
@@ -175,8 +172,7 @@ impl TaskText {
         if self.priority != Priority::Normal {
             field("priority", self.priority.as_str());
         }
-        let marks =
-            [("draft", self.draft), ("unsure", self.unsure), ("remember", self.remember), ("digested", self.digested)];
+        let marks = [("unsure", self.unsure), ("remember", self.remember), ("digested", self.digested)];
         for (key, _) in marks.iter().filter(|(_, set)| *set) {
             field(key, "yes");
         }

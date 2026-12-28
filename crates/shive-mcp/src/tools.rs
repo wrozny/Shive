@@ -10,8 +10,10 @@ use std::path::Path;
 /// The overview is part of every session, so agents have to keep it short.
 const OVERVIEW: usize = 2000;
 
+/// The owner reads every description, so agents have to keep them short.
+const BODY: usize = 1000;
+
 pub fn definitions() -> Value {
-    let project = json!({ "type": "string", "description": "Name or folder. Default: here." });
     let id = json!({ "type": "integer" });
     let string = json!({ "type": "string" });
     let flag = json!({ "type": "boolean" });
@@ -33,15 +35,15 @@ pub fn definitions() -> Value {
             "Call first. Everything needed to start working: overview, owner notes, tasks, areas. With `area`: its \
              full digest.",
             &[],
-            json!({ "area": string, "project": project }),
+            json!({ "area": string, "project": { "type": "string", "description": "Name or folder. Default: here." } }),
         ),
-        tool("get_task", true, "One task in full.", &["id"], json!({ "id": id })),
+        tool("get_task", true, "One task in full.", &["id"], json!({ "id": id, "project": string })),
         tool(
             "search",
             true,
             "Find tasks, open or finished, containing all the words.",
             &["query"],
-            json!({ "query": string, "project": project }),
+            json!({ "query": string, "project": string }),
         ),
         tool(
             "add_tasks",
@@ -55,7 +57,7 @@ pub fn definitions() -> Value {
                         "type": "object",
                         "properties": {
                             "title": string,
-                            "body": { "type": "string", "description": "Why, what, where in the project, how to tell it is done." },
+                            "body": { "type": "string", "description": "Why, what, where, how to tell it is done. 2 to 5 short sentences or points." },
                             "area": { "type": "string", "description": "One short word, e.g. ui. Reuse areas from brief." },
                             "priority": { "type": "string", "enum": priority["enum"], "description": "Only if the owner says so." },
                             "unsure": { "type": "boolean", "description": "Propose before building." },
@@ -64,7 +66,7 @@ pub fn definitions() -> Value {
                         "required": ["title", "body", "area"],
                     },
                 },
-                "project": project,
+                "project": string,
             }),
         ),
         tool(
@@ -72,7 +74,10 @@ pub fn definitions() -> Value {
             false,
             "Claim a task and read it in full. Fails if another agent has it.",
             &["id"],
-            json!({ "id": id, "worktree": { "type": "string", "description": "Full path of your checkout." } }),
+            json!({
+                "id": id, "project": string,
+                "worktree": { "type": "string", "description": "Full path of your checkout." },
+            }),
         ),
         tool(
             "finish_task",
@@ -80,7 +85,7 @@ pub fn definitions() -> Value {
             "Hand a task to the owner for review, or correct the summary of one in review.",
             &["id", "summary"],
             json!({
-                "id": id,
+                "id": id, "project": string,
                 "summary": {
                     "type": "string",
                     "description": "For an agent that will not see the diff. First line: the result in one sentence. Then decisions and pitfalls.",
@@ -99,8 +104,8 @@ pub fn definitions() -> Value {
             "Hand a task to the owner for a decision and stop working on it. start_task shows the answers.",
             &["id", "proposal", "questions"],
             json!({
-                "id": id,
-                "proposal": { "type": "string", "description": "What you suggest and why." },
+                "id": id, "project": string,
+                "proposal": { "type": "string", "description": "What you suggest and why, in a few sentences." },
                 "questions": {
                     "type": "array",
                     "maxItems": 4,
@@ -125,7 +130,7 @@ pub fn definitions() -> Value {
             "Correct a task, put it on the board `before` another queued task or `release` one you cannot finish.",
             &["id"],
             json!({
-                "id": id, "title": string, "body": string, "area": string, "priority": priority,
+                "id": id, "project": string, "title": string, "body": string, "area": string, "priority": priority,
                 "worktree": string, "before": id, "release": flag,
             }),
         ),
@@ -134,7 +139,7 @@ pub fn definitions() -> Value {
             false,
             "Leave a finding for the owner on a task, or on the whole project without `task`.",
             &["text"],
-            json!({ "text": string, "task": id, "project": project }),
+            json!({ "text": string, "task": id, "project": string }),
         ),
         tool(
             "write_digest",
@@ -146,7 +151,7 @@ pub fn definitions() -> Value {
             json!({
                 "text": string, "area": string,
                 "covers": { "type": "array", "items": id },
-                "project": project,
+                "project": string,
             }),
         ),
     ])
@@ -193,11 +198,8 @@ impl Tools {
 /// Makes the project of a call and its folder the same. The board works without the folder too, so
 /// a failure must not stop the agent; the window tells the owner about it.
 fn sync(store: &mut Store, args: &Value) {
-    let here = find_project(store, args).ok().flatten().map(|project| project.id);
-    let task = args["id"].as_i64().or(args["task"].as_i64());
-    here.into_iter().for_each(|project| drop(store.sync(project)));
-    let other = task.and_then(|task| store.task(task).ok()).map(|task| task.project_id);
-    other.filter(|other| Some(*other) != here).into_iter().for_each(|project| drop(store.sync(project)));
+    let project = find_project(store, args).ok().flatten();
+    project.into_iter().for_each(|project| drop(store.sync(project.id)));
 }
 
 fn brief(store: &mut Store, args: &Value) -> Result<String> {
@@ -214,14 +216,15 @@ fn brief(store: &mut Store, args: &Value) -> Result<String> {
     })
 }
 
-/// Leaves out what the owner has not handed over.
+/// Leaves out what the owner has only begun.
 fn ready(mut cards: Vec<Card>) -> Vec<Card> {
-    cards.retain(|c| !c.with_owner());
+    cards.retain(|c| !c.is_draft());
     cards
 }
 
 fn get_task(store: &mut Store, args: &Value) -> Result<String> {
-    let task = store.task(id(args, "id")?)?;
+    let (_, id) = task(store, args, "id")?;
+    let task = store.task(id)?;
     Ok(text::task(&task, &store.notes(task.project_id, Some(task.card.id))?))
 }
 
@@ -240,7 +243,7 @@ fn add_tasks(store: &mut Store, args: &Value) -> Result<String> {
     for item in items {
         tasks.push(NewTask {
             title: required(item, "title")?.into(),
-            body: optional(item, "body").unwrap_or_default().into(),
+            body: short(optional(item, "body").unwrap_or_default(), 0)?.into(),
             area: optional(item, "area").unwrap_or_default().into(),
             priority: priority(item)?.unwrap_or_default(),
             unsure: flag(item, "unsure"),
@@ -248,14 +251,15 @@ fn add_tasks(store: &mut Store, args: &Value) -> Result<String> {
         });
     }
     let project = open_project(store, args)?;
-    let ids = store.add_tasks(project.id, &tasks)?;
-    let ids: Vec<String> = ids.iter().map(|id| format!("#{id}")).collect();
-    Ok(format!("Added {} to {}.", ids.join(", "), project.name))
+    let numbers = store.add_tasks(project.id, &tasks)?;
+    let numbers: Vec<String> = numbers.iter().map(|number| format!("#{number}")).collect();
+    Ok(format!("Added {} to {}.", numbers.join(", "), project.name))
 }
 
 fn start_task(store: &mut Store, args: &Value) -> Result<String> {
     let here = std::env::current_dir().unwrap_or_default();
-    let task = store.start(id(args, "id")?, optional(args, "worktree").map(Path::new), &here)?;
+    let (_, id) = task(store, args, "id")?;
+    let task = store.start(id, optional(args, "worktree").map(Path::new), &here)?;
     let notes = store.notes(task.project_id, Some(task.card.id))?;
     // Agents are often sent straight to a task, so the standing rules come along.
     let standing = store.notes(task.project_id, None)?;
@@ -263,14 +267,14 @@ fn start_task(store: &mut Store, args: &Value) -> Result<String> {
 }
 
 fn finish_task(store: &mut Store, args: &Value) -> Result<String> {
-    let id = id(args, "id")?;
+    let (_, id) = task(store, args, "id")?;
     let files: Vec<&str> = args["files"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
     let card = store.finish(id, required(args, "summary")?, &files.join("\n"), flag(args, "routine"))?;
     Ok(text::finished_task(&card))
 }
 
 fn ask_owner(store: &mut Store, args: &Value) -> Result<String> {
-    let id = id(args, "id")?;
+    let (number, id) = task(store, args, "id")?;
     let mut questions = Vec::new();
     for item in args["questions"].as_array().into_iter().flatten() {
         let options = item["options"].as_array().into_iter().flatten().filter_map(Value::as_str);
@@ -278,24 +282,27 @@ fn ask_owner(store: &mut Store, args: &Value) -> Result<String> {
             .push(NewQuestion { body: required(item, "question")?.into(), options: options.map(Into::into).collect() });
     }
     store.ask(id, required(args, "proposal")?, &questions)?;
-    Ok(format!("#{id} is waiting for the owner's answer. Do not work on it until then."))
+    Ok(format!("#{number} is waiting for the owner's answer. Do not work on it until then."))
 }
 
 fn update_task(store: &mut Store, args: &Value) -> Result<String> {
     use shive_core::Status::{Doing, Todo};
-    let id = id(args, "id")?;
-    let status = store.task(id)?.card.status;
+    let (number, id) = task(store, args, "id")?;
+    let old = store.task(id)?;
+    let status = old.card.status;
     let release = flag(args, "release");
-    let before = args["before"].as_i64();
+    // One that is not there means the natural place, like one that is not in the queue.
+    let before = args["before"].as_i64().map(|before| store.numbered(old.project_id, before).unwrap_or_default());
     if release && status != Doing {
-        return Err(Error::Rule(format!("#{id} is not in progress.")));
+        return Err(Error::Rule(format!("#{number} is not in progress.")));
     }
     if before.is_some() && !release && status != Todo {
-        return Err(Error::Rule(format!("#{id} is not in the queue, so it cannot be reordered.")));
+        return Err(Error::Rule(format!("#{number} is not in the queue, so it cannot be reordered.")));
     }
     let edit = TaskEdit {
         title: optional(args, "title").map(Into::into),
-        body: optional(args, "body").map(Into::into),
+        // What the owner wrote may be longer, and correcting it must not force cuts.
+        body: optional(args, "body").map(|b| short(b, old.body.chars().count())).transpose()?.map(Into::into),
         area: optional(args, "area").map(Into::into),
         priority: priority(args)?,
         worktree: optional(args, "worktree").map(Into::into),
@@ -305,15 +312,13 @@ fn update_task(store: &mut Store, args: &Value) -> Result<String> {
     if release || before.is_some() {
         store.place(id, Todo, before.map_or(Spot::Natural, Spot::Before))?;
     }
-    Ok(format!("#{id} updated."))
+    Ok(format!("#{number} updated."))
 }
 
 fn add_note(store: &mut Store, args: &Value) -> Result<String> {
     let text = required(args, "text")?;
-    let (project, task) = match args["task"].as_i64() {
-        Some(id) => (store.task(id)?.project_id, Some(id)),
-        None => (open_project(store, args)?.id, None),
-    };
+    let task = args["task"].is_i64().then(|| task(store, args, "task")).transpose()?.map(|(_, id)| id);
+    let project = open_project(store, args)?.id;
     store.add_note(project, task, Author::Agent, text)?;
     Ok("Noted.".into())
 }
@@ -397,8 +402,28 @@ fn required<'a>(args: &'a Value, key: &str) -> Result<&'a str> {
     optional(args, key).ok_or_else(|| invalid(key, "text"))
 }
 
-fn id(args: &Value, key: &str) -> Result<i64> {
-    args[key].as_i64().ok_or_else(|| invalid(key, "a task number"))
+/// The number of a task in the addressed project, and what identifies it on the board.
+fn task(store: &mut Store, args: &Value, key: &str) -> Result<(i64, i64)> {
+    let number = args[key].as_i64().ok_or_else(|| invalid(key, "a task number"))?;
+    let project = find_project(store, args)?.ok_or_else(|| {
+        Error::Rule(format!(
+            "There is no task #{number} here, because this folder is not on the board. Every project has its own \
+             numbers: pass `project` with a name or an absolute folder path."
+        ))
+    })?;
+    Ok((number, store.numbered(project.id, number)?))
+}
+
+/// A description that is short enough to be read, or no longer than it was `before`.
+fn short(body: &str, before: usize) -> Result<&str> {
+    let length = body.trim().chars().count();
+    if length <= BODY.max(before) {
+        return Ok(body);
+    }
+    Err(Error::Rule(format!(
+        "The owner reads every description, so it may have {BODY} characters, and this one has {length}. Keep why, \
+         what, where and how to tell it is done, in short sentences. Nothing was saved."
+    )))
 }
 
 fn invalid(key: &str, expected: &str) -> Error {

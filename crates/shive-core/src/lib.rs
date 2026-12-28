@@ -164,6 +164,14 @@ pub fn landing(column: &[i64], card: &Card, status: Status, spot: Spot) -> usize
     }
 }
 
+/// The order in which the owner wants to see the cards of a column when it is sorted: first what
+/// waits for an answer, then what came back, then the most urgent, and among equal ones the oldest.
+pub fn sorted<'a>(cards: impl Iterator<Item = &'a Card>) -> Vec<i64> {
+    let mut cards: Vec<&Card> = cards.collect();
+    cards.sort_by_key(|c| (!c.asks(), !c.worked_on(), std::cmp::Reverse(c.priority), c.created_at, c.id));
+    cards.into_iter().map(|c| c.id).collect()
+}
+
 /// How many tasks the files of the project folder have changed since the owner was told last.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct News {
@@ -207,7 +215,10 @@ pub struct Project {
 /// A task as a list shows it: everything except the long texts.
 #[derive(Clone, Debug)]
 pub struct Card {
+    /// Identifies the task on the whole board. Only the window uses it.
     pub id: i64,
+    /// What people and agents call it. Every project counts from 1.
+    pub number: i64,
     pub title: String,
     pub area: String,
     pub status: Status,
@@ -225,27 +236,20 @@ pub struct Card {
     pub open_questions: i64,
     /// When the task left the board for the archive.
     pub archived_at: Option<i64>,
-    /// The owner has said everything, so agents may take it.
-    pub handed: bool,
+    pub created_at: i64,
     /// Files of the project folder have added or changed it, and the owner has not opened it since.
     pub outside: bool,
 }
 
 impl Card {
-    /// The owner is still writing or correcting it, so agents do not see it.
-    pub fn with_owner(&self) -> bool {
-        self.title.is_empty() || self.status == Status::Todo && !self.handed
+    /// The owner has just added it and not even named it, so agents do not see it.
+    pub fn is_draft(&self) -> bool {
+        self.title.is_empty()
     }
 
     /// It is to be done, but an agent has already worked on it and something was not right yet.
     pub fn worked_on(&self) -> bool {
         self.status == Status::Todo && !self.asks() && self.came_back()
-    }
-
-    /// Whether it still counts as handed over in another column. What comes back from the
-    /// owner waits until the corrections are written; what an agent gives back does not.
-    pub fn handed_in(&self, status: Status) -> bool {
-        self.handed && !(status == Status::Todo && matches!(self.status, Status::Review | Status::Done))
     }
 
     /// The owner sent a finished task back for changes.

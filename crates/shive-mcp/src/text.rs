@@ -59,7 +59,7 @@ pub fn area_brief(project: &Project, area: &str, notes: &[Note], cards: &[Card],
 /// Everything about one task.
 pub fn task(task: &Task, notes: &[Note]) -> String {
     let card = &task.card;
-    let mut out = format!("#{} [{}] {} ({}", card.id, card.area, card.title, card.status.as_str());
+    let mut out = format!("#{} [{}] {} ({}", card.number, card.area, card.title, card.status.as_str());
     if card.priority != Priority::Normal {
         let _ = write!(out, ", {}", card.priority.as_str());
     }
@@ -123,13 +123,13 @@ pub fn approach(task: &Task) -> String {
 
 /// The answer to a finished task, with what is left to do for later agents.
 pub fn finished_task(card: &Card) -> String {
-    let mut out = format!("#{} is waiting for the owner's review.", card.id);
+    let mut out = format!("#{} is waiting for the owner's review.", card.number);
     if card.remember {
         let _ = write!(
             out,
             " The owner wants it remembered: if later agents need something from it, add that to the digest of \"{0}\" \
              now (brief with that area, then write_digest with covers [{1}]).",
-            card.area, card.id
+            card.area, card.number
         );
     }
     out
@@ -207,7 +207,7 @@ fn list(name: &str, cards: &[&Card], limit: usize, with_gist: bool) -> String {
 }
 
 fn line(card: &Card, with_gist: bool) -> String {
-    let mut out = format!("#{} [{}] {}", card.id, card.area, card.title);
+    let mut out = format!("#{} [{}] {}", card.number, card.area, card.title);
     if !finished(card) {
         let notes = format!("notes: {}", card.notes);
         let marks = [

@@ -4,9 +4,8 @@ export struct ProjectRow { id: int, name: string, root: string, initial: string,
 // Nothing belongs to an `empty` area, so it can be removed.
 export struct AreaRow { name: string, hue: int, open: int, empty: bool }
 export struct CardRow {
-    id: int, title: string, area: string, hue: int, notes: int,
-    // Not handed over to the agents yet.
-    with-owner: bool,
+    // `number` is what people call the task, `id` what identifies it.
+    id: int, number: int, title: string, area: string, hue: int, notes: int,
     // To be done once more: sent back or answered.
     worked-on: bool,
     // Its place among the priorities, the most urgent one first.
@@ -46,7 +45,7 @@ export struct QuestionRow { id: int, text: string, options: [string], answer: st
 export struct NoteRow { id: int, text: string, owner: bool }
 export struct DigestRow { area: string, hue: int, text: string }
 
-export enum ToastKind { not-saved, task-deleted, task-archived, tasks-archived, task-handed-over, note-deleted, project-removed, project-hidden, area-removed, area-exists, command-copied, outcome-copied, not-a-project, folder-existed, bad-name, bad-place, place-taken, folder-not-made, files-removed, files-gone, files-not-written, file-in-conflict, file-unreadable, files-taken }
+export enum ToastKind { not-saved, task-deleted, task-archived, tasks-archived, column-sorted, note-deleted, project-removed, project-hidden, area-removed, area-exists, command-copied, outcome-copied, not-a-project, folder-existed, bad-name, bad-place, place-taken, folder-not-made, files-removed, files-gone, files-not-written, file-in-conflict, file-unreadable, files-taken }
 // The last three are numbers of tasks and belong to `files-taken`.
 export struct ToastRow { id: int, kind: ToastKind, detail: string, count: int, review: int, added: int, changed: int }
 
@@ -93,8 +92,9 @@ export global State {
     // Archived tasks, the latest first.
     in property <[CardRow]> archive;
 
-    // 0 when the panel shows the project instead of a task.
+    // 0 when no task is open.
     in property <int> task-id;
+    in property <int> task-number;
     // False while only the title of the task is known.
     in property <bool> task-loaded;
     in property <string> task-title;
@@ -107,9 +107,6 @@ export global State {
     // Whether the task waits for an answer of the owner.
     in property <bool> task-asks;
     in property <bool> task-archived;
-    in property <bool> task-with-owner;
-    // Whether the button that hands the task over is on the screen.
-    out property <bool> task-ready: task-id != 0 && task-with-owner && task-title != "" && !task-asks;
     // Whether there is a result the owner can decide about.
     out property <bool> task-decidable: task-column >= 2 && !task-asks;
     // Whether an agent has left anything the owner should know.
@@ -195,7 +192,8 @@ export global Actions {
     callback set-remember(int, bool);
     // A question of the open task.
     callback answer(int, string);
-    callback hand-over(int);
+    // Orders the cards of a column anew.
+    callback sort-column(int);
     // To the archive and back to *Done*.
     callback archive-task(int);
     // All tasks that are shown in *Done*.

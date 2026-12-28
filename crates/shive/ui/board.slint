@@ -1,5 +1,5 @@
 import { ListView } from "std-widgets.slint";
-import { Theme, Focus } from "theme.slint";
+import { Theme } from "theme.slint";
 import { Label, Muted, Heading, Icon, Dot, Pressable, TextButton, Named } from "controls.slint";
 import { Menu, MenuItem, AreaItem, MenuHeading, MenuSeparator } from "menu.slint";
 import { NoteDrag } from "notes.slint";
@@ -109,11 +109,6 @@ component CardBody inherits Rectangle {
                 accessible-role: image;
                 accessible-label: @tr("Waiting for your answer");
             }
-            if root.card.with-owner && !root.card.asks: Icon {
-                source: @image-url("icons/rename.svg");
-                accessible-role: image;
-                accessible-label: @tr("Not handed over yet");
-            }
             if root.card.worked-on: Icon {
                 source: @image-url("icons/attention.svg");
                 colorize: Theme.warning;
@@ -122,7 +117,7 @@ component CardBody inherits Rectangle {
             }
             if root.card.notes > 0: Icon { source: @image-url("icons/note.svg"); }
             if root.card.notes > 0: Muted { text: root.card.notes; }
-            Muted { text: "#" + root.card.id; }
+            Muted { text: "#" + root.card.number; }
         }
     }
     // In the corner, where it takes no room from the title and is not the dot of an area.
@@ -289,26 +284,39 @@ component Placeholder inherits Rectangle {
     opacity: 0.45 + 0.25 * sin(animation-tick() / 1.5s * 360deg);
 }
 
-// What the cards of *Done* leave free. A right click there offers to clear the column.
-component DoneArea inherits TouchArea {
-    in property <bool> empty;
-    pointer-event(event) => {
-        if event.kind == PointerEventKind.down {
-            Focus.release();
+// The name of a column. A click offers what can be done with all of its cards.
+component ColumnHeading inherits Pressable {
+    in property <string> name;
+    in property <int> column;
+
+    label: @tr("Column menu: {}", root.name);
+    height: 28px;
+    horizontal-stretch: 0;
+    selected: menu.is-open;
+    clicked => { menu.show(); }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 6px;
+        spacing: 4px;
+        Heading {
+            text: root.name;
+            overflow: elide;
         }
-        if event.kind == PointerEventKind.up && event.button == PointerEventButton.right && !root.empty {
-            root.menu-x = root.mouse-x;
-            root.menu-y = root.mouse-y;
-            menu.show();
+        VerticalLayout {
+            alignment: center;
+            Icon { source: @image-url("icons/chevron.svg"); }
         }
     }
-    property <length> menu-x;
-    property <length> menu-y;
     menu := Menu {
-        x: root.menu-x;
-        y: root.menu-y;
-        rows: 1;
-        ArchiveAll { index: 0; }
+        y: root.height + 4px;
+        rows: root.column == 3 ? 2 : 1;
+        MenuItem {
+            index: 0;
+            label: @tr("Sort");
+            icon: @image-url("icons/sort.svg");
+            chosen => { Actions.sort-column(root.column); }
+        }
+        if root.column == 3: ArchiveAll { index: 1; }
     }
 }
 
@@ -345,13 +353,18 @@ component Column inherits Rectangle {
     accessible-role: AccessibleRole.list;
     accessible-label: root.name;
 
-    if root.index == 3: DoneArea { empty: root.count == 0; }
     VerticalLayout {
         spacing: 8px;
         HorizontalLayout {
             height: 28px;
-            spacing: 8px;
-            Heading { text: root.name; }
+            spacing: 4px;
+            // The name lines up with the cards, with or without its menu.
+            padding-left: root.count > 0 ? -8px : 0px;
+            if root.count == 0: Heading { text: root.name; }
+            if root.count > 0: ColumnHeading {
+                name: root.name;
+                column: root.index;
+            }
             Muted {
                 horizontal-stretch: 1;
                 text: State.loaded ? root.count : "";

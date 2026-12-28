@@ -22,6 +22,7 @@ REPO = pathlib.Path(__file__).resolve().parents[2]
 BIN = pathlib.Path(os.environ.get("SHIVE_BIN", REPO / "target" / "release")).resolve()
 GUI = pathlib.Path(os.environ.get("SHIVE_GUI", REPO / "target" / "debug" / "shive.exe"))
 CASES = {}
+PROJECT_SETTINGS = "This project's settings"
 
 
 def case(function):
@@ -498,10 +499,16 @@ class Window:
             self.key(character)
         self.shows(title, "Button")
 
-    def hand_over(self):
-        """Lets agents see the open task."""
-        self.click("Hand over to agent")
-        self.hides("Hand over to agent")
+    def project_settings(self, project):
+        """Opens the settings of the open project and returns the view of them."""
+        self.click(f"Project: {project}")
+        self.click(PROJECT_SETTINGS)
+        return self.inside(PROJECT_SETTINGS)
+
+    def column_menu(self, column, row):
+        """Chooses something for all cards of a column."""
+        self.click(f"Column menu: {column}")
+        self.click(row)
 
     def screenshot(self, path):
         pathlib.Path(path).write_bytes(self.tool("take_screenshot", windowHandle=self.handle))

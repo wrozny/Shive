@@ -1,7 +1,7 @@
 import { ExplainedCheck } from "controls.slint";
 
-// The panel and the dialog for a new project offer the same option.
+// The settings of a project and the dialog for a new project offer the same option.
 export component ShareOption inherits ExplainedCheck {
     label: @tr("Tasks in the project folder");
-    explanation: @tr("Shive also writes tasks and notes to the folder .shive, so they travel with the project. Everyone who gets the folder can read them, also in a public repository. An agent in the cloud only needs to be pointed to .shive.");
+    explanation: @tr("Shive also writes tasks and notes to the folder .shive, so they travel with the project. Everyone who gets the folder can read them, also in a public repository. An agent in the cloud learns how to use them from a skill that Shive adds to .claude/skills.");
 }

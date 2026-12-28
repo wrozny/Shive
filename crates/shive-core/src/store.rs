@@ -17,7 +17,7 @@ const CARD: &str = "t.id, t.title, t.area, t.status, substr(t.summary, 1, 600), 
     (SELECT count(*) FROM note n WHERE n.task_id = t.id AND n.deleted_at IS NULL), t.digested, \
     t.priority, t.unsure, t.remember, (SELECT count(*) FROM question q WHERE q.task_id = t.id), \
     (SELECT count(*) FROM question q WHERE q.task_id = t.id AND q.answer = ''), \
-    t.archived_at, t.handed, t.outside > 0";
+    t.archived_at, t.outside > 0, t.number, t.created_at";
 
 /// How long to wait for other processes that write.
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -43,8 +43,9 @@ fn card(r: &Row) -> rusqlite::Result<Card> {
         questions: r.get(10)?,
         open_questions: r.get(11)?,
         archived_at: r.get(12)?,
-        handed: r.get(13)?,
-        outside: r.get(14)?,
+        outside: r.get(13)?,
+        number: r.get(14)?,
+        created_at: r.get(15)?,
     })
 }
 
@@ -271,6 +272,13 @@ impl Store {
         load_task(&self.db, id)
     }
 
+    /// The task that a project calls by this number.
+    pub fn numbered(&self, project: i64, number: i64) -> Result<i64> {
+        let sql = "SELECT id FROM task WHERE project_id = ? AND number = ? AND deleted_at IS NULL";
+        let id = self.db.prepare_cached(sql)?.query_row([project, number], |r| r.get(0)).optional()?;
+        id.map_or_else(|| missing(number), Ok)
+    }
+
     /// Tasks whose text, notes or questions contain every word of `query`, newest first.
     pub fn search(&self, project: i64, query: &str) -> Result<Vec<Card>> {
         let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
@@ -292,29 +300,22 @@ impl Store {
         Ok(hits)
     }
 
-    /// Adds tasks to `Todo`, at the end and in their order. All of them or none.
+    /// Adds tasks to `Todo`, at the end and in their order, and returns their numbers. All of them
+    /// or none.
     pub fn add_tasks(&mut self, project: i64, tasks: &[NewTask]) -> Result<Vec<i64>> {
         let tx = self.write()?;
-        let mut ids = Vec::with_capacity(tasks.len());
+        let mut numbers = Vec::with_capacity(tasks.len());
         for task in tasks {
-            ids.push(insert_task(&tx, project, &clean_title(&task.title)?, task, true)?);
+            let id = insert_task(&tx, project, &clean_title(&task.title)?, task)?;
+            numbers.push(tx.query_row("SELECT number FROM task WHERE id = ?", [id], |r| r.get(0))?);
         }
         tx.commit()?;
-        Ok(ids)
+        Ok(numbers)
     }
 
     /// Adds an empty task for the owner to fill in.
     pub fn add_draft(&self, project: i64, area: &str) -> Result<i64> {
-        insert_task(&self.db, project, "", &NewTask { area: area.into(), ..NewTask::default() }, false)
-    }
-
-    /// Hands a task over to the agents, or takes it back as long as none has started it.
-    pub fn set_handed(&self, id: i64, handed: bool) -> Result<()> {
-        self.db.execute(
-            "UPDATE task SET handed = ? WHERE id = ? AND title <> '' AND status = 'todo'",
-            params![handed, id],
-        )?;
-        Ok(())
+        insert_task(&self.db, project, "", &NewTask { area: area.into(), ..NewTask::default() })
     }
 
     /// Removes a draft in which nothing was written. Any other task stays.
@@ -362,6 +363,13 @@ impl Store {
         Ok(tx.commit()?)
     }
 
+    /// Puts the cards of a column into this order. Those it does not name follow at the end.
+    pub fn arrange(&mut self, project: i64, status: Status, order: &[i64]) -> Result<()> {
+        let tx = self.write()?;
+        arrange(&tx, project, status, |id| order.iter().position(|other| *other == id))?;
+        Ok(tx.commit()?)
+    }
+
     /// Claims a task for the calling agent. Exactly one of several concurrent callers wins.
     ///
     /// `worktree` is a folder of the checkout the agent says it works in. Without it, `here`, the
@@ -370,21 +378,22 @@ impl Store {
     pub fn start(&mut self, id: i64, worktree: Option<&Path>, here: &Path) -> Result<Task> {
         let tx = self.write()?;
         let Task { card, project_id, .. } = load_task(&tx, id)?;
+        let number = card.number;
         if card.asks() {
-            return waits(id);
+            return waits(number);
         }
-        if card.with_owner() {
-            return rule(format!("#{id} is still with the owner, who has to hand it over first. Pick another task."));
+        if card.is_draft() {
+            return rule(format!("#{number} has no title yet: the owner is still writing it. Pick another task."));
         }
         match card.status {
             Status::Todo => place(&tx, id, Status::Doing, Spot::Natural)?,
             Status::Doing => {
                 return rule(format!(
-                    "#{id} is already in progress. Resuming it yourself? Read it with get_task. Otherwise pick another task."
+                    "#{number} is already in progress. Resuming it yourself? Read it with get_task. Otherwise pick another task."
                 ));
             }
             Status::Review | Status::Done => {
-                return rule(format!("#{id} is already finished. Only the owner can send it back."));
+                return rule(format!("#{number} is already finished. Only the owner can send it back."));
             }
         }
         let worktree = match worktree {
@@ -406,15 +415,16 @@ impl Store {
         }
         let tx = self.write()?;
         let card = load_task(&tx, id)?.card;
+        let number = card.number;
         if card.status == Status::Done {
-            return rule(format!("#{id} is already accepted by the owner. Add a new task for further changes."));
+            return rule(format!("#{number} is already accepted by the owner. Add a new task for further changes."));
         }
         if card.asks() {
-            return waits(id);
+            return waits(number);
         }
         if card.unsure {
             return rule(format!(
-                "The owner is not sure about #{id}, so it needs a proposal first: hand it over with ask_owner. \
+                "The owner is not sure about #{number}, so it needs a proposal first: hand it over with ask_owner. \
                  Only the owner can clear the mark, in the window."
             ));
         }
@@ -440,11 +450,12 @@ impl Store {
         }
         let tx = self.write()?;
         let task = load_task(&tx, id)?;
+        let number = task.card.number;
         if task.card.asks() {
-            return waits(id);
+            return waits(number);
         }
         if matches!(task.card.status, Status::Review | Status::Done) {
-            return rule(format!("#{id} is already finished. Ask in a note with add_note."));
+            return rule(format!("#{number} is already finished. Ask in a note with add_note."));
         }
         insert_note(&tx, task.project_id, Some(id), Author::Agent, proposal)?;
         for question in questions {
@@ -644,23 +655,23 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Replaces the digest of an area. `covers` are the finished tasks whose outcomes it
-    /// now contains; naming them keeps a task finished in the meantime from being lost.
+    /// Replaces the digest of an area. `covers` are the numbers of the finished tasks whose outcomes
+    /// it now contains; naming them keeps a task finished in the meantime from being lost.
     pub fn write_digest(&mut self, project: i64, area: &str, body: &str, covers: &[i64]) -> Result<()> {
         let area = area_name(area);
         if body.trim().is_empty() {
             return rule("A digest needs text.");
         }
         let tx = self.write()?;
-        for id in covers {
+        for number in covers {
             let covered = tx.execute(
-                "UPDATE task SET digested = 1 WHERE id = ? AND project_id = ? AND area = ? \
+                "UPDATE task SET digested = 1 WHERE number = ? AND project_id = ? AND area = ? \
                  AND (status = 'done' OR status = 'review' AND NOT EXISTS \
                  (SELECT 1 FROM question q WHERE q.task_id = task.id AND q.answer = '')) AND deleted_at IS NULL",
-                params![id, project, area],
+                params![number, project, area],
             )?;
             if covered == 0 {
-                return rule(format!("#{id} is not a finished task in area \"{area}\"."));
+                return rule(format!("#{number} is not a finished task in area \"{area}\"."));
             }
         }
         tx.execute(
@@ -695,14 +706,14 @@ fn set_deleted(db: &Connection, table: &str, id: i64, deleted: bool) -> Result<(
 }
 
 /// Adds a task to the end of `Todo`.
-fn insert_task(db: &Connection, project: i64, title: &str, task: &NewTask, handed: bool) -> Result<i64> {
+fn insert_task(db: &Connection, project: i64, title: &str, task: &NewTask) -> Result<i64> {
     let area = area_name(&task.area);
     remember_area(db, project, &area)?;
     db.execute(
-        "INSERT INTO task (project_id, title, body, area, priority, unsure, remember, handed, position) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, \
+        "INSERT INTO task (project_id, title, body, area, priority, unsure, remember, position) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, \
          (SELECT ifnull(max(position), 0) + 1 FROM task WHERE project_id = ?1 AND status = 'todo'))",
-        params![project, title, task.body.trim(), area, task.priority.number(), task.unsure, task.remember, handed],
+        params![project, title, task.body.trim(), area, task.priority.number(), task.unsure, task.remember],
     )?;
     Ok(db.last_insert_rowid())
 }
@@ -731,12 +742,12 @@ pub(crate) fn insert_note(db: &Connection, project: i64, task: Option<i64>, auth
     Ok(())
 }
 
-fn waits<T>(id: i64) -> Result<T> {
-    rule(format!("#{id} is waiting for the owner's answer. Pick another task until then."))
+fn waits<T>(number: i64) -> Result<T> {
+    rule(format!("#{number} is waiting for the owner's answer. Pick another task until then."))
 }
 
-fn missing<T>(id: i64) -> Result<T> {
-    rule(format!("There is no task #{id}."))
+fn missing<T>(number: i64) -> Result<T> {
+    rule(format!("There is no task #{number}."))
 }
 
 fn find_root(db: &Connection, root: &Path) -> Result<Option<Project>> {
@@ -812,12 +823,33 @@ pub(crate) fn place(tx: &Transaction, id: i64, status: Status, spot: Spot) -> Re
     tx.execute(
         "UPDATE task SET status = ?2, digested = iif(?3, 0, digested), \
          done_at = iif(?2 = 'done', iif(status = 'done', done_at, unixepoch()), NULL), \
-         archived_at = iif(?2 = 'done', archived_at, NULL), handed = ?4 WHERE id = ?1",
-        params![id, status.as_str(), reopened, task.card.handed_in(status)],
+         archived_at = iif(?2 = 'done', archived_at, NULL) WHERE id = ?1",
+        params![id, status.as_str(), reopened],
     )?;
     let mut renumber = tx.prepare_cached("UPDATE task SET position = ?2 WHERE id = ?1 AND position <> ?2")?;
     for (position, other) in column.iter().enumerate() {
         renumber.execute(params![other, position as i64 + 1])?;
+    }
+    Ok(())
+}
+
+/// Orders the cards of a column by the place each one is to have. Cards without one follow.
+pub(crate) fn arrange(
+    tx: &Transaction,
+    project: i64,
+    status: Status,
+    place_of: impl Fn(i64) -> Option<usize>,
+) -> Result<()> {
+    let mut column: Vec<i64> = tx
+        .prepare_cached(&format!(
+            "SELECT t.id FROM task t WHERE t.project_id = ? AND t.status = ? AND t.deleted_at IS NULL ORDER BY {ORDER}"
+        ))?
+        .query_map(params![project, status.as_str()], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    column.sort_by_cached_key(|id| place_of(*id).unwrap_or(usize::MAX));
+    let mut renumber = tx.prepare_cached("UPDATE task SET position = ?2 WHERE id = ?1 AND position <> ?2")?;
+    for (position, id) in column.iter().enumerate() {
+        renumber.execute(params![id, position as i64 + 1])?;
     }
     Ok(())
 }

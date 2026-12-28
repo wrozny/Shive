@@ -42,9 +42,9 @@ The project is the Git repository the agent works in. It appears on the board wi
 ## How it works
 
 1. Tell an agent the goal, for example with the `plan` prompt. It splits the goal into tasks.
-2. Look over the route. Reorder, say what is urgent and what can wait, correct, add notes such as *use the existing parser*. Mark what you are not sure about, and agents propose before they build. A task you add yourself stays with you until you press *Hand over to agent*.
+2. Look over the route. Reorder, say what is urgent and what can wait, correct, add notes such as *use the existing parser*. Mark what you are not sure about, and agents propose before they build. A task you add yourself is ready for agents as soon as it has a title.
 3. Agents take the most urgent task, among equal ones the upper one, treat it as a direction rather than a specification, and describe the outcome for whoever comes next. An open task shows in which worktree they work.
-4. A red triangle marks tasks with a question for you. Answer with one click or in your own words. Finished tasks wait in *To review*. Accept the result, or send it back, add notes and hand it over again. A yellow triangle marks what came back like this, until an agent takes it.
+4. A red triangle marks tasks with a question for you. Answer with one click or in your own words. Finished tasks wait in *To review*. Accept the result, or add notes and send it back. A yellow triangle marks what came back like this, until an agent takes it.
 5. From time to time run the `digest` prompt. Finished tasks fold into one short text per area.
 
 | Tool | Purpose |
@@ -60,9 +60,11 @@ The prompts `plan`, `next` and `digest` cover the recurring steps. The API is in
 
 ## Tasks in the project folder
 
-Everything stays in the one file of the board unless you turn on *Tasks in the project folder*, in the panel of the project or when you create one. Then Shive also writes tasks, notes and digests as Markdown to `.shive` in the project folder and keeps both sides the same. Commit the folder, let somebody work on it elsewhere, get it back, and the board shows what has changed. Another computer with Shive loads the project from it by itself.
+Everything stays in the one file of the board unless you turn on *Tasks in the project folder*, in *This project's settings* or when you create one. Then Shive also writes tasks, notes and digests as Markdown to `.shive` in the project folder and keeps both sides the same. Commit the folder, let somebody work on it elsewhere, get it back, and the board shows what has changed. Another computer with Shive loads the project from it by itself.
 
-An agent in the cloud needs neither the window nor the MCP server: `.shive/README.md` tells it how to take a task, hand it over, ask and add another one. Accepting stays with you: what a file calls done waits in *To review*.
+An agent in the cloud needs neither the window nor the MCP server. With the option on, Shive also adds a skill, `.claude/skills/shive/SKILL.md`, which Claude Code finds by itself; other agents find the same text in `.shive/README.md`. It tells how to take a task, hand it over, ask and add another one. Accepting stays with you: what a file calls done waits in *To review*.
+
+Commit `.claude/skills/shive` too, and check that your `.gitignore` does not leave it out. For a project that begins in the cloud, put [the skill](crates/shive-core/src/folder/SKILL.md) there yourself: it also tells how to begin a board, which Shive takes over when you open the folder.
 
 Everyone who gets the folder can read it, also in a public repository.
 

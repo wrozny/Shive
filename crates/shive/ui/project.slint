@@ -1,0 +1,76 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Label, Muted, Dot, Section } from "controls.slint";
+import { Dialog } from "dialog.slint";
+import { Field } from "field.slint";
+import { Markdown } from "markdown.slint";
+import { NoteList, NewNote } from "notes.slint";
+import { ShareOption } from "share.slint";
+import { State, Actions } from "state.slint";
+
+// Everything that belongs to the open project and not to one of its tasks: where its board is
+// kept, and what every agent is told.
+export component ProjectDialog inherits Dialog {
+    title: @tr("This project's settings");
+    card-width: 760px;
+    card-height: root.room - 48px;
+
+    ScrollView {
+        vertical-stretch: 1;
+        content-width: self.width;
+        content-height: content.preferred-height;
+        content := VerticalLayout {
+            width: parent.width;
+            // Room for the scroll bar.
+            padding-right: 14px;
+            alignment: start;
+            spacing: 18px;
+
+            VerticalLayout {
+                Label {
+                    text: State.project-name;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+                Muted {
+                    text: State.project-root;
+                    overflow: elide;
+                }
+                ShareOption {
+                    checked: State.project-shared;
+                    toggled => { Actions.share-project(!State.project-shared); }
+                }
+            }
+            Section {
+                title: @tr("Keep in mind, always");
+                NoteList { notes: State.project-notes; }
+                NewNote { placeholder: @tr("A rule every agent has to follow…"); }
+            }
+            Section {
+                title: @tr("Overview");
+                Field {
+                    label: @tr("Overview");
+                    placeholder: @tr("Agents describe the project here");
+                    multiline: true;
+                    formatted: true;
+                    key: State.project-id;
+                    value: State.overview;
+                    saved(_, text) => { Actions.edit-overview(text); }
+                }
+            }
+            for digest in State.digests: VerticalLayout {
+                spacing: 6px;
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    VerticalLayout {
+                        alignment: center;
+                        Dot { hue: digest.hue; }
+                    }
+                    Muted { text: digest.area; }
+                }
+                Markdown { text: digest.text; }
+            }
+        }
+    }
+}

@@ -301,14 +301,23 @@ msgstr "Priorytet: przy okazji"
 msgid "Says when, not where: the card stays in its place.\n\nUrgent – before everything else.\nNormal – an ordinary task.\nWhenever – small things such as visual bugs, once nothing more important is left.\n\nAgents take equal ones from top to bottom."
 msgstr "Mówi, kiedy zrobić zadanie. Karta zostaje na swoim miejscu.\n\nPilne – przed wszystkim innym.\nZwykłe – normalne zadanie.\nPrzy okazji – drobiazgi, na przykład błędy wizualne, gdy nie ma nic ważniejszego.\n\nRówne sobie zadania agenci biorą od góry do dołu."
 
-msgid "Hand over to agent"
-msgstr "Przekaż agentowi"
+msgid "Column menu: {}"
+msgstr "Menu kolumny: {}"
 
-msgid "Handed over to agent"
-msgstr "Przekazano agentowi"
+msgid "Sort"
+msgstr "Sortuj"
 
-msgid "Not handed over yet"
-msgstr "Jeszcze nie przekazane"
+msgid "Column sorted"
+msgstr "Posortowano kolumnę"
+
+msgid "Questions for you first, then what came back, then by priority and age."
+msgstr "Najpierw pytania do Ciebie, potem to, co wróciło, dalej według priorytetu i wieku."
+
+msgid "This project's settings"
+msgstr "Ustawienia tego projektu"
+
+msgid "Choose a task to see it here."
+msgstr "Wybierz zadanie, żeby zobaczyć je tutaj."
 
 msgid "An agent has already worked on this"
 msgstr "Agent już nad tym pracował"
@@ -424,8 +433,8 @@ msgstr "To miejsce należy do projektu {}. Wybierz inne, poza nim."
 msgid "Tasks in the project folder"
 msgstr "Zadania w folderze projektu"
 
-msgid "Shive also writes tasks and notes to the folder .shive, so they travel with the project. Everyone who gets the folder can read them, also in a public repository. An agent in the cloud only needs to be pointed to .shive."
-msgstr "Shive zapisuje zadania i notatki także w folderze .shive, więc wędrują razem z projektem. Przeczyta je każdy, kto dostanie ten folder, także w publicznym repozytorium. Agentowi w chmurze wystarczy wskazać .shive."
+msgid "Shive also writes tasks and notes to the folder .shive, so they travel with the project. Everyone who gets the folder can read them, also in a public repository. An agent in the cloud learns how to use them from a skill that Shive adds to .claude/skills."
+msgstr "Shive zapisuje zadania i notatki także w folderze .shive, więc wędrują razem z projektem. Przeczyta je każdy, kto dostanie ten folder, także w publicznym repozytorium. Agent w chmurze dowie się, jak z nich korzystać, ze skilla, który Shive dodaje do .claude/skills."
 
 msgid "Confirming deletes all data of this project in Shive. The folder on the disk stays as it is, with the tasks in .shive: opening it brings them back."
 msgstr "Potwierdzenie usuwa wszystkie dane tego projektu w Shive. Folder na dysku zostaje bez zmian, razem z zadaniami w .shive: po jego otwarciu wrócą."
