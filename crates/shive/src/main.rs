@@ -115,7 +115,9 @@ fn connect(app: &App) {
     actions.on_remove_area(|name| with_board(|b| b.remove_area(name.into())));
     actions.on_search(|query| with_board(|b| b.search(query.into())));
 
-    actions.on_add_task(|| with_board(Board::add_task));
+    // Slint reports the end of an edit only after the key that ended it. A title that is being typed
+    // has to be saved first, or its task would be discarded as an empty one.
+    actions.on_add_task(|| slint::Timer::single_shot(std::time::Duration::ZERO, || with_board(Board::add_task)));
     actions.on_open_task(|id| with_board(|b| b.open_task(id.into())));
     actions.on_move(|id, column| with_board(|b| b.move_task(id.into(), column as usize)));
     actions.on_drag_data(|id| DataTransfer::from(SharedString::from(id.to_string())));

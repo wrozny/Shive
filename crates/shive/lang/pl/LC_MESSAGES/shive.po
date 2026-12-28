@@ -307,6 +307,12 @@ msgstr "Menu kolumny: {}"
 msgid "Sort"
 msgstr "Sortuj"
 
+msgid "Add next task"
+msgstr "Dodaj następne zadanie"
+
+msgid "Next to review"
+msgstr "Następne do sprawdzenia"
+
 msgid "Column sorted"
 msgstr "Posortowano kolumnę"
 

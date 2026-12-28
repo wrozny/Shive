@@ -57,7 +57,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 - **No task selected** – the panel keeps its place and says *Choose a task to see it here.*
 - **Task panel** – area, number, large view, delete, close; title; *Accept* and *Send back* for finished tasks, *Archive* or *Bring back* for accepted ones; priority (*Urgent*, *Normal*, *Whenever*) and the marks *I'm not sure about this* and *Remember this*, each with an explanation; questions with their answers; outcome, *Worktree* and files written by the agent; description; notes. *Worktree* tells in which checkout an agent took the task up last: relative to the folder of the project, in full outside of it, or *Main project folder*. It appears as soon as the agent tells it, and is missing while Shive does not know.
 - **Formatted text** – headings, lists with bullets, numbers or boxes, 20 px per level, tables with a head, quotes with a line on the left, blocks of code on a surface of their own, code within a line in bold, links. A table is as wide as its content asks for and scrolls sideways when even its longest words do not fit. Every block can be selected on its own; the button beside *Outcome* copies all of it as the agent wrote it. Descriptions, notes and the overview show their source as soon as they are clicked or reached with Tab, with the cursor at the end of the paragraph that was clicked, and are formatted again after the edit.
-- **Large view** – the task of the panel in a dialog. In the head, which does not scroll: area, number, *Accept*, *Send back*, *Archive*, *Bring back*, delete, close; title; priority and marks. Below it two columns that scroll on their own: outcome, worktree, files and description on the left, questions and notes on the right. It stays open after a decision and closes when the task leaves the panel.
+- **Large view** – the task of the panel in a dialog. In the head, which does not scroll: area, number, *Accept*, *Send back*, *Archive*, *Bring back*, delete, close; title; priority and marks. Below it two columns that scroll on their own: outcome, worktree, files and description on the left, questions and notes on the right. *Accept* and *Send back* of a task in *To review* open the topmost one left there, and the last one closes the dialog. A task whose questions were just answered stays, so that the answers can be corrected, and offers *Next to review*. A task in *To do* offers *Add next task*. The dialog also closes when its task leaves the panel.
 - **Draft** – a task without a title: *Untitled* in muted text. Without any text it disappears when it is left.
 - **Note** – a field that shows its frame when pointed at; *Agent* above a note written by one. The six dots on the right are its handle, the × deletes it.
 - **Waiting for an answer** – the notes with the proposal move above the questions, *Accept* and *Send back* are gone. The last answer sends the task to the top of *To do*, where the answers can still be changed. Once an agent works on it they are plain text.
@@ -85,6 +85,8 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 | Find | `Ctrl+F`, area chips |
 | Close the task | `Esc` or × |
 | Read a task in the large view | The two arrows at the top of the panel; `Esc` leads back to the panel |
+| Add several tasks in a row | Large view of a task in *To do* → *Add next task* or `Ctrl+N`; the cursor is in the title |
+| Review several tasks in a row | Large view of a task in *To review* → *Accept* or *Send back*; the next one opens by itself |
 | Copy an outcome | The button beside *Outcome*; a part of it by selecting and `Ctrl+C` |
 | Edit a note | Click its text |
 | Move a note | Drag its handle, or click it for *Move up* and *Move down* |
@@ -120,6 +122,7 @@ An area takes one of twelve hues, derived from its name. If an alphabetically ea
 | New task / Untitled | Nowe zadanie / Bez tytułu |
 | Archive / Archive all / Archived tasks / Bring back | Archiwizuj / Archiwizuj wszystko / Archiwum zadań / Przywróć na tablicę |
 | Open large view | Otwórz duży widok |
+| Add next task / Next to review | Dodaj następne zadanie / Następne do sprawdzenia |
 | Outcome / Copy outcome | Wynik / Kopiuj wynik |
 | Worktree / Main project folder | Worktree / Główny katalog projektu |
 | Keep in mind, always | Zasady dla agentów |
