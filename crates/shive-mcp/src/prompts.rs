@@ -32,7 +32,7 @@ pub fn render(name: &str, arguments: &Value) -> Option<String> {
              1. Call `brief` and treat the owner notes as binding.\n\
              2. Look into the code only for what `brief` does not explain.\n\
              3. Split the goal into small tasks that can each be finished and checked on their own, in working order.\n\
-             4. Describe in each task why it is needed, what the owner can do afterwards, where in the project, and how to tell it is done. Reuse existing areas.\n\
+             4. Describe in each task why it is needed, what the owner can do afterwards, where in the project, and how to tell it is done, in two to five short sentences or points. Reuse existing areas.\n\
              5. Check the route as a whole: after every task the app has to be usable, and nothing may be missing between them.\n\
              6. Add all of them with one `add_tasks` call. Mark with `unsure` what I have to decide first. Do not start working on them.\n\n\
              Finish with a short list of the tasks and the decisions I should confirm.",

@@ -1,12 +1,8 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
-import { Label, Muted, Dot, IconButton, Section } from "controls.slint";
-import { Field } from "field.slint";
-import { Markdown } from "markdown.slint";
-import { NoteList, NewNote } from "notes.slint";
-import { ShareOption } from "share.slint";
+import { Muted, IconButton } from "controls.slint";
 import { State, Actions } from "state.slint";
-import { TaskArea, TaskTitle, DeleteTask, Decision, HandOver, TaskPriority, UnsureMark, RememberMark, TaskQuestions, TaskOutcome, TaskDescription, TaskNotes } from "task.slint";
+import { TaskArea, TaskTitle, DeleteTask, Decision, TaskPriority, UnsureMark, RememberMark, TaskQuestions, TaskOutcome, TaskDescription, TaskNotes } from "task.slint";
 
 component TaskPanel inherits VerticalLayout {
     callback enlarge();
@@ -19,7 +15,7 @@ component TaskPanel inherits VerticalLayout {
         padding-left: -8px;
         TaskArea { }
         Rectangle { horizontal-stretch: 1; }
-        Muted { text: "#" + State.task-id; }
+        Muted { text: "#" + State.task-number; }
         VerticalLayout {
             alignment: center;
             IconButton {
@@ -59,55 +55,10 @@ component TaskPanel inherits VerticalLayout {
     }
 }
 
-component ProjectPanel inherits VerticalLayout {
-    spacing: 18px;
-
-    VerticalLayout {
-        Label {
-            text: State.project-name;
-            font-size: Theme.title;
-            font-weight: 600;
-            overflow: elide;
-        }
-        Muted {
-            text: State.project-root;
-            overflow: elide;
-        }
-        ShareOption {
-            checked: State.project-shared;
-            toggled => { Actions.share-project(!State.project-shared); }
-        }
-    }
-    Section {
-        title: @tr("Keep in mind, always");
-        NoteList { notes: State.project-notes; }
-        NewNote { placeholder: @tr("A rule every agent has to follow…"); }
-    }
-    Section {
-        title: @tr("Overview");
-        Field {
-            label: @tr("Overview");
-            placeholder: @tr("Agents describe the project here");
-            multiline: true;
-            formatted: true;
-            key: State.project-id;
-            value: State.overview;
-            saved(_, text) => { Actions.edit-overview(text); }
-        }
-    }
-    for digest in State.digests: VerticalLayout {
-        spacing: 6px;
-        HorizontalLayout {
-            spacing: 6px;
-            alignment: start;
-            VerticalLayout {
-                alignment: center;
-                Dot { hue: digest.hue; }
-            }
-            Muted { text: digest.area; }
-        }
-        Markdown { text: digest.text; }
-    }
+// Keeps its place, so that the board does not move whenever a task is opened or closed.
+component NoTask inherits Muted {
+    text: @tr("Choose a task to see it here.");
+    horizontal-alignment: center;
 }
 
 export component Panel inherits Rectangle {
@@ -129,21 +80,11 @@ export component Panel inherits Rectangle {
             width: parent.width;
             padding: 16px;
             padding-right: 20px;
-            // The end of the text can be scrolled out from under the button.
-            padding-bottom: State.task-ready ? 64px : 16px;
             alignment: start;
             if State.task-id != 0: TaskPanel {
                 enlarge => { root.enlarge(); }
             }
-            if State.task-id == 0: ProjectPanel { }
         }
     }
-    if State.task-ready: HandOver {
-        width: self.preferred-width;
-        x: parent.width - self.width - 20px;
-        y: parent.height - self.height - 16px;
-        drop-shadow-blur: 16px;
-        drop-shadow-offset-y: 4px;
-        drop-shadow-color: Theme.shadow;
-    }
+    if State.task-id == 0: NoTask { }
 }

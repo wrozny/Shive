@@ -1,5 +1,7 @@
 # The owner hands a task over when it is ready
 
+> Superseded by the change `no-hand-over`: a task with a title is ready for agents at once.
+
 ## Why
 
 - An agent can take a task while the owner is still describing it: a new one as soon as it has a title, a returned one before the first correction is written.

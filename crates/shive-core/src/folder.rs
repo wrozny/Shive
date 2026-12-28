@@ -7,7 +7,7 @@
 mod text;
 
 use crate::place::is_file_name;
-use crate::store::{Store, area_name, area_names, insert_note, place, remember_area};
+use crate::store::{Store, area_name, area_names, arrange, insert_note, place, remember_area};
 use crate::{Author, Error, FolderProblem, Priority, Result, Spot, Status};
 use rusqlite::{OptionalExtension, Transaction, params};
 use std::collections::BTreeMap;
@@ -19,9 +19,13 @@ use text::{DigestText, Entry, NoteText, ProjectText, QuestionText, TaskText, pla
 /// Not `.shive` alone: in the home folder of the owner that is where the board itself lies.
 const PROJECT: &str = "project.md";
 
-/// Tells agents that have only the files how to work with them. Shive keeps it up to date.
+/// Tell agents that have only the files how to work with them. The skill is found by Claude Code by
+/// itself, the other one by whoever looks into the folder. Shive keeps both up to date.
+const SKILL: &str = "../.claude/skills/shive/SKILL.md";
 const README: &str = "README.md";
-const GUIDE: &str = include_str!("folder/README.md");
+const GUIDE: &str = include_str!("folder/SKILL.md");
+/// Where the guide begins, below what only a skill needs. Files without it are somebody else's.
+const GUIDE_TITLE: &str = "# Tasks of this project";
 
 /// Git and archives write one file after the other. A missing file means something only when
 /// nothing has come or gone for this long.
@@ -126,14 +130,17 @@ impl Store {
         self.seen.remove(&project);
         let tx = self.write()?;
         let root: String = tx.query_row("SELECT root FROM project WHERE id = ?", [project], |r| r.get(0))?;
-        let dir = Path::new(&root).join(".shive");
+        let root = Path::new(&root);
+        let dir = root.join(".shive");
         for (path, row) in rows(&tx, project)? {
             let file = dir.join(path);
             if row.present && fs::read_to_string(&file).is_ok_and(|text| text == row.base) {
                 let _ = fs::remove_file(file);
             }
         }
-        for folder in [dir.join("tasks"), dir.join("areas"), dir] {
+        let skill = root.join(".claude").join("skills").join("shive");
+        let skills = skill.ancestors().take(3).map(Path::to_path_buf);
+        for folder in [dir.join("tasks"), dir.join("areas"), dir].into_iter().chain(skills) {
             // Refused as long as something of somebody else is in it.
             let _ = fs::remove_dir(folder);
         }
@@ -226,7 +233,7 @@ impl Run<'_> {
             }
         }
         let gone =
-            self.rows.iter().any(|(path, row)| row.present && path != README && !self.listing.contains_key(path));
+            self.rows.iter().any(|(path, row)| row.present && !is_guide(path) && !self.listing.contains_key(path));
         let coming = self.contents().iter().any(|entry| !self.listing.contains_key(&entry.path));
         Ok(!(gone || coming) || settled(&self.dir))
     }
@@ -265,6 +272,9 @@ impl Run<'_> {
         let order = self.contents();
         let place_of = |path: &String| order.iter().position(|e| e.path == *path).unwrap_or(usize::MAX);
         let mut paths = self.news("tasks/");
+        // A task without a number must not take the one of a file.
+        let highest = self.listing.keys().filter_map(|path| number_of(path)).max().unwrap_or(0);
+        self.tx.execute("UPDATE project SET numbers = max(numbers, ?) WHERE id = ?", [highest, self.project])?;
         paths.sort_by_key(place_of);
         for path in paths {
             let text = self.texts[&path].clone();
@@ -316,7 +326,7 @@ impl Run<'_> {
         if name.splitn(2, '-').all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit())) {
             return path;
         }
-        let new = self.free("tasks", &id.to_string());
+        let Some(new) = self.number(id).map(|number| self.free("tasks", &number.to_string())) else { return path };
         if fs::rename(self.dir.join(&path), self.dir.join(&new)).is_err() {
             return path;
         }
@@ -327,19 +337,18 @@ impl Run<'_> {
         new
     }
 
-    /// A task gets the number of its file unless another one has it already.
+    /// A task gets the number of its file unless another one of the project has it already.
     fn add_task(&self, path: &str) -> Result<i64> {
-        let name = path.trim_start_matches("tasks/").trim_end_matches(".md");
-        let number = name.parse::<i64>().ok().filter(|n| (1..1_000_000).contains(n));
         self.tx.execute(
-            "INSERT INTO task (id, project_id, title, area) \
-             VALUES ((SELECT ?1 WHERE NOT EXISTS (SELECT 1 FROM task WHERE id = ?1)), ?2, '', '')",
-            params![number, self.project],
+            "INSERT INTO task (project_id, number, title, area) \
+             VALUES (?1, (SELECT ?2 WHERE NOT EXISTS (SELECT 1 FROM task WHERE project_id = ?1 AND number = ?2)), '', '')",
+            params![self.project, number_of(path)],
         )?;
-        let id = self.tx.last_insert_rowid();
-        // New tasks of this board must not take the name of a file.
-        self.tx.execute("UPDATE sqlite_sequence SET seq = max(seq, ?) WHERE name = 'task'", [number.unwrap_or(0)])?;
-        Ok(id)
+        Ok(self.tx.last_insert_rowid())
+    }
+
+    fn number(&self, id: i64) -> Option<i64> {
+        self.tx.query_row("SELECT number FROM task WHERE id = ?", [id], |r| r.get(0)).ok()
     }
 
     fn store_task(&self, id: i64, before: Option<&TaskText>, task: &TaskText) -> Result<()> {
@@ -347,16 +356,15 @@ impl Run<'_> {
             place(&self.tx, id, task.status, Spot::Natural)?;
         }
         self.tx.execute(
-            "UPDATE task SET title = ?2, area = ?3, priority = ?4, handed = ?5, unsure = ?6, remember = ?7, \
-             digested = ?8, body = ?9, summary = ?10, files = ?11, \
-             done_at = iif(status = 'done', coalesce(unixepoch(?12), done_at, unixepoch()), NULL), \
-             archived_at = iif(status = 'done', unixepoch(?13), NULL) WHERE id = ?1",
+            "UPDATE task SET title = ?2, area = ?3, priority = ?4, unsure = ?5, remember = ?6, \
+             digested = ?7, body = ?8, summary = ?9, files = ?10, \
+             done_at = iif(status = 'done', coalesce(unixepoch(?11), done_at, unixepoch()), NULL), \
+             archived_at = iif(status = 'done', unixepoch(?12), NULL) WHERE id = ?1",
             params![
                 id,
                 task.title,
                 task.area,
                 task.priority.number(),
-                !task.draft,
                 task.unsure,
                 task.remember,
                 task.digested,
@@ -512,20 +520,10 @@ impl Run<'_> {
     fn sort_tasks(&self, order: &[String]) -> Result<()> {
         let place_of = |id: i64| {
             let path = self.rows.iter().find(|(_, row)| row.task == Some(id)).map(|(path, _)| path);
-            order.iter().position(|other| Some(other) == path).unwrap_or(usize::MAX)
+            order.iter().position(|other| Some(other) == path)
         };
         for status in Status::ALL {
-            let mut ids: Vec<i64> = self
-                .tx
-                .prepare_cached(
-                    "SELECT id FROM task WHERE project_id = ? AND status = ? AND deleted_at IS NULL ORDER BY position, id",
-                )?
-                .query_map(params![self.project, status.as_str()], |r| r.get(0))?
-                .collect::<rusqlite::Result<_>>()?;
-            ids.sort_by_cached_key(|id| place_of(*id));
-            for (position, id) in ids.iter().enumerate() {
-                self.tx.execute("UPDATE task SET position = ? WHERE id = ?", params![position as i64 + 1, id])?;
-            }
+            arrange(&self.tx, self.project, status, place_of)?;
         }
         Ok(())
     }
@@ -563,7 +561,8 @@ impl Run<'_> {
         let paths: BTreeMap<i64, String> =
             self.rows.iter().filter_map(|(path, row)| Some((row.task?, path.clone()))).collect();
         for (id, task) in &tasks {
-            let path = paths.get(id).cloned().unwrap_or_else(|| self.free("tasks", &id.to_string()));
+            let named = || self.free("tasks", &self.number(*id).unwrap_or(*id).to_string());
+            let path = paths.get(id).cloned().unwrap_or_else(named);
             let (old, unknown) = TaskText::read(self.old(&path));
             if self.texts.contains_key(&path) && old == *task {
                 continue;
@@ -586,7 +585,7 @@ impl Run<'_> {
                 return Ok(Some(reason));
             }
         }
-        let left: Vec<String> = self.texts.keys().filter(|path| *path != PROJECT && *path != README).cloned().collect();
+        let left: Vec<String> = self.texts.keys().filter(|path| *path != PROJECT && !is_guide(path)).cloned().collect();
         for path in left {
             let wanted = match self.rows.get(&path) {
                 Some(Row { task: Some(id), .. }) => tasks.contains_key(id),
@@ -602,13 +601,16 @@ impl Run<'_> {
             }
             self.listing.remove(&path);
         }
-        match self.texts.get(README) {
-            Some(old) if plain(old) == plain(GUIDE) => self.agree(README, None, &old.clone())?,
-            // Somebody else wrote it.
-            Some(old) if old.lines().next() != GUIDE.lines().next() => {}
-            _ => {
-                if let Some(reason) = self.write(README, None, &format!("{}\n", plain(GUIDE)))? {
-                    return Ok(Some(reason));
+        let guide = plain(GUIDE);
+        let readme = &guide[guide.find(GUIDE_TITLE).expect("the guide has its title")..];
+        for (path, text) in [(README, readme), (SKILL, &guide)] {
+            match self.texts.get(path) {
+                Some(old) if plain(old) == text => self.agree(path, None, &old.clone())?,
+                Some(old) if !old.contains(GUIDE_TITLE) => {}
+                _ => {
+                    if let Some(reason) = self.write(path, None, &format!("{text}\n"))? {
+                        return Ok(Some(reason));
+                    }
                 }
             }
         }
@@ -788,7 +790,6 @@ fn merge(base: Option<&TaskText>, file: &TaskText, board: &TaskText) -> (TaskTex
     let merged = TaskText {
         title,
         status: field!(status),
-        draft: field!(draft),
         area: field!(area),
         priority: field!(priority),
         unsure: field!(unsure),
@@ -845,7 +846,7 @@ fn tasks(tx: &Transaction, project: i64) -> Result<BTreeMap<i64, TaskText>> {
 fn tasks_where(tx: &Transaction, project: i64, only: Option<i64>) -> Result<BTreeMap<i64, TaskText>> {
     let mut tasks = BTreeMap::new();
     let mut query = tx.prepare_cached(
-        "SELECT id, title, status, handed, area, priority, unsure, remember, digested, \
+        "SELECT id, title, status, area, priority, unsure, remember, digested, \
          ifnull(strftime('%Y-%m-%dT%H:%M:%SZ', done_at, 'unixepoch'), ''), \
          ifnull(strftime('%Y-%m-%dT%H:%M:%SZ', archived_at, 'unixepoch'), ''), body, summary, files \
          FROM task WHERE project_id = ?1 AND deleted_at IS NULL AND id = ifnull(?2, id)",
@@ -857,17 +858,16 @@ fn tasks_where(tx: &Transaction, project: i64, only: Option<i64>) -> Result<BTre
         let task = TaskText {
             title: plain(&r.get::<_, String>(1)?),
             status,
-            draft: status == Status::Todo && !r.get::<_, bool>(3)?,
-            area: r.get(4)?,
-            priority: Priority::from_number(r.get(5)?),
-            unsure: r.get(6)?,
-            remember: r.get(7)?,
-            digested: r.get(8)?,
-            done: if done { r.get(9)? } else { String::new() },
-            archived: if done { r.get(10)? } else { String::new() },
-            body: plain(&r.get::<_, String>(11)?),
-            summary: plain(&r.get::<_, String>(12)?),
-            files: plain(&r.get::<_, String>(13)?),
+            area: r.get(3)?,
+            priority: Priority::from_number(r.get(4)?),
+            unsure: r.get(5)?,
+            remember: r.get(6)?,
+            digested: r.get(7)?,
+            done: if done { r.get(8)? } else { String::new() },
+            archived: if done { r.get(9)? } else { String::new() },
+            body: plain(&r.get::<_, String>(10)?),
+            summary: plain(&r.get::<_, String>(11)?),
+            files: plain(&r.get::<_, String>(12)?),
             questions: Vec::new(),
             notes: Vec::new(),
         };
@@ -916,6 +916,16 @@ fn rows(tx: &Transaction, project: i64) -> Result<BTreeMap<String, Row>> {
 
 // The files
 
+fn is_guide(path: &str) -> bool {
+    path == README || path == SKILL
+}
+
+/// The number that the name of a file gives to a task.
+fn number_of(path: &str) -> Option<i64> {
+    let name = path.strip_prefix("tasks/")?.trim_end_matches(".md");
+    name.parse().ok().filter(|number| (1..1_000_000).contains(number))
+}
+
 /// Without a heading the area is the name of the file.
 fn digest(path: &str, text: &str) -> DigestText {
     let mut digest = DigestText::read(text);
@@ -927,7 +937,7 @@ fn digest(path: &str, text: &str) -> DigestText {
 
 fn list(dir: &Path) -> io::Result<Listing> {
     let mut listing = Listing::new();
-    for name in [PROJECT, README] {
+    for name in [PROJECT, README, SKILL] {
         match fs::metadata(dir.join(name)) {
             Ok(file) => drop(listing.insert(name.into(), stamp(&file)?)),
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}

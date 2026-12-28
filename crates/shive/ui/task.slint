@@ -129,13 +129,6 @@ export component Decision inherits HorizontalLayout {
     }
 }
 
-// Belongs on the screen while `State.task-ready`.
-export component HandOver inherits TextButton {
-    label: @tr("Hand over to agent");
-    main: true;
-    clicked => { Actions.hand-over(State.task-id); }
-}
-
 component Option inherits Pressable {
     base: Theme.card;
     outline: Theme.border;

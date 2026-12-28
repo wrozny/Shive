@@ -20,8 +20,8 @@ it replaces reading old tasks and most of the code. Then start_task, do the work
 orders take the first task under Next. Notes and answers of the `owner` are binding. Only the owner accepts tasks.
 
 A task is a direction, not a specification. You are responsible for a result that is good to use:
-- See the task within the whole app: what comes before and after it, and what happens with nothing, with too much \
-and on errors. Fill such gaps yourself, in the spirit of the task.
+- See the task within the whole app: what comes before and after it, with nothing, with too much and on errors. \
+Fill such gaps yourself.
 - If the literal wording would make the app worse, serve its purpose instead and say so in the summary. Keep what works.
 - Neighbouring work goes on the board with add_tasks, not into this task.
 - If the direction itself is open, or a wrong guess would be costly, propose a solution with ask_owner.
@@ -34,8 +34,10 @@ Update it when that picture changes.
 - Summary of a task: for an agent that will not read your diff.
 - A fix or chore that teaches the next agent nothing needs none of this: one line and `routine`.
 
-All these texts are Markdown. Begin a summary and a digest with a plain sentence, because lists show only the first \
-line. Then use headings and lists where they help to read, and a table to compare. What fits into one sentence stays one.
+The owner reads all of it, so write short: descriptions, notes, proposals and summaries have two to five short \
+sentences or points. Drop introductions, repetition and the obvious, never the why, what, where or a pitfall.
+
+These texts are Markdown. Begin a summary and a digest with a plain sentence: lists show only the first line.
 
 Write tasks, notes, summaries and digests in the language the owner speaks with you, whatever the repository uses; \
 without a conversation match the existing tasks.";

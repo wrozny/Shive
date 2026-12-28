@@ -10,7 +10,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 ![Deleting a project](images/delete-project-light.png)
 ![Archived tasks](images/archive-light.png)
 ![Questions of an agent](images/questions-light.png)
-![A task that is not handed over yet](images/hand-over-light.png)
+![Settings of a project](images/project-settings-light.png)
 ![A task in the large view](images/large-view-light.png)
 ![A formatted outcome](images/outcome-light.png)
 
@@ -23,13 +23,14 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 | Top bar, 52 px | `topbar.slint` | Logo, project menu, area chips with the number of open tasks, *+* for a new area, a list of all areas when they do not fit, search, window buttons |
 | Start screen | `start.slint` | Takes the place of board and panel while no project is open |
 | Board | `board.slint` | Columns *To do*, *In progress*, *To review*, *Done*; the button *New task* above the first |
-| Panel, 380 px | `panel.slint` | The selected task or the project |
+| Panel, 380 px | `panel.slint` | The selected task, or a line that says how to see one |
 | Large view | `task-dialog.slint` | Dialog with the selected task, 32 px from the sides of the window, at most 1200 px wide |
 | Parts of a task | `task.slint` | Everything the panel and the large view show of a task |
 | Formatted texts | `markdown.slint` | Outcome, digests, questions, descriptions, notes and overview as Markdown, in blocks prepared by `markdown.rs` |
-| Toasts | `toasts.slint` | Bottom right corner, above *Hand over to agent* and in front of dialogs |
+| Toasts | `toasts.slint` | Bottom right corner, in front of dialogs |
 | Menus | `menu.slint` | 260 px wide, moved to stay inside the window, scrolling when taller than it |
 | Dialogs | `dialog.slint` | Card above everything below the top bar, which is dimmed |
+| Settings of the project | `project.slint` | Dialog of 760 px, nearly as high as the window |
 | Settings | `settings.slint` | Dialog of 760 × 480 px, tabs on the left, one row per setting |
 | Check mark, explanation | `controls.slint` | `Check`, and `InfoButton` with a text of 260 px |
 | Drop-down list | `select.slint` | Field with the current option, opens a menu of its width |
@@ -44,33 +45,32 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 
 - **Start** – pulsing placeholder cards until the board is read, usually for less than a frame.
 - **Start screen** – logo, *Open project…*, *Create project…*, *Copy agent command*, the recent projects with their folders, and *Settings*. The first project an agent adds opens by itself; later ones only join the list.
-- **Project menu** – *Open project…*, *Create project…*, *Recent projects*, *Close project*, *Archived tasks*, *Copy agent command*, *Settings*.
+- **Project menu** – *Open project…*, *Create project…*, *Recent projects*, *Close project*, *Archived tasks*, *Copy agent command*, *This project's settings*, *Settings*.
 - **Recent projects** – list beside the project menu: the ten projects used last, and *More projects…* when there are more, which opens the list of all of them as a dialog. Opens by pointing or clicking.
 - **Create project** – dialog with the cursor in *Name*, the *Place* with *Change…*, the folder that will be made, *Tasks in the project folder*, *Cancel* and *Create*. The place is the folder in which the last project lies, or *Documents*. The dialog closes when the project is open; a refusal is a toast, and what was typed stays.
 - **Settings** – dialog with two tabs. *Personalization*: language, theme (*Same as Windows*, *Light*, *Dark*) and text size (*Small*, *Normal*, *Large*, *Very large*: 90, 100, 115 and 130 % of the whole interface). *Danger*, in red: all projects, also those taken off the lists, each with *Delete…*.
 - **Delete this project?** – dialog above the settings: what is deleted and what stays, the project with its folder and number of tasks, *Cancel* and *Confirm*, which counts down five seconds first.
 - **Archived tasks** – dialog with the archived tasks of the project, the latest first. A click opens one in the panel, the arrow brings it back.
 - **Card menu** – *Move to* with the four columns, *Priority*, *Area* with all areas, *Archive* and *Archive all* in *Done*, *Delete task*.
-- **Menu of Done** – *Archive all*, on a right-click beside the cards while there are some.
-- **Project panel** – name and folder, standing notes for agents, overview, one digest per area.
+- **Column menu** – *Sort*, and in *Done* also *Archive all*. A click on the name of a column opens it, as long as the column has cards.
+- **This project's settings** – dialog with the name and the folder, *Tasks in the project folder*, standing notes for agents, the overview and one digest per area.
+- **No task selected** – the panel keeps its place and says *Choose a task to see it here.*
 - **Task panel** – area, number, large view, delete, close; title; *Accept* and *Send back* for finished tasks, *Archive* or *Bring back* for accepted ones; priority (*Urgent*, *Normal*, *Whenever*) and the marks *I'm not sure about this* and *Remember this*, each with an explanation; questions with their answers; outcome, *Worktree* and files written by the agent; description; notes. *Worktree* tells in which checkout an agent took the task up last: relative to the folder of the project, in full outside of it, or *Main project folder*. It appears as soon as the agent tells it, and is missing while Shive does not know.
 - **Formatted text** – headings, lists with bullets, numbers or boxes, 20 px per level, tables with a head, quotes with a line on the left, blocks of code on a surface of their own, code within a line in bold, links. A table is as wide as its content asks for and scrolls sideways when even its longest words do not fit. Every block can be selected on its own; the button beside *Outcome* copies all of it as the agent wrote it. Descriptions, notes and the overview show their source as soon as they are clicked or reached with Tab, with the cursor at the end of the paragraph that was clicked, and are formatted again after the edit.
-- **Large view** – the task of the panel in a dialog. In the head, which does not scroll: area, number, *Accept*, *Send back*, *Archive*, *Bring back* or *Hand over to agent*, delete, close; title; priority and marks. Below it two columns that scroll on their own: outcome, worktree, files and description on the left, questions and notes on the right. It stays open after a decision and closes when the task leaves the panel.
-- **With the owner** – a new task, and one that comes back to *To do* from *To review* or *Done*. Agents do not see it. *Hand over to agent* floats in the bottom right corner of the panel once the task has a title and no open question; toasts stay above it.
+- **Large view** – the task of the panel in a dialog. In the head, which does not scroll: area, number, *Accept*, *Send back*, *Archive*, *Bring back*, delete, close; title; priority and marks. Below it two columns that scroll on their own: outcome, worktree, files and description on the left, questions and notes on the right. It stays open after a decision and closes when the task leaves the panel.
 - **Draft** – a task without a title: *Untitled* in muted text. Without any text it disappears when it is left.
 - **Note** – a field that shows its frame when pointed at; *Agent* above a note written by one. The six dots on the right are its handle, the × deletes it.
 - **Waiting for an answer** – the notes with the proposal move above the questions, *Accept* and *Send back* are gone. The last answer sends the task to the top of *To do*, where the answers can still be changed. Once an agent works on it they are plain text.
-- **Card** – title in at most two lines, area with its dot, double arrow up for urgent and arrow down for whenever, red triangle while a question is open, pencil while it is not handed over, yellow triangle from the moment it is sent back or answered until an agent starts it, number of notes, task number. A blue dot in the upper right corner marks what the files of `.shive` have changed, until the task is opened.
+- **Card** – title in at most two lines, area with its dot, double arrow up for urgent and arrow down for whenever, red triangle while a question is open, yellow triangle from the moment it is sent back or answered until an agent starts it, number of notes, task number. A blue dot in the upper right corner marks what the files of `.shive` have changed, until the task is opened.
 
 ## Actions
 
 | Action | How |
 | --- | --- |
 | Add a task | *New task* above *To do*, or `Ctrl+N`. An empty task opens in the panel with the cursor in the title; Enter saves it. It joins the selected area |
-| Hand a task over | *Hand over to agent* in the panel; *Undo* in the toast until an agent has started it |
 | Open or change the project | Project menu → *Open project…* or *Recent projects*, or the list on the start screen |
 | Create a project | Project menu or start screen → *Create project…*, a name, Enter. Shive makes an empty folder; one that exists is opened as it is |
-| Keep the tasks in the project folder | *Tasks in the project folder* below the path in the project panel, or in *Create project*. Off by default. A folder that brings `.shive` along turns it on. Turning it off removes the files; *Undo* in the toast. A toast tells when the folder disappears, cannot be written, or has a file with a Git conflict or without text. One more tells how many tasks the files have changed since the last time: to review, new, changed |
+| Keep the tasks in the project folder | *Tasks in the project folder* in *This project's settings*, or in *Create project*. Off by default. A folder that brings `.shive` along turns it on. Turning it off removes the files; *Undo* in the toast. A toast tells when the folder disappears, cannot be written, or has a file with a Git conflict or without text. One more tells how many tasks the files have changed since the last time: to review, new, changed |
 | Close the project | Project menu → *Close project*. The next start shows the start screen as well |
 | Move or reorder | Drag, or right-click → a column |
 | Change the priority | Panel, or right-click → *Priority*. The card stays in its place |
@@ -89,7 +89,8 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 | Edit a note | Click its text |
 | Move a note | Drag its handle, or click it for *Move up* and *Move down* |
 | Archive a task | Panel or right-click in *Done*; *Undo* in the toast. Happens by itself after 24 hours in *Done* |
-| Archive everything in *Done* | Right-click on the column or on one of its cards → *Archive all*. Takes what is shown, so an area or a search narrows it down; one *Undo* in the toast brings all of it back |
+| Sort a column | Click its name → *Sort*: tasks with a question first, then those that came back, then urgent before normal before whenever, and equal ones by age. Takes the whole column, also what a filter hides. Happens once; afterwards cards move by hand again. *Undo* in the toast |
+| Archive everything in *Done* | Click *Done* → *Archive all*, or right-click one of its cards. Takes what is shown, so an area or a search narrows it down; one *Undo* in the toast brings all of it back |
 | Look into the archive | Project menu → *Archived tasks* |
 | Delete | Right-click or panel; *Undo* in the toast. Removed for good after a week |
 | Take a project off the lists | × beside it, wherever projects are listed; *Undo* in the toast. Its tasks stay, and opening its folder brings it back |
@@ -100,7 +101,9 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 | Close a dialog | `Esc`, ×, or a click beside it |
 | Connect an agent | *Copy agent command* in the project menu or on the start screen |
 
-*To do* is ordered by hand. A new task goes to its end, one that comes back to its top. Agents take the most urgent task first and among equal ones the upper one. *Done* is ordered by itself, newest first.
+A task is ready for agents as soon as it has a title. Every project numbers its tasks from #1.
+
+*To do* is ordered by hand and on demand by *Sort*. A new task goes to its end, one that comes back to its top. Agents take the most urgent task first and among equal ones the upper one. *Done* is ordered by itself, newest first.
 
 ## Tokens
 
@@ -126,7 +129,9 @@ An area takes one of twelve hues, derived from its name. If an alphabetically ea
 | I'm not sure about this / Remember this | Mam wątpliwości / Zapamiętaj to |
 | Questions for you / Your own answer | Pytania do Ciebie / Własna odpowiedź |
 | Waiting for your answer | Czeka na Twoją odpowiedź |
-| Hand over to agent / Not handed over yet / An agent has already worked on this | Przekaż agentowi / Jeszcze nie przekazane / Agent już nad tym pracował |
+| An agent has already worked on this | Agent już nad tym pracował |
+| Sort / Column sorted | Sortuj / Posortowano kolumnę |
+| This project's settings | Ustawienia tego projektu |
 | Open project… / Create project… / Close project | Otwórz projekt… / Utwórz projekt… / Zamknij projekt |
 | Name / Place / Change… / Create | Nazwa / Miejsce / Zmień… / Utwórz |
 | Tasks in the project folder / Changed outside of Shive | Zadania w folderze projektu / Zmienione poza Shive |

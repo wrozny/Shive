@@ -37,9 +37,7 @@ def window_plan_and_accept(env):
     agent.call("add_note", text="hello")
     window = env.window()
     window.write_task("First")
-    window.hand_over()
     window.write_task("Second")
-    window.hand_over()
     window.shows("Second", "Button", within="To do")
     window.wait(lambda: "=== Next ===\n#1 [general] First\n#2 [general] Second" in agent.call("brief"))
 
@@ -68,83 +66,103 @@ def window_send_back_with_note(env):
     window.type("New note", "Use the old format")
     window.click("Send back")
     window.shows("Fix me", "Button", within="To do")
-    window.hand_over()
     window.wait(lambda: f"=== Next ===\n#{task} [core] Fix me (sent back, notes: 1)" in agent.call("brief"))
     text = agent.call("start_task", id=task)
     assert "owner: Use the old format" in text and "Attempt one." in text, text
 
 
 @case
-def window_hand_over(env):
-    """desktop-app / Hand-over button, Mark until the hand-over: agents get a task when the owner is ready.
+def window_ready_at_once(env):
+    """desktop-app / Mark of tasks that came back, board / Ready for agents: what is in To do is ready.
 
-    Steps: send a finished task with a long description back; with the panel at its top hand it over;
-    undo; delete another task, whose message must not cover the button; scroll down, type a note, hand
-    the task over without saving the note and let an agent start it.
-    Expected: the button is on the screen without scrolling; the card shows a yellow triangle from the
-    moment it is sent back until an agent starts it, and a pencil until it is handed over; agents see the task only while it is handed over, with the note.
+    Steps: add a task with the keyboard; send a finished one back; let an agent start both.
+    Expected: agents see both without a further click, nothing offers to hand them over; the card of the
+    returned one shows a yellow triangle until an agent starts it.
     """
     agent = env.agent(env.folder("Ready"))
-    agent.call("add_tasks", tasks=[
-        {"title": "Long", "body": "Line\n" * 80, "area": "x"},
-        {"title": "Spare", "body": "", "area": "x"},
-    ])
-    agent.call("finish_task", id=1, summary="First try.")
+    [first] = plan(agent, "Long")
+    agent.call("finish_task", id=first, summary="First try.")
     window = env.window()
+    window.write_task("Typed")
+    window.wait(lambda: "Typed" in agent.call("brief"))
     window.click("Long")
-    window.hides("Hand over to agent")
     window.click("Send back")
-    window.shows("Not handed over yet", within="To do")
     window.shows("An agent has already worked on this", within="To do")
-    listed = lambda: "Long" in agent.call("brief")
-    window.wait(lambda: not listed())
-    assert agent.call("search", query="Long") == "Nothing found."
-    assert "with the owner" in agent.refused("start_task", id=1)
-
-    def button():
-        place = window.wait(lambda: window.all("Hand over to agent", "Button")[0])
-        left, top = place["absolutePosition"]["x"], place["absolutePosition"]["y"]
-        return left, top, left + place["size"]["width"], top + place["size"]["height"]
-
-    left, top, right, bottom = button()
-    assert 1100 < right <= 1240 and 700 < bottom <= 780, "bottom right corner"
-    window.hand_over()
-    window.shows("An agent has already worked on this", within="To do")
-    window.hides("Not handed over yet")
-    window.wait(listed)
-    window.click("Undo")
-    window.shows("Not handed over yet", within="To do")
-    window.wait(lambda: not listed())
-
-    window.click("Spare", button="Right")
-    window.click("Delete task", "Button")
-    undo = window.wait(lambda: window.all("Undo", "Button")[0])
-    assert undo["absolutePosition"]["y"] + undo["size"]["height"] < button()[1], "the message is above the button"
-    close = min(window.all("Close", "Button"), key=lambda e: abs(e["absolutePosition"]["y"] - undo["absolutePosition"]["y"]))
-    window.tool("click_element", elementHandle=close["handle"])
-    window.hides("Task deleted")
-    window.tool("scroll_element", elementHandle=window.all("Title", "TextInput")[0]["handle"], deltaY=-9000)
-    window.type("New note", "Smaller")
-    assert button() == (left, top, right, bottom), "scrolling does not move it"
-    window.hand_over()
-    window.wait(listed)
-    text = agent.call("start_task", id=1)
-    assert "owner: Smaller" in text, text
+    window.wait(lambda: f"#{first} [core] Long (sent back)" in agent.call("brief"))
+    assert not window.all("Hand over to agent") and not window.all("Not handed over yet")
+    agent.call("start_task", id=first)
+    agent.call("start_task", id=first + 1)
     window.shows("Long", "Button", within="In progress")
+    window.shows("Typed", "Button", within="In progress")
     window.hides("An agent has already worked on this")
+
+
+@case
+def window_sort(env):
+    """desktop-app / Sorting a column: one click orders the cards by what needs somebody first.
+
+    Steps: fill To do with every priority, one returned and an older one, and To review with a question
+    among results; choose an area; sort both columns from the menu of their names, undo one of them; sort
+    twice; drag a card; look for a menu on the names of an empty column.
+    Expected: To do has the returned task first, then urgent before normal before whenever, equal ones by age, also
+    those the area hides; To review begins with the question; Undo restores the order of before; afterwards
+    cards still move by hand; agents see the same order; an empty column has no menu.
+    """
+    agent = env.agent(env.folder("Sort"))
+    levels = [("Later", "whenever"), ("Older", "normal"), ("Newer", "normal"), ("Now", "urgent"), ("Back", "whenever")]
+    agent.call("add_tasks", tasks=[{"title": t, "body": "", "area": "x", "priority": p} for t, p in levels])
+    later, older, newer, now, back = range(1, 6)
+    agent.call("update_task", id=newer, before=older)
+    result, asked = plan(agent, "Result", "Asked", area="y")
+    agent.call("finish_task", id=result, summary="There.")
+    agent.call("ask_owner", id=asked, proposal="P", questions=[{"question": "Sure?", "options": ["Yes", "No"]}])
+    agent.call("finish_task", id=back, summary="First try.")
+    window = env.window()
+    window.click("Back", button="Right")
+    window.click("To do", "Button")
+    window.shows("Back", "Button", within="To do")
+    window.drag("Back", window.span(window.all("To do", "List")[0])[0] + 60, 700)
+
+    def order(column, *titles):
+        shown = lambda: sorted((e["absolutePosition"]["y"], t) for t in titles for e in window.all(t, "Button", within=column))
+        window.wait(lambda: [t for _, t in shown()] == list(titles))
+
+    before = ("Later", "Newer", "Older", "Now", "Back")
+    after = ("Back", "Now", "Older", "Newer", "Later")
+    order("To do", *before)
+    window.click("y")
+    window.hides("Later", "Button")
+    order("To review", "Result", "Asked")
+    window.column_menu("To review", "Sort")
+    order("To review", "Asked", "Result")
+    assert not window.all("Column menu: To do") and not window.all("Column menu: Done"), "nothing to sort"
+    window.click("All")
+    window.column_menu("To do", "Sort")
+    order("To do", *after)
+    window.click("Undo")
+    order("To do", *before)
+    window.column_menu("To do", "Sort")
+    order("To do", *after)
+    window.hides("Column sorted \u00d72")
+    top = window.all("Back", "Button")[0]["absolutePosition"]
+    window.drag("Later", top["x"] + 40, top["y"] + 5)
+    order("To do", "Later", "Back", "Now", "Older", "Newer")
+    text = lambda: agent.call("brief").split("=== Next ===\n")[1]
+    window.wait(lambda: text().index("Older") < text().index("Newer"))
 
 
 @case
 def window_standing_note(env):
     """desktop-app / Standing notes: a project note is binding for every agent.
 
-    Steps: type a note in the project panel and save it with Ctrl+Enter.
+    Steps: type a note in the settings of the project and save it with Ctrl+Enter.
     Expected: brief and start_task of an agent contain it as an owner note.
     """
     agent = env.agent(env.folder("Rules"))
     [task] = plan(agent, "Any")
     window = env.window()
-    window.type("New note", "No new dependencies")
+    window.shows("Choose a task to see it here.")
+    window.project_settings("Rules").type("New note", "No new dependencies")
     window.shortcut(window.RETURN)
     window.wait(lambda: "binding) ===\n- No new dependencies" in agent.call("brief"))
     assert "- No new dependencies" in agent.call("start_task", id=task)
@@ -458,7 +476,6 @@ def window_filter_search(env):
     window.shows("Untitled", "Button", within="To do")
     for character in "Menu" + window.RETURN:
         window.key(character)
-    window.hand_over()
     window.wait(lambda: "[ui] Menu" in agent.call("brief"))
     window.click("All")
     window.shows("Engine", "Button")
@@ -471,13 +488,13 @@ def window_filter_search(env):
 
 @case
 def window_draft(env):
-    """desktop-app / Adding a task, board / Drafts: an empty task opens at once and is the owner's until it is handed over.
+    """desktop-app / Adding a task, board / Drafts: an empty task opens at once and is the owner's until it has a title.
 
     Steps: with a task open and a search that matches nothing click "New task"; type a note, then a
-    title in two parts around Esc; hand it over; press "New task" and leave the empty draft by another card, by
+    title in two parts around Esc; press "New task" and leave the empty draft by another card, by
     Esc, and by closing the window.
     Expected: the cursor is in the title; agents neither see nor start the draft, although it has a
-    note and a title, until it is handed over; the button for that needs the title; the empty drafts are gone, the other tasks stay.
+    note, until it has a title; the empty drafts are gone, the other tasks stay.
     """
     agent = env.agent(env.folder("Draft"))
     plan(agent, "Old")
@@ -491,14 +508,11 @@ def window_draft(env):
     window.shortcut(window.RETURN)
     window.wait(lambda: "Think of the budget" in agent.call("get_task", id=2))
     assert "#2" not in agent.call("brief") and agent.call("search", query="budget") == "Nothing found."
-    assert "with the owner" in agent.refused("start_task", id=2)
-    window.hides("Hand over to agent")
+    assert "still writing it" in agent.refused("start_task", id=2)
     window.type("Title", "Wrong")
     window.key(window.ESCAPE)
     window.type("Title", "Right" + window.RETURN)
     window.wait(lambda: "Right" in agent.call("get_task", id=2))
-    assert "#2" not in agent.call("brief") and "with the owner" in agent.refused("start_task", id=2)
-    window.hand_over()
     window.wait(lambda: "#2 [general] Right" in agent.call("brief"))
     window.click("Search", "TextInput")
     for _ in "zzz":
@@ -745,10 +759,10 @@ def window_archive(env):
 def window_archive_all(env):
     """desktop-app / Clearing Done: everything shown in Done goes to the archive at once and comes back at once.
 
-    Steps: right-click the empty Done and another column; accept three tasks of two areas; type a
-    description and click below the cards; choose an area and archive all from the heading, undo;
-    archive all below the cards without an area, undo; do it with the keyboard from the menu of a card.
-    Expected: only Done offers it, and only with cards; the click saves the text; with an area the
+    Steps: look for a menu of the empty Done; accept three tasks of two areas; type a description and
+    click below the cards; choose an area and archive all from the menu of the name, undo; right-click
+    below the cards; archive all without an area, undo; do it with the keyboard from the menu of a card.
+    Expected: only Done offers it, only with cards and with the left button; the click saves the text; with an area the
     other one stays; the panel closes with its task; one Undo restores the column as it was; agents
     see no difference.
     """
@@ -759,11 +773,6 @@ def window_archive_all(env):
     window = env.window()
     titles = ("One", "Two", "Three")
 
-    def no_menu(column):
-        window.click(column, "List", button="Right")
-        time.sleep(0.4)
-        assert not window.all("Archive all")
-
     def undo():
         window.click("Undo")
         window.wait(lambda: order() == before)
@@ -772,12 +781,17 @@ def window_archive_all(env):
     def order():
         return sorted((e["absolutePosition"]["y"], t) for t in titles for e in window.all(t, "Button", within="Done"))
 
-    no_menu("Done")
+    window.shows("One", "Button")
+    assert not window.all("Column menu: Done")
+    window.click("Column menu: To review")
+    window.shows("Sort", "Button")
+    assert not window.all("Archive all")
+    window.key(window.ESCAPE)
+    window.hides("Sort", "Button")
     for title in titles:
         window.click(title)
         window.click("Accept")
         window.shows(title, "Button", within="Done")
-    no_menu("To review")
     before, known = window.wait(lambda: len(order()) == 3 and order()), agent.call("brief")
 
     window.type("Description", "typed")
@@ -787,8 +801,7 @@ def window_archive_all(env):
     window.click("One")
     window.shows("Outcome")
     window.click("core")
-    window.click("Done", "Text", button="Right")
-    window.click("Archive all")
+    window.column_menu("Done", "Archive all")
     window.hides("One", "Button")
     window.hides("Outcome")
     window.click("All")
@@ -797,7 +810,9 @@ def window_archive_all(env):
     undo()
 
     window.click("Done", "List", button="Right")
-    window.click("Archive all")
+    time.sleep(0.4)
+    assert not window.all("Archive all")
+    window.column_menu("Done", "Archive all")
     window.wait(lambda: not order())
     window.click("Project: Clear")
     window.click("Archived tasks")
@@ -808,9 +823,9 @@ def window_archive_all(env):
     assert agent.call("brief") == known
     undo()
 
-    # Behind the search come three window buttons, "New task" and the first card.
+    # Behind the search come three window buttons, the name of the column and the first card.
     window.click("Search", "TextInput")
-    for key in [window.TAB] * 5 + [window.MENU]:
+    for key in [window.TAB] * 6 + [window.MENU]:
         window.key(key)
     window.shows("Archive all")
     for key in (window.UP, window.UP, window.RETURN):
@@ -842,7 +857,6 @@ def window_storage_failure(env):
     window.click("Untitled")
     for character in "Late" + window.RETURN:
         window.key(character)
-    window.hand_over()
     window.wait(lambda: "Late" in agent.call("brief"))
 
 
@@ -1354,7 +1368,6 @@ def window_create_project(env):
     assert list((env.path / "Brand new").iterdir()) == []
     window.hides("The folder was already there")
     window.write_task("First one")
-    window.hand_over()
     assert "First one" in env.agent(env.path / "Brand new").call("brief")
 
     window.click("Project: Brand new")
@@ -1666,8 +1679,6 @@ def window_answer(env):
 
     window.click("Server")
     window.wait(lambda: "owner: Server" in agent.call("get_task", id=task))
-    assert "with the owner" in agent.refused("start_task", id=task)
-    window.hand_over()
     window.shows("An agent has already worked on this", within="To do")
     window.wait(lambda: "Sync" in agent.call("brief"))
     text = agent.call("start_task", id=task)
@@ -1737,7 +1748,6 @@ def window_large_view(env):
 
     large.click("Server")
     window.wait(lambda: "owner: Server" in agent.call("get_task", id=task))
-    large.hand_over()
     window.key(window.ESCAPE)
     window.hides(f"Task #{task}", "Groupbox")
     window.shows("Shared folder", "Button")
@@ -1910,8 +1920,10 @@ def window_formatted_outcome(env):
     agent.call("ask_owner", id=asked, proposal="P", questions=[{"question": "Is **CSV** `ok`?", "options": ["Yes", "No"]}])
     agent.call("write_digest", area="mobile app", text="## Decisions\n- **CSV** first")
     window = env.window()
-    window.shows("Decisions", "Text")
-    window.shows("CSV first", "Text")
+    settings = window.project_settings("Shop")
+    settings.shows("Decisions", "Text")
+    settings.shows("CSV first", "Text")
+    settings.click("Close")
 
     def read(view):
         """Reads from the beginning and then from the end, because only what is on the screen is found."""
@@ -1971,9 +1983,11 @@ def window_formatted_field(env):
         for character in text:
             window.key(character)
 
-    window.click("Shop", "Text")
-    source(window, True, "Overview")
+    settings = window.project_settings("Fields")
+    settings.click("Shop", "Text")
+    source(settings, True, "Overview")
     write(" 2")
+    settings.click("Close")
     window.click("Task")
     window.wait(lambda: "# Shop 2\nSells **things**." in agent.call("brief"))
 
@@ -2197,7 +2211,6 @@ def window_unanswered(env):
     window.click("Yes")
     window.hides("Waiting for your answer")
     window.wait(lambda: "owner: Yes" in agent.call("get_task", id=task))
-    window.hand_over()
     window.wait(lambda: "Sync" in agent.call("brief"))
     assert "owner: Yes" in agent.call("start_task", id=task)
 
@@ -2227,9 +2240,9 @@ def window_card_menu(env):
     window.hides("Delete task")
 
     def by_keyboard(*keys):
-        # Behind the search come three window buttons, "New task" and "Other".
+        # Behind the search come three window buttons, the names of two columns, "New task" and "Other".
         window.click("Search", "TextInput")
-        for key in [window.TAB] * 6 + [window.MENU]:
+        for key in [window.TAB] * 8 + [window.MENU]:
             window.key(key)
         window.shows("Delete task")
         for key in keys:
@@ -2354,7 +2367,7 @@ OPTION = "Tasks in the project folder"
 def window_folder_option(env):
     """desktop-app / Option for the project folder: on, off and Undo, without touching other files.
 
-    Steps: turn the option on in the panel; write a task; put a file of somebody else
+    Steps: turn the option on in the settings of the project; write a task; put a file of somebody else
     into `.shive`; turn the option off, choose "Undo", turn it off again with nothing else in the folder.
     Expected: off by default and nothing made; on writes the tasks at once and later changes too; off
     leaves only the other file; "Undo" brings the same bytes back; at the end the folder is gone.
@@ -2363,23 +2376,32 @@ def window_folder_option(env):
     plan(env.agent(folder), "Before")
     window = env.window()
     window.shows("Before", "Button")
-    assert not window.all(OPTION, "Checkbox")[0].get("accessibleChecked") and not (folder / ".shive").exists()
-    window.click(OPTION, "Checkbox")
+
+    def switch():
+        settings = window.project_settings("Shop")
+        settings.click(OPTION, "Checkbox")
+        settings.click("Close")
+
+    skill = folder / ".claude" / "skills" / "shive" / "SKILL.md"
+    settings = window.project_settings("Shop")
+    assert not settings.all(OPTION, "Checkbox")[0].get("accessibleChecked") and not (folder / ".shive").exists()
+    settings.click("Close")
+    switch()
     window.wait(lambda: (folder / ".shive" / "tasks" / "1.md").exists())
     window.write_task("Typed here")
     window.wait(lambda: b"Typed here" in files(folder).get("tasks/2.md", b""))
-    assert b"draft: yes" in files(folder)["tasks/2.md"]
     window.key(window.ESCAPE)
-    window.shows(OPTION, "Checkbox")
+    window.wait(skill.exists)
     (folder / ".shive" / "mine.txt").write_text("mine")
     before = files(folder)
-    window.click(OPTION, "Checkbox")
+    switch()
     window.wait(lambda: list(files(folder)) == ["mine.txt"])
+    assert not (folder / ".claude").exists()
     window.shows("Typed here", "Button")
     window.click("Undo")
     window.wait(lambda: files(folder) == before)
     (folder / ".shive" / "mine.txt").unlink()
-    window.click(OPTION, "Checkbox")
+    switch()
     window.wait(lambda: not (folder / ".shive").exists())
     window.shows("Before", "Button")
 
@@ -2403,7 +2425,9 @@ def window_folder_changes(env):
     window.click("Open project…")
     window.shows("Project: Corner shop")
     window.shows("Carried", "Button")
-    window.click(OPTION, "Checkbox")
+    settings = window.project_settings("Corner shop")
+    settings.click(OPTION, "Checkbox")
+    settings.click("Close")
     window.wait(lambda: not (folder / ".shive").exists())
     window.click("Undo")
     window.wait(lambda: (tasks / "7.md").exists())
@@ -2476,12 +2500,13 @@ def window_folder_refused(env):
     plan(env.agent(folder), "Task")
     (folder / ".shive").write_text("mine")
     window = env.window()
-    window.click(OPTION, "Checkbox")
+    settings = window.project_settings("Shop")
+    settings.click(OPTION, "Checkbox")
     window.shows("Tasks not written to the folder")
-    window.wait(lambda: not window.all(OPTION, "Checkbox")[0].get("accessibleChecked"))
+    window.wait(lambda: not settings.all(OPTION, "Checkbox")[0].get("accessibleChecked"))
     assert (folder / ".shive").read_text() == "mine"
     (folder / ".shive").unlink()
-    window.click(OPTION, "Checkbox")
+    settings.click(OPTION, "Checkbox")
     window.wait(lambda: (folder / ".shive" / "tasks" / "1.md").exists())
 
 

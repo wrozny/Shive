@@ -279,6 +279,110 @@ def mcp_ask_owner(env):
     assert "not a finished task" in agent.refused("write_digest", area="core", text="x", covers=[1])
 
 
+def without_numbers(board):
+    """Takes back that every project counts its tasks on its own."""
+    board.execute("DROP TRIGGER task_numbered")
+    board.execute("DROP INDEX task_number")
+    board.execute("ALTER TABLE task DROP COLUMN number")
+    board.execute("ALTER TABLE project DROP COLUMN numbers")
+
+
+@case
+def mcp_numbers(env):
+    """board / Numbers of tasks: every project counts from 1, and an upgraded one goes on where it was.
+
+    Steps: add tasks to two projects in turn; work on the same number in both, from inside and by the
+    name of the project; turn the board into one of the version before and add a task to each project; add a
+    task as an older Shive does, without a number.
+    Expected: both begin with #1; a number means the task of the addressed project; the upgrade keeps all
+    numbers and counts on in each project; no number is used twice.
+    """
+    here, there = env.folder("Here"), env.folder("There")
+    a, b = env.agent(here), env.agent(there)
+    assert plan(a, "A1", "A2") == [1, 2]
+    assert plan(b, "B1") == [1]
+    assert plan(a, "A3") == [3]
+    a.call("start_task", id=1)
+    assert "(todo)" in b.call("get_task", id=1) and "B1" in b.call("get_task", id=1)
+    a.call("start_task", id=1, project="There")
+    a.call("add_note", task=1, text="Over there", project="There")
+    a.call("finish_task", id=1, summary="Done there.", project="There")
+    assert "(review)" in b.call("get_task", id=1) and "Over there" in b.call("get_task", id=1)
+    assert "A1 (doing)" in a.call("get_task", id=1) and "Over there" not in a.call("get_task", id=1)
+    a.call("update_task", id=3, before=2)
+    assert "#3 [core] A3\n#2 [core] A2" in a.call("brief")
+    b.call("write_digest", area="core", text="B.", covers=[1])
+    assert "no task #2" in b.refused("get_task", id=2)
+    assert "pass `project`" in env.agent(env.folder("Nowhere")).refused("get_task", id=1)
+
+    board = sqlite3.connect(env.home / "shive.db", isolation_level=None)
+    without_numbers(board)
+    board.execute("PRAGMA user_version = 12")
+    a, b = env.agent(here), env.agent(there)
+    # As before the change, the number is the one on the whole board: A1, A2, B1, A3.
+    assert plan(b, "B2") == [4] and plan(a, "A4") == [5]
+    board.execute("INSERT INTO task (project_id, title, area) SELECT id, 'Old way', 'core' FROM project WHERE name = 'There'")
+    board.close()
+    assert "#5 [core] Old way" in b.call("brief") and plan(b, "B3") == [6]
+
+
+@case
+def mcp_short(env):
+    """agent-mcp / Short descriptions: a wall of text is refused before the owner has to read it.
+
+    Steps: read the instructions; add a task with a long description, and one in a batch; correct a task
+    with one; correct a longer text of the owner.
+    Expected: the instructions ask for short texts; the long ones are refused with the limit and change
+    nothing; a text that was longer before may stay as long.
+    """
+    agent = env.agent(env.folder("Short"))
+    assert "write short" in agent.send("server/discover")["result"]["instructions"]
+    batch = [{"title": "Fine", "body": "\u00f3" * 1000, "area": "x"}, {"title": "Wall", "body": "y" * 1001, "area": "x"}]
+    assert "1000 characters" in agent.refused("add_tasks", tasks=batch)
+    assert "no board yet" in agent.call("brief")
+    agent.call("add_tasks", tasks=batch[:1])
+    assert "1000 characters" in agent.refused("update_task", id=1, body="y" * 1001, title="Changed")
+    assert "Fine" in agent.call("get_task", id=1)
+    board = sqlite3.connect(env.home / "shive.db", isolation_level=None)
+    board.execute("UPDATE task SET body = ?", ["z" * 1500])
+    board.close()
+    agent.call("update_task", id=1, body="w" * 1500)
+
+
+@case
+def mcp_skill(env):
+    """board / Skill for agents without Shive: an agent in the cloud learns by itself how to work.
+
+    Steps: share a project; read the skill; change it as an older version; put a skill of somebody
+    else in its place; follow the last step of the guide in a new folder and open that with Shive.
+    Expected: the skill has the name and the description that make an agent find it, and the whole
+    guide; Shive renews its own one and leaves the other alone; the new folder becomes a board.
+    """
+    folder = env.folder("Demo")
+    share(folder)
+    agent = env.agent(folder)
+    plan(agent, "One")
+    skill = folder / ".claude" / "skills" / "shive" / "SKILL.md"
+    text = skill.read_text(encoding="utf-8")
+    assert text.startswith("---\nname: shive\ndescription: "), text[:60]
+    assert text.endswith(files(folder)["README.md"].decode()), "one guide for both"
+    for part in ("project.md", "status: review", "Only the owner accepts", "Write short", "No `.shive` yet?"):
+        assert part in text, part
+    skill.write_text(text.replace("Take a task", "Grab a task"), encoding="utf-8")
+    agent.call("brief")
+    assert skill.read_text(encoding="utf-8") == text
+    skill.write_text("---\nname: shive\n---\nMine\n", encoding="utf-8")
+    agent.call("brief")
+    assert "Mine" in skill.read_text(encoding="utf-8")
+
+    new = env.folder("Cloud")
+    (new / ".shive" / "tasks").mkdir(parents=True)
+    (new / ".shive" / "project.md").write_text("# Cloud\n\nBegan far away.\n", encoding="utf-8")
+    (new / ".shive" / "tasks" / "login.md").write_text("---\nstatus: todo\narea: ui\n---\n# Login\n\nWith a name.\n", encoding="utf-8")
+    brief = env.agent(new).call("brief")
+    assert "Began far away." in brief and "#1 [ui] Login" in brief, brief
+
+
 @case
 def mcp_upgrade(env):
     """board / Open to newer versions: a board of the previous version is upgraded with its tasks.
@@ -289,6 +393,7 @@ def mcp_upgrade(env):
     folder = env.folder("Old")
     plan(env.agent(folder), "Kept")
     board = sqlite3.connect(env.home / "shive.db", isolation_level=None)
+    without_numbers(board)
     for column in ("priority", "unsure", "remember", "done_at", "archived_at", "handed", "worktree", "outside"):
         board.execute(f"ALTER TABLE task DROP COLUMN {column}")
     board.execute("DROP TABLE question")
@@ -319,6 +424,7 @@ def mcp_upgrade_order(env):
     board = sqlite3.connect(env.home / "shive.db", isolation_level=None)
     board.execute("UPDATE task SET priority = CASE title WHEN 'Later' THEN -1 WHEN 'Now' THEN 1 ELSE 0 END")
     # The version before the one that stopped sorting.
+    without_numbers(board)
     board.execute("DROP TABLE file")
     board.execute("ALTER TABLE project DROP COLUMN shared")
     board.execute("ALTER TABLE task DROP COLUMN worktree")
@@ -447,8 +553,8 @@ def mcp_task_worktree(env):
     inside.call("start_task", id=fourth, worktree=str(main))
     assert known(fourth) == [str(main)]
     [foreign] = plan(env.agent(other), "Foreign")
-    assert hint in inside.call("start_task", id=foreign)
-    assert known(foreign) == []
+    assert hint in inside.call("start_task", id=foreign, project="Other")
+    assert "Worktree" not in agent.call("get_task", id=foreign, project="Other")
 
 
 @case
@@ -543,9 +649,9 @@ def mcp_folder_round_trip(env):
     """board / Tasks in the project folder: nothing is lost between two boards.
 
     Steps: a folder with `.shive` gets tasks with tricky texts, a question, notes, an outcome, a
-    digest and an overview; it is copied to a board where the first numbers are taken, changed
+    digest and an overview; it is copied to a board where another project has the first numbers, changed
     there, and copied back.
-    Expected: both boards say the same, the files keep their names, and reading changes no byte.
+    Expected: both boards say the same with the same numbers, the files keep their names, and reading changes no byte.
     """
     here = env.folder("Demo")
     share(here)
@@ -576,7 +682,7 @@ def mcp_folder_round_trip(env):
     assert files(there) == written, "loading writes nothing"
     numbers = {title: int(re.search(r"#(\d+) \[core\] " + re.escape(title), b.call("search", query=title.split()[0])).group(1))
                for title in ('Say "hi"', "Fix [x](y) # now", "Third")}
-    assert min(numbers.values()) > 2, numbers
+    assert list(numbers.values()) == ids, numbers
     renumbered = lambda agent, number: re.sub(r"^#\d+", "#", agent.call("get_task", id=number))
     for title, mine in zip(numbers, ids):
         assert renumbered(b, numbers[title]) == renumbered(a, mine), title
@@ -724,7 +830,7 @@ def mcp_folder_by_hand(env):
     agent = env.agent(folder)
     finished, done, empty, asked, bare, own = plan(agent, "Finished", "Called done", "Empty", "Asked", "Bare", "Own")
     guide = files(folder)["README.md"].decode()
-    assert "Only the owner accepts" in guide and len(guide) < 3500, len(guide)
+    assert "Only the owner accepts" in guide and len(guide) < 4200, len(guide)
     agent.call("update_task", id=own, body="Text\n\n## Outcome\n\nof its own")
     task = "tasks/{}.md".format
     status = lambda text, value: text.replace("status: todo", f"status: {value}")

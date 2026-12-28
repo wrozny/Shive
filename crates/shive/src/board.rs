@@ -11,7 +11,7 @@ use crate::{App, AreaRow, CardRow, DigestRow, NoteRow, ProjectRow, QuestionRow, 
 use shive_core::{
     Author, Card, Error, Folder, FolderProblem, Note, Priority, Project, Question, Result, Spot, Status, Store,
 };
-use shive_core::{News, TaskEdit, Unreadable, area_name, landing};
+use shive_core::{News, TaskEdit, Unreadable, area_name, landing, sorted};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
@@ -395,7 +395,6 @@ impl Board {
         let mut card = cards.remove(from);
         let column: Vec<i64> = cards.iter().filter(|c| c.status == status).map(|c| c.id).collect();
         let place = landing(&column, &card, status, spot);
-        card.handed = card.handed_in(status);
         card.status = status;
         card.archived_at = card.archived_at.filter(|_| status == Status::Done);
         let next = column.get(place).and_then(|next| cards.iter().position(|c| c.id == *next));
@@ -475,14 +474,25 @@ impl Board {
         }
     }
 
-    /// Lets agents take the task. *Undo* takes it back as long as none has.
-    pub fn hand_over(&mut self, id: i64) {
-        let Some(card) = self.card(id) else { return };
-        card.handed = true;
-        let title = card.title.clone();
+    /// Orders a whole column once, also what a filter hides. Afterwards cards move by hand again.
+    pub fn sort_column(&mut self, column: usize) {
+        let Screen::Project(project) = self.view.screen else { return };
+        let status = Status::ALL[column];
+        let Some(shown) = &mut self.shown else { return };
+        let of_column = |c: &&Card| c.status == status;
+        let before: Vec<i64> = shown.cards.iter().filter(of_column).map(|c| c.id).collect();
+        let after = sorted(shown.cards.iter().filter(of_column));
+        if after == before {
+            return;
+        }
+        // Other columns are drawn on their own, so only the order within this one counts.
+        shown.cards.sort_by_key(|c| after.iter().position(|id| *id == c.id));
         self.render();
-        self.run(move |store| store.set_handed(id, true));
-        self.toast(ToastKind::TaskHandedOver, title, Some(Arc::new(move |store| store.set_handed(id, false))));
+        self.run(move |store| store.arrange(project, status, &after));
+        // Undoing two of them one after the other would end with the order in between.
+        self.toasts.retain(|t| t.row.kind != ToastKind::ColumnSorted);
+        let undo: Job = Arc::new(move |store| store.arrange(project, status, &before));
+        self.toast(ToastKind::ColumnSorted, String::new(), Some(undo));
     }
 
     pub fn archive_task(&mut self, id: i64) {
@@ -733,7 +743,7 @@ impl Board {
             state.set_task_unsure(card.unsure);
             state.set_task_remember(card.remember);
             state.set_task_asks(card.asks());
-            state.set_task_with_owner(card.with_owner());
+            state.set_task_number(card.number as i32);
             state.set_task_archived(card.archived_at.is_some());
             state.set_task_column(Status::ALL.iter().position(|s| *s == card.status).unwrap_or(0) as i32);
         }
@@ -859,11 +869,11 @@ fn added(old: &Snapshot, new: &Snapshot) -> HashSet<i64> {
 fn card_row(card: &Card, hue: i32) -> CardRow {
     CardRow {
         id: card.id as i32,
+        number: card.number as i32,
         title: card.title.as_str().into(),
         area: card.area.as_str().into(),
         hue,
         notes: card.notes as i32,
-        with_owner: card.with_owner(),
         worked_on: card.worked_on(),
         priority: place_of(card.priority),
         asks: card.asks(),

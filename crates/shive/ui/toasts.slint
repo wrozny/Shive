@@ -27,7 +27,7 @@ component Toast inherits Rectangle {
         : toast.kind == ToastKind.file-unreadable ? @tr("A file of the folder cannot be read")
         : toast.kind == ToastKind.files-taken ? @tr("Changes from the project folder")
         : toast.kind == ToastKind.task-deleted ? @tr("Task deleted")
-        : toast.kind == ToastKind.task-handed-over ? @tr("Handed over to agent")
+        : toast.kind == ToastKind.column-sorted ? @tr("Column sorted")
         : toast.kind == ToastKind.task-archived ? @tr("Task archived")
         : toast.kind == ToastKind.tasks-archived ? @tr("Tasks archived")
         : toast.kind == ToastKind.note-deleted ? @tr("Note deleted")
@@ -49,6 +49,7 @@ component Toast inherits Rectangle {
         : toast.kind == ToastKind.tasks-archived ? @tr("Tasks: {}", toast.detail)
         : toast.kind == ToastKind.not-a-project ? @tr("{} cannot be a project. Choose a folder of your own.", toast.detail)
         : toast.kind == ToastKind.folder-existed ? @tr("{} is open as it is. Nothing in it has changed.", toast.detail)
+        : toast.kind == ToastKind.column-sorted ? @tr("Questions for you first, then what came back, then by priority and age.")
         : toast.kind == ToastKind.files-removed ? @tr("They stay on the board.")
         : toast.kind == ToastKind.files-gone ? @tr("Perhaps this branch does not have it. The tasks stay on the board. To write them to the folder again, turn the option off and on.")
         : toast.kind == ToastKind.file-in-conflict ? @tr(".shive/{} contains two versions from Git. Until one is chosen, the board keeps what it had.", toast.detail)
@@ -136,8 +137,7 @@ component Toast inherits Rectangle {
 export component Toasts inherits Rectangle {
     VerticalLayout {
         x: parent.width - self.width - 16px;
-        // Above the button of the panel.
-        y: parent.height - self.height - (State.task-ready ? 60px : 16px);
+        y: parent.height - self.height - 16px;
         width: 360px;
         height: self.preferred-height;
         spacing: 8px;

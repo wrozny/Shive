@@ -5,8 +5,8 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 ## Simplicity
 
 - The board is the app. One window with a top bar, four columns and one panel. Without an open project a start screen takes the place of the board. No wizards, no message boxes.
-- What is needed rarely, such as the settings, is out of the way: the last row of a menu and a dialog. A new setting needs a reason why Shive cannot decide by itself.
-- The panel always shows context: the selected task, or the project when nothing is selected.
+- What is needed rarely, such as the settings, is out of the way: the last rows of a menu and a dialog. What concerns only the open project is in *This project's settings*, everything else in *Settings*. A new setting needs a reason why Shive cannot decide by itself.
+- The panel shows the selected task and nothing else. It keeps its place when there is none, so that the board does not move. What belongs to the whole project is in its settings.
 - The large view shows the same task with more room to read. Both are built from the parts in `task.slint`, so what can be done with a task can be done in both.
 - Layout and hierarchy explain the screen. No secondary labels or descriptions where position and contrast are enough. An option that other apps do not have gets an `InfoButton` beside it instead of a description.
 - The most frequent actions need the fewest steps: adding a task is one click or `Ctrl+N`, a title and Enter; accepting one is a single click.
@@ -94,13 +94,14 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 - A list that grows with use opens beside the menu, from a row with an arrow. It offers the ten most useful entries and, if there are more, a last row that opens all of them in a dialog. There is one such level, never a second.
 - Every menu works with the keyboard: the menu key opens it, arrows move, right and left enter and leave the list beside it, Enter chooses, Esc closes. Opening a menu does not change the selection.
 - Everything a drag can do is also in the context menu.
+- What concerns all cards of a column is in the menu of its name, which a left click opens. A right click is only for a single object.
 
 ### Dialogs
 
 - Everything opens inside the main window. A dialog is a `Dialog` from `dialog.slint`: a card above the dimmed board, never a window of its own. The top bar is not dimmed. Only the folder picker belongs to Windows. There is one at a time, and the window waits for it.
 - A dialog that shows an object instead of settings or a list, such as the large view, is built on `DialogBase` and has a head of its own that does not scroll.
 - One choice out of several is a `Select` from `select.slint`: a field that opens a list of its own width.
-- The settings are grouped in tabs on the left. A tab exists only when it has settings.
+- The settings of the app are grouped in tabs on the left. A tab exists only when it has settings. Those of a project are one page, because they are read together.
 - A dialog has a title and a close button. Esc and a click beside the card close it as well. There is no *OK*: every choice applies at once. The exception is a dialog that makes something new, where there is nothing yet to apply a choice to: it ends with *Cancel* and one main button that names the action. Enter presses it, and the dialog stays open with everything typed until it has worked.
 - What destroys data is red and asks with a `ConfirmDialog`. It says what is lost and what stays, names the object, and offers *Cancel* and *Confirm*, which can be pressed after five seconds.
 - The keyboard stays within an open dialog. Afterwards the board is as it was.
@@ -129,7 +130,7 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 
 1. **Empty state** – nothing is wrong, there is just nothing to show. Says what to do next and offers it.
 2. **Skeleton** – content is being loaded.
-3. **Mark on the element** – a state of one element without an error, such as *not handed over yet*. The blue dot in the corner of a card means news from outside of Shive and goes when the card is opened. The red triangle means that an agent asked and waits for the answer. A finished task does not get it: the column *To review* says enough.
+3. **Mark on the element** – a state of one element without an error, such as *an agent has already worked on this*. The blue dot in the corner of a card means news from outside of Shive and goes when the card is opened. The red triangle means that an agent asked and waits for the answer. A finished task does not get it: the column *To review* says enough.
 4. **Toast** – every error and every result that needs words.
 
 The text of an error never stands next to an element or in a field, a message never appears in two places, and there are no message boxes or system notifications.
@@ -164,7 +165,6 @@ Every editable text is a `Field`. All of them end an edit in the same way:
 - Saving an empty field restores the old text. Esc and an empty field show what is on the board, even if an agent has changed it meanwhile.
 - The click that ends an edit also does what it was meant for: *Send back* first saves the note being typed.
 - A title is a single line, even where it wraps: Enter saves it.
-- The button that finishes the work on a task floats above the text, so it is always in the same place and never scrolled away. Nothing covers it. In the large view it stands in the head.
 - Something new opens empty with the cursor in its first field. If it is left empty, it disappears without a message.
 - Search filters while typing, keeps its text and has nothing to save.
 - Switching to another window does not end an edit.

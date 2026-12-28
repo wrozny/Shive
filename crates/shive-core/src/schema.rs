@@ -116,6 +116,23 @@ const MIGRATIONS: &[&str] = &[
     "
     ALTER TABLE task ADD COLUMN outside INTEGER NOT NULL DEFAULT 0;
 ",
+    // Every project counts its tasks from 1. Those that are there keep their numbers, because texts,
+    // commits and files name them. The trigger also serves an older Shive, which adds tasks without
+    // a number. `numbers` is the highest one ever given, so that none is used twice.
+    // Nobody hands tasks over any more; an older Shive would go on hiding those that were not.
+    "
+    ALTER TABLE project ADD COLUMN numbers INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE task ADD COLUMN number INTEGER;
+    UPDATE task SET number = id, handed = 1;
+    UPDATE project SET numbers = ifnull((SELECT max(number) FROM task WHERE project_id = project.id), 0);
+    CREATE UNIQUE INDEX task_number ON task(project_id, number);
+    CREATE TRIGGER task_numbered AFTER INSERT ON task BEGIN
+        UPDATE project SET numbers = max(numbers + (new.number IS NULL), ifnull(new.number, 0))
+            WHERE id = new.project_id;
+        UPDATE task SET number = (SELECT numbers FROM project WHERE id = new.project_id)
+            WHERE id = new.id AND number IS NULL;
+    END;
+",
 ];
 
 pub fn upgrade(db: &mut Connection) -> rusqlite::Result<()> {

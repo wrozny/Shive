@@ -3,7 +3,7 @@ import { Theme } from "theme.slint";
 import { Muted, IconButton } from "controls.slint";
 import { DialogBase } from "dialog.slint";
 import { State } from "state.slint";
-import { TaskArea, TaskTitle, DeleteTask, Decision, HandOver, TaskPriority, UnsureMark, RememberMark, TaskQuestions, TaskOutcome, TaskDescription, TaskNotes } from "task.slint";
+import { TaskArea, TaskTitle, DeleteTask, Decision, TaskPriority, UnsureMark, RememberMark, TaskQuestions, TaskOutcome, TaskDescription, TaskNotes } from "task.slint";
 
 // One of the two columns, which share the width equally and scroll on their own.
 component Side inherits Rectangle {
@@ -26,7 +26,7 @@ component Side inherits Rectangle {
 
 // The open task on nearly the whole window: what it is on the left, what was said on the right.
 export component TaskDialog inherits DialogBase {
-    title: @tr("Task #{}", State.task-id);
+    title: @tr("Task #{}", State.task-number);
     card-width: min(1200px, root.width - 64px);
     card-height: root.room - 48px;
 
@@ -51,10 +51,9 @@ export component TaskDialog inherits DialogBase {
             // The dot lines up with the texts below.
             padding-left: -8px;
             TaskArea { }
-            Muted { text: "#" + State.task-id; }
+            Muted { text: "#" + State.task-number; }
             Rectangle { horizontal-stretch: 1; }
             if State.task-decidable: Decision { }
-            if State.task-ready: HandOver { }
             Rectangle { width: 4px; }
             VerticalLayout {
                 alignment: center;
