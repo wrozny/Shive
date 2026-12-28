@@ -39,7 +39,9 @@ component TaskPanel inherits VerticalLayout {
         }
     }
     TaskTitle { }
-    if State.task-decidable: Decision { }
+    if State.task-decidable: Decision {
+        decided(column) => { Actions.move(State.task-id, column); }
+    }
     VerticalLayout {
         spacing: 2px;
         TaskPriority { }

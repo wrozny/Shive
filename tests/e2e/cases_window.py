@@ -1695,10 +1695,10 @@ def window_large_view(env):
 
     Steps: open a task with a question in the large view; let the agent add a note; edit the description
     and a note, drag a note to the top; delete one and undo; answer; press Esc; let the agent finish the
-    task; open it again, accept it, archive it, undo; delete another task there.
+    task; open it again, accept it, open it once more, archive it, undo; delete another task there.
     Expected: every action does the same as in the panel; the agent's note appears by itself; "Undo"
-    leaves the dialog open; Esc leads back to the panel with the same task; a decision keeps the
-    dialog, and only a task that leaves the panel closes it.
+    leaves the dialog open; Esc leads back to the panel with the same task; accepting the only result
+    closes the dialog, and so does a task that leaves the panel.
     """
     agent = env.agent(env.folder("Large"))
     task, other = plan(agent, "Sync", "Other")
@@ -1758,6 +1758,8 @@ def window_large_view(env):
     large.shows("Outcome")
     large.click("Accept")
     window.shows("Sync", "Button", within="Done")
+    window.hides(f"Task #{task}", "Groupbox")
+    large = enlarge("Sync", task)
     large.click("Archive")
     window.hides(f"Task #{task}", "Groupbox")
     window.hides("Outcome")
@@ -1770,6 +1772,136 @@ def window_large_view(env):
     window.hides("Other", "Button")
     undo()
     window.shows("Other", "Button", within="To do")
+
+
+@case
+def window_large_view_review(env):
+    """desktop-app / Going through To review: a decision in the large view opens the next task.
+
+    Steps: with an area chosen open the lower of three results in the large view; type a note and
+    accept at once; send the next one back; answer the question of the third and correct the answer;
+    go on to the last one and accept it; send a task of Done back in the large view; decide in the panel.
+    Expected: every decision shows the topmost task left in To review, which the area does not hide; the
+    note belongs to the task it was typed in; an answered task stays until "Next to review"; after
+    the last one the dialog closes and the panel keeps its task; elsewhere a decision moves nothing on.
+    """
+    agent = env.agent(env.folder("Review"))
+    one, asked, two, three, hidden = plan(agent, "One", "Asked", "Two", "Three", "Hidden")
+    agent.call("update_task", id=hidden, area="other")
+    agent.call("finish_task", id=hidden, summary="Hidden.")
+    agent.call("ask_owner", id=asked, proposal="P", questions=[{"question": "Sure?", "options": ["Yes", "No"]}])
+    for task in (one, two, three):
+        agent.call("finish_task", id=task, summary=f"Result {task}.")
+    window = env.window()
+    window.click("core")
+    window.hides("Hidden", "Button")
+
+    def queue():
+        places = {t: window.all(t, "Button", within="To review") for t in ("One", "Asked", "Two", "Three")}
+        return [t for t, e in sorted(places.items(), key=lambda p: p[1] and p[1][0]["absolutePosition"]["y"] or 0) if e]
+
+    ids = {"One": one, "Asked": asked, "Two": two, "Three": three}
+    window.shows("Three", "Button", within="To review")
+    last = queue()[-1]
+    if last == "Asked":
+        last = queue()[-2]
+    window.click(last)
+    window.click("Open large view")
+    large = window.inside(f"Task #{ids[last]}")
+    large.type("New note", "Typed late")
+    left = [t for t in queue() if t != last]
+    large.click("Accept")
+    window.shows(last, "Button", within="Done")
+    window.wait(lambda: notes_of(agent, ids[last]) == ["owner: Typed late"])
+    decision = "Send back"
+    while left:
+        now = left.pop(0)
+        large = window.inside(f"Task #{ids[now]}")
+        if now == "Asked":
+            large.click("Yes")
+            window.shows("Asked", "Button", within="To do")
+            large.click("No")
+            window.wait(lambda: "owner: No" in agent.call("get_task", id=asked))
+            window.shows(f"Task #{asked}", "Groupbox")
+            if left:
+                large.click("Next to review")
+        else:
+            large.click(decision)
+            window.shows(now, "Button", within="To do" if decision == "Send back" else "Done")
+            decision = "Accept"
+        if left:
+            window.hides(f"Task #{ids[now]}", "Groupbox")
+    if now == "Asked":
+        window.key(window.ESCAPE)
+    window.hides(f"Task #{ids[now]}", "Groupbox")
+    window.shows("Open large view")
+    window.wait(lambda: "(review)" in agent.call("get_task", id=hidden))
+
+    window.click(last)
+    window.click("Open large view")
+    large = window.inside(f"Task #{ids[last]}")
+    large.click("Send back")
+    window.shows(last, "Button", within="To do")
+    window.shows(f"Task #{ids[last]}", "Groupbox")
+    window.key(window.ESCAPE)
+    window.click("All")
+    window.click("Hidden")
+    window.click("Accept")
+    window.shows("Hidden", "Button", within="Done")
+    window.shows("Hidden.", "Text")
+
+
+@case
+def window_large_view_add(env):
+    """desktop-app / Adding tasks in the large view: one task after the other without leaving it.
+
+    Steps: open an empty new task in the large view; type a title and at once choose "Add next task"; type
+    a title and press Ctrl+N at once; do the same in the panel; open the empty one in the large view and
+    press Esc until the dialog is closed; look at a task in progress in the large view.
+    Expected: each time the dialog stays with a new empty task and the cursor in its title; all titles
+    are saved, the empty task is gone; a task in progress offers no next one.
+    """
+    agent = env.agent(env.folder("Series"))
+    plan(agent, "Busy")
+    agent.call("start_task", id=1)
+    window = env.window()
+    window.shortcut("n")
+    window.shows("Untitled", "Button", within="To do")
+    window.click("Open large view")
+
+    def write(text):
+        for character in text:
+            window.key(character)
+
+    window.inside("Task #2")
+    write("First")
+    window.inside("Task #2").click("Add next task")
+    window.inside("Task #3")
+    window.shows("First", "Button", within="To do")
+    write("Second")
+    window.shortcut("n")
+    window.inside("Task #4")
+    window.shows("Second", "Button", within="To do")
+    window.key(window.ESCAPE)
+    window.key(window.ESCAPE)
+    window.hides("Task #4", "Groupbox")
+    window.click("Title", "TextInput")
+    write("Third")
+    window.shortcut("n")
+    window.shows("Untitled", "Button", within="To do")
+    window.shows("Third", "Button", within="To do")
+    window.click("Open large view")
+    window.inside("Task #5")
+    window.wait(lambda: "First" in agent.call("brief") and "Second" in agent.call("brief"))
+    window.key(window.ESCAPE)
+    window.key(window.ESCAPE)
+    window.hides("Task #5", "Groupbox")
+    window.click("Busy")
+    window.hides("Untitled", "Button")
+    window.click("Open large view")
+    busy = window.inside("Task #1")
+    busy.shows("Description", "TextInput")
+    assert not busy.all("Add next task") and not busy.all("Next to review")
 
 
 @case

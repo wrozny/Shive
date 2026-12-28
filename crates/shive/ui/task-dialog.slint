@@ -1,8 +1,8 @@
 import { ScrollView } from "std-widgets.slint";
-import { Theme } from "theme.slint";
-import { Muted, IconButton } from "controls.slint";
+import { Theme, Focus } from "theme.slint";
+import { Muted, IconButton, TextButton } from "controls.slint";
 import { DialogBase } from "dialog.slint";
-import { State } from "state.slint";
+import { State, Actions } from "state.slint";
 import { TaskArea, TaskTitle, DeleteTask, Decision, TaskPriority, UnsureMark, RememberMark, TaskQuestions, TaskOutcome, TaskDescription, TaskNotes } from "task.slint";
 
 // One of the two columns, which share the width equally and scroll on their own.
@@ -38,6 +38,49 @@ export component TaskDialog inherits DialogBase {
         }
     }
 
+    // Whether the owner is going through *To review*. A task with a question leaves that column with
+    // the last answer, which may still be corrected, so the dialog waits there to be sent on.
+    property <bool> reviewing;
+    property <bool> in-review: State.task-column == 2;
+    changed in-review => { root.reviewing = root.reviewing || root.in-review; }
+    init => {
+        root.reviewing = root.in-review;
+        // The dialog itself has just taken the focus.
+        if State.task-title == "" {
+            heading.focus();
+        }
+    }
+    property <bool> goes-on: root.reviewing && !root.in-review && State.review.length > 0;
+
+    function review-next() {
+        if State.review.length > 0 {
+            Actions.open-task(State.review[0].id);
+        } else {
+            root.close();
+        }
+    }
+    function decide(column: int) {
+        // Outside of *To review* there is no queue to go through.
+        if root.in-review {
+            Actions.move(State.task-id, column);
+            root.review-next();
+        } else {
+            Actions.move(State.task-id, column);
+        }
+    }
+    function add-next() {
+        root.reviewing = false;
+        Actions.add-task();
+    }
+    shortcut(event) => {
+        if event.modifiers.control && !event.modifiers.alt && event.text == "n" {
+            Focus.to-dialog += 1;
+            root.add-next();
+            return accept;
+        }
+        reject
+    }
+
     VerticalLayout {
         padding: 20px;
         padding-top: 14px;
@@ -53,7 +96,19 @@ export component TaskDialog inherits DialogBase {
             TaskArea { }
             Muted { text: "#" + State.task-number; }
             Rectangle { horizontal-stretch: 1; }
-            if State.task-decidable: Decision { }
+            if State.task-decidable: Decision {
+                decided(column) => { root.decide(column); }
+            }
+            if root.goes-on: TextButton {
+                label: @tr("Next to review");
+                main: true;
+                clicked => { root.review-next(); }
+            }
+            if State.task-column == 0 && !root.goes-on: TextButton {
+                label: @tr("Add next task");
+                icon: @image-url("icons/plus.svg");
+                clicked => { root.add-next(); }
+            }
             Rectangle { width: 4px; }
             VerticalLayout {
                 alignment: center;
@@ -69,7 +124,7 @@ export component TaskDialog inherits DialogBase {
                 }
             }
         }
-        TaskTitle { }
+        heading := TaskTitle { }
         HorizontalLayout {
             spacing: 24px;
             TaskPriority { horizontal-stretch: 0; }

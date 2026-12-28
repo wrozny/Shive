@@ -7,7 +7,7 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 - The board is the app. One window with a top bar, four columns and one panel. Without an open project a start screen takes the place of the board. No wizards, no message boxes.
 - What is needed rarely, such as the settings, is out of the way: the last rows of a menu and a dialog. What concerns only the open project is in *This project's settings*, everything else in *Settings*. A new setting needs a reason why Shive cannot decide by itself.
 - The panel shows the selected task and nothing else. It keeps its place when there is none, so that the board does not move. What belongs to the whole project is in its settings.
-- The large view shows the same task with more room to read. Both are built from the parts in `task.slint`, so what can be done with a task can be done in both.
+- The large view shows the same task with more room to read. Both are built from the parts in `task.slint`, so what can be done with a task can be done in both. Only the large view leads on to the next task, because it hides the board on which the owner would choose it.
 - Layout and hierarchy explain the screen. No secondary labels or descriptions where position and contrast are enough. An option that other apps do not have gets an `InfoButton` beside it instead of a description.
 - The most frequent actions need the fewest steps: adding a task is one click or `Ctrl+N`, a title and Enter; accepting one is a single click.
 - Prefer Undo over asking. The one exception is deleting a project with all its data: it is only in the red tab *Danger* of the settings and has to be confirmed.

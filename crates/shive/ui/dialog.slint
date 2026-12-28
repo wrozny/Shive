@@ -12,6 +12,8 @@ export component DialogBase inherits PopupWindow {
     in property <string> title;
     in property <length> card-width;
     in property <length> card-height;
+    // Keys of one dialog, asked before those that work everywhere.
+    callback shortcut(KeyEvent) -> EventResult;
     // The height below the top bar.
     out property <length> room: root.height - Theme.bar;
 
@@ -26,7 +28,12 @@ export component DialogBase inherits PopupWindow {
         focus-on-click: false;
         focus-on-tab-navigation: false;
         focus-gained => { Focus.epoch += 1; }
-        capture-key-pressed(event) => { Shortcuts.anywhere(event) }
+        capture-key-pressed(event) => {
+            if root.shortcut(event) == EventResult.accept {
+                return accept;
+            }
+            Shortcuts.anywhere(event)
+        }
         key-pressed(event) => {
             if event.text == Key.Escape {
                 root.close();
