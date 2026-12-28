@@ -76,10 +76,20 @@ fn connect(app: &App) {
 
     let actions = app.global::<Actions>();
     actions.on_open_project(|id| with_board(|b| b.open_project(id.into())));
-    actions.on_choose_folder(|| folders::choose(None, |folder| later(move |b| b.open_folder(folder))));
+    actions.on_choose_folder({
+        let app = app.as_weak();
+        move || {
+            let Some(app) = app.upgrade() else { return };
+            folders::choose(app.window(), None, |folder| later(move |b| b.open_folder(folder)));
+        }
+    });
     actions.on_suggest_place(|| with_board(|b| b.suggest_place()));
-    actions.on_choose_place(|now| {
-        folders::choose(Some(now.as_str().into()), |place| later(move |b| b.set_place(&place)));
+    actions.on_choose_place({
+        let app = app.as_weak();
+        move |now| {
+            let Some(app) = app.upgrade() else { return };
+            folders::choose(app.window(), Some(now.as_str().into()), |place| later(move |b| b.set_place(&place)));
+        }
     });
     actions.on_new_folder(|place, name| match name.trim() {
         "" => SharedString::new(),

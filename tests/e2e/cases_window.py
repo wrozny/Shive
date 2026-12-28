@@ -8,7 +8,7 @@ import subprocess
 import time
 
 from cases_mcp import by_hand, files, plan, repository, share
-from harness import BIN, GUI, Frame, ToolError, case, close_window, cpu_seconds, memory_mb
+from harness import BIN, GUI, Frame, ToolError, case, close_window, cpu_seconds, folder_dialogs, memory_mb
 
 
 @case
@@ -2563,3 +2563,59 @@ def window_folder_marks(env):
     window.wait(lambda: len(window.all(MARK)) == 3)
     time.sleep(1.5)
     assert not window.all(NEWS)
+
+
+@case
+def visible_window_folder_dialog(env):
+    """desktop-app / One folder dialog: the real dialog of Windows opens once.
+
+    Steps: open Create project; click Change four times; cancel the dialog; click once more; cancel.
+    Expected: one dialog, and the window behind it is blocked; after the cancel the window takes input
+    again, and the next click opens the next dialog.
+    """
+    plan(env.agent(env.folder("Shop")), "One")
+    window = env.window(visible=True)
+    main = Frame(window.process).window
+    enabled = lambda: ctypes.windll.user32.IsWindowEnabled(main)
+    window.click("Project: Shop")
+    window.click("Create project…")
+    for clicks in (4, 1):
+        for _ in range(clicks):
+            window.click("Change…")
+        window.wait(lambda: folder_dialogs(window.process))
+        time.sleep(1.5)
+        dialogs = folder_dialogs(window.process)
+        blocked = not enabled()
+        for dialog in dialogs:
+            ctypes.windll.user32.PostMessageW(dialog, 0x0111, 2, 0)  # WM_COMMAND, IDCANCEL
+        window.wait(lambda: not folder_dialogs(window.process))
+        assert len(dialogs) == 1 and blocked, (len(dialogs), blocked)
+        window.wait(enabled)
+
+
+@case
+def window_code_weight(env):
+    """desktop-app / Weight of code within a line: a name is as heavy as in a heading.
+
+    Steps: finish a task with the same name as code in a heading and in a sentence of its own, as plain
+    text, and touched by letters, bold and italic text; compare how much the letters cover.
+    Expected: the name covers as much in the sentence as in the heading, and more than plain code does;
+    the last lines have the width of their letters, so no sign of the markup is among them.
+    """
+    agent = env.agent(env.folder("Shop"))
+    [task] = plan(agent, "One")
+    agent.call("start_task", id=task)
+    lines = ["### `markdown.rs`", "`markdown.rs`", "`markdown.rs`y", "w`markdown.rs`", "`markdown.rs`**y**", "*w*`markdown.rs`", "**w `markdown.rs`**"]
+    agent.call("finish_task", id=task, summary="\n\n".join(lines))
+    window = env.window()
+    window.click("One")
+    window.shows("w markdown.rs", "Text")
+    heading, sentence = window.all("markdown.rs", "Text")
+    picture = window.pixels()
+    ink = [window.ink(element, 100, picture) for element in (heading, sentence)]
+    assert ink[0][0] == ink[1][0], ink
+    for label in ("markdown.rsy", "wmarkdown.rs", "w markdown.rs"):
+        for element in window.all(label, "Text"):
+            right = window.ink(element, 200, picture)[1]
+            assert 0 < right - ink[1][1] < 18, (label, right, ink)
+    return f"ink {ink}"

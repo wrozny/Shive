@@ -10,6 +10,7 @@ import os
 import pathlib
 import random
 import socket
+import struct
 import subprocess
 import tempfile
 import threading
@@ -393,15 +394,54 @@ class Window:
 
     def dark(self):
         """Whether the window is drawn dark, told by the first pixel, which is the edge line."""
-        image = self.tool("take_screenshot", windowHandle=self.handle)
-        at, data = 8, b""
-        while at < len(image):
-            size = int.from_bytes(image[at:at + 4], "big")
-            if image[at + 4:at + 8] == b"IDAT":
-                data += image[at + 8:at + 8 + size]
-            at += size + 12
         # The first byte is the filter of the row, which leaves its first pixel as it is.
-        return max(zlib.decompress(data)[1:4]) < 128
+        return max(self._picture()[0][1:4]) < 128
+
+    def ink(self, element, width, picture):
+        """How much the left part of an element differs from its corner, and where that ends.
+
+        `picture` comes from `pixels`, which takes seconds, so one serves many elements.
+        """
+        rows, step = picture
+        x, y = (round(element["absolutePosition"][axis]) for axis in "xy")
+        back = rows[y][x * step : x * step + 3]
+        ink, right = 0, 0
+        for row in rows[y : y + round(element["size"]["height"])]:
+            for column in range(width):
+                at = (x + column) * step
+                difference = sum(abs(a - b) for a, b in zip(row[at : at + 3], back))
+                ink += difference
+                if difference > 60:
+                    right = max(right, column)
+        return ink, right
+
+    def _picture(self):
+        """The content of a screenshot, still filtered as PNG does it, its width and the bytes of one pixel."""
+        image, data, at = self.tool("take_screenshot", windowHandle=self.handle), b"", 8
+        width, _, _, colours = struct.unpack(">IIBB", image[16:26])
+        while at < len(image):
+            size = int.from_bytes(image[at : at + 4], "big")
+            if image[at + 4 : at + 8] == b"IDAT":
+                data += image[at + 8 : at + 8 + size]
+            at += size + 12
+        return zlib.decompress(data), width, {2: 3, 6: 4}[colours]
+
+    def pixels(self):
+        """The rows of a picture of the window, and the bytes of one pixel."""
+        data, width, step = self._picture()
+        line, rows = width * step, []
+        above = bytes(line)
+        for start in range(0, len(data), line + 1):
+            kind, row = data[start], bytearray(data[start + 1 : start + 1 + line])
+            for i in range(line if kind else 0):
+                left, up = row[i - step] if i >= step else 0, above[i]
+                corner = above[i - step] if i >= step else 0
+                near = left + up - corner
+                paeth = min((left, up, corner), key=lambda value: abs(near - value))
+                row[i] = (row[i] + (0, left, up, (left + up) // 2, paeth)[kind]) & 255
+            rows.append(row)
+            above = row
+        return rows, step
 
     def scale(self):
         """How many pixels of the screen one of the interface takes, and the size in those of the screen."""
@@ -474,3 +514,20 @@ def cpu_seconds(process):
     query.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
     assert query(int(process._handle), created, ended, kernel, user), ctypes.WinError()
     return sum((t.dwHighDateTime << 32) + t.dwLowDateTime for t in (kernel, user)) / 1e7
+
+
+def folder_dialogs(process):
+    """Handles of the visible dialogs of Windows that belong to a process."""
+    user32, found = ctypes.windll.user32, []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def visit(window, _):
+        owner, name = wintypes.DWORD(), ctypes.create_unicode_buffer(16)
+        user32.GetWindowThreadProcessId(window, ctypes.byref(owner))
+        user32.GetClassNameW(window, name, 16)
+        if owner.value == process.pid and name.value == "#32770" and user32.IsWindowVisible(window):
+            found.append(window)
+        return True
+
+    user32.EnumWindows(visit, 0)
+    return found
