@@ -386,8 +386,12 @@ class Window:
 
     def click(self, label, role="Button", **how):
         """Clicks an element, with `button="Right"` for its menu."""
-        element = self.wait(lambda: self.all(label, role)[0])
+        element = self.wait(lambda: self.usable(label, role)[0])
         self.tool("click_element", elementHandle=element["handle"], **how)
+
+    def usable(self, label, role="Button"):
+        """Only what a click has an effect on."""
+        return [e for e in self.all(label, role) if e.get("accessibleEnabled", role != "Button")]
 
     def hover(self, label, role="Button"):
         element = self.wait(lambda: self.all(label, role)[0])

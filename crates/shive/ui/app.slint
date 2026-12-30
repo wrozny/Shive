@@ -1,5 +1,5 @@
 import { Theme, Focus } from "theme.slint";
-import { State, Actions, Shortcuts } from "state.slint";
+import { State, Actions, Shortcuts, TaskKeys } from "state.slint";
 import { OpenMenu } from "menu.slint";
 import { TopBar } from "topbar.slint";
 import { BoardView, DragLayer, DragTracker } from "board.slint";
@@ -106,6 +106,9 @@ export component App inherits Window {
             }
             if event.modifiers.control && event.text == "f" && State.project-id != 0 {
                 bar.search();
+                return accept;
+            }
+            if TaskKeys.pressed(event) == EventResult.accept {
                 return accept;
             }
             Shortcuts.anywhere(event)

@@ -1,3 +1,5 @@
+import { Focus } from "theme.slint";
+
 // The boundary between the interface and Rust: `State` flows in, `Actions` flow out.
 
 export struct ProjectRow { id: int, name: string, root: string, initial: string, tasks: int, shared: bool }
@@ -45,7 +47,7 @@ export struct QuestionRow { id: int, text: string, options: [string], answer: st
 export struct NoteRow { id: int, text: string, owner: bool }
 export struct DigestRow { area: string, hue: int, text: string }
 
-export enum ToastKind { not-saved, task-deleted, task-archived, tasks-archived, column-sorted, note-deleted, project-removed, project-hidden, area-removed, area-exists, command-copied, outcome-copied, not-a-project, folder-existed, bad-name, bad-place, place-taken, folder-not-made, files-removed, files-gone, files-not-written, file-in-conflict, file-unreadable, files-taken }
+export enum ToastKind { not-saved, task-deleted, task-archived, tasks-archived, column-sorted, note-deleted, project-removed, project-hidden, area-removed, area-exists, command-copied, outcome-copied, not-a-project, folder-existed, bad-name, bad-place, place-taken, folder-not-made, files-removed, files-gone, files-not-written, file-in-conflict, file-unreadable, files-taken, moved-on }
 // The last three are numbers of tasks and belong to `files-taken`.
 export struct ToastRow { id: int, kind: ToastKind, detail: string, count: int, review: int, added: int, changed: int }
 
@@ -143,6 +145,18 @@ export global Shortcuts {
     }
 }
 
+// The keys for the tasks of the open project. The board and the large view ask here.
+export global TaskKeys {
+    public function pressed(event: KeyEvent) -> EventResult {
+        // A text that is being typed has an undo of its own.
+        if event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift && event.text == "z" && !Focus.typing {
+            Actions.undo();
+            return accept;
+        }
+        reject
+    }
+}
+
 export global Actions {
     callback open-project(int);
     callback choose-folder();
@@ -181,6 +195,8 @@ export global Actions {
     // 0 closes the task.
     callback open-task(int);
     callback move(int, int);
+    // Takes back the last move of a card, or what the newest message offers to undo.
+    callback undo();
     pure callback drag-data(int) -> data-transfer;
     // A task, its new column, and its place among the other cards shown there.
     callback drop(int, int, int);
