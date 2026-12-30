@@ -107,26 +107,31 @@ export component DeleteTask inherits IconButton {
 export component Decision inherits HorizontalLayout {
     // The column the task belongs to from now on.
     callback decided(int);
+    in property <bool> enabled: true;
     spacing: 8px;
     alignment: start;
     if State.task-column == 2: TextButton {
         label: @tr("Accept");
         icon: @image-url("icons/check.svg");
         main: true;
+        enabled: root.enabled;
         clicked => { root.decided(3); }
     }
     TextButton {
         label: @tr("Send back");
+        enabled: root.enabled;
         clicked => { root.decided(0); }
     }
     if State.task-column == 3 && !State.task-archived: TextButton {
         label: @tr("Archive");
         icon: @image-url("icons/archive.svg");
+        enabled: root.enabled;
         clicked => { Actions.archive-task(State.task-id); }
     }
     if State.task-archived: TextButton {
         label: @tr("Bring back");
         icon: @image-url("icons/unarchive.svg");
+        enabled: root.enabled;
         clicked => { Actions.restore-task(State.task-id); }
     }
 }

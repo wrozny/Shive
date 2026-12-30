@@ -40,6 +40,18 @@ struct Toast {
     project: Option<i64>,
 }
 
+/// A card that the owner has put into another column.
+struct Move {
+    project: i64,
+    task: i64,
+    from: Status,
+    to: Status,
+    /// The cards that followed it in the old column.
+    followers: Vec<i64>,
+    /// The newest message at that time.
+    toast: i32,
+}
+
 /// Lists shown by the window. Rows are replaced in place, so an update that changes one
 /// card does not rebuild the others.
 #[derive(Default)]
@@ -72,6 +84,8 @@ pub struct Board {
     creating: bool,
     toasts: Vec<Toast>,
     last_toast: i32,
+    /// What can be taken back, the latest last.
+    moves: Vec<Move>,
 }
 
 impl Board {
@@ -106,6 +120,7 @@ impl Board {
             creating: false,
             toasts: Vec::new(),
             last_toast: 0,
+            moves: Vec::new(),
         }
     }
 
@@ -384,8 +399,37 @@ impl Board {
     }
 
     fn put(&mut self, id: i64, status: Status, spot: Spot) {
+        let from = self.card(id).map(|card| card.status);
+        if let (Screen::Project(project), Some(from)) = (self.view.screen, from.filter(|from| *from != status)) {
+            let followers = self.column(from).into_iter().skip_while(|c| *c != id).skip(1).collect();
+            self.moves.push(Move { project, task: id, from, to: status, followers, toast: self.last_toast });
+        }
         self.show_at(id, status, spot);
         self.run(move |store| store.place(id, status, spot));
+    }
+
+    /// Takes back what the owner did last: whatever a message offers to undo, or a card that was
+    /// moved, which is then opened.
+    pub fn undo(&mut self) {
+        let Screen::Project(project) = self.view.screen else { return };
+        self.moves.retain(|m| m.project == project);
+        let moved = self.moves.last().map_or(0, |m| m.toast);
+        // The button of a failed save repeats it instead.
+        let undoes = |t: &&Toast| !t.jobs.is_empty() && t.row.kind != ToastKind::NotSaved;
+        if let Some(toast) = self.toasts.iter().rfind(undoes).map(|t| t.row.id).filter(|id| *id > moved) {
+            return self.toast_action(toast);
+        }
+        let Some(Move { task, from, to, followers, .. }) = self.moves.pop() else { return };
+        let Some(card) = self.card(task) else { return };
+        if card.status != to {
+            let title = card.title.clone();
+            return self.toast(ToastKind::MovedOn, title, None);
+        }
+        let column = self.column(from);
+        let spot = followers.into_iter().find(|c| column.contains(c)).map_or(Spot::End, Spot::Before);
+        self.show_at(task, from, spot);
+        self.run(move |store| store.take_back(task, to, from, spot));
+        self.open_task(task);
     }
 
     /// Shows a card where the storage is going to put it.

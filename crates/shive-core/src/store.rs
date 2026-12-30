@@ -363,6 +363,15 @@ impl Store {
         Ok(tx.commit()?)
     }
 
+    /// Takes back a move to `from`, unless the task has moved on since, for example to an agent.
+    pub fn take_back(&mut self, id: i64, from: Status, status: Status, spot: Spot) -> Result<()> {
+        let tx = self.write()?;
+        if load_task(&tx, id)?.card.status == from {
+            place(&tx, id, status, spot)?;
+        }
+        Ok(tx.commit()?)
+    }
+
     /// Puts the cards of a column into this order. Those it does not name follow at the end.
     pub fn arrange(&mut self, project: i64, status: Status, order: &[i64]) -> Result<()> {
         let tx = self.write()?;

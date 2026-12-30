@@ -1852,6 +1852,127 @@ def window_large_view_review(env):
 
 
 @case
+def window_decision_once(env):
+    """desktop-app / A decision counts once: a double click neither decides about the next task nor takes it back.
+
+    Steps: click twice at the place of "Accept" in the large view, and then once more after a second; click
+    twice at the place of "Accept" in the panel; double-click "Add next task".
+    Expected: the first double click accepts one task, the later click the next one; in the panel the task stays
+    in Done, although "Send back" is now under the pointer; one new task is added, not two.
+    """
+    agent = env.agent(env.folder("Double"))
+    tasks = plan(agent, "One", "Two", "Three", "Four")
+    for task in tasks:
+        agent.call("finish_task", id=task, summary="There.")
+    window = env.window()
+
+    def twice(view, label, then):
+        """Clicks a button and at once the one that is in its place afterwards."""
+        view.click(label)
+        place = view.wait(lambda: view.all(then, "Button")[0])
+        window.tool("click_element", elementHandle=place["handle"])
+
+    window.click("One")
+    window.click("Open large view")
+    twice(window.inside("Task #1"), "Accept", "Accept")
+    second = window.inside("Task #2")
+    assert second.all("Accept") and not second.usable("Accept") and not second.usable("Send back")
+    window.shows("One", "Button", within="Done")
+    time.sleep(0.5)
+    window.shows("Two", "Button", within="To review")
+    second.click("Accept")
+    window.shows("Two", "Button", within="Done")
+    window.inside("Task #3")
+    window.key(window.ESCAPE)
+    twice(window, "Accept", "Send back")
+    window.shows("Three", "Button", within="Done")
+    assert not window.usable("Send back")
+    window.click("Four")
+    window.click("Send back")
+    window.click("Open large view")
+    twice(window.inside("Task #4"), "Add next task", "Add next task")
+    window.inside("Task #5")
+    time.sleep(0.5)
+    window.shows("Task #5", "Groupbox")
+
+
+@case
+def window_undo_key(env):
+    """desktop-app / Taking back a decision: Ctrl+Z brings a task back to where it was.
+
+    Steps: accept and send back three results in the large view until it closes; press Ctrl+Z three times;
+    accept one again and take it back inside the large view; send one back, let an agent start it and press
+    Ctrl+Z; accept another, delete a third and press Ctrl+Z twice; type into the search and press Ctrl+Z.
+    Expected: the latest decision goes first; every task is back in its place in To review and open, in the
+    large view too; what an agent has started stays with a message; the deleted task comes back before
+    the accepted one; in a text the key changes only the text.
+    """
+    agent = env.agent(env.folder("Back"))
+    ids = plan(agent, "One", "Two", "Three")
+    for task in ids:
+        agent.call("finish_task", id=task, summary="There.")
+    window = env.window()
+
+    def order(*titles):
+        shown = lambda: sorted((e["absolutePosition"]["y"], t) for t in ("One", "Two", "Three") for e in window.all(t, "Button", within="To review"))
+        window.wait(lambda: [t for _, t in shown()] == list(titles))
+
+    def opened(title):
+        window.wait(lambda: window.all("Title", "TextInput")[0].get("accessibleValue") == title)
+
+    order("One", "Two", "Three")
+    window.click("Two")
+    window.click("Open large view")
+    window.inside("Task #2").click("Accept")
+    window.inside("Task #1").click("Send back")
+    window.inside("Task #3").click("Accept")
+    window.hides("Task #3", "Groupbox")
+    order()
+    window.wait(lambda: "(done)" in agent.call("get_task", id=3))
+    for title, left in (("Three", ["Three"]), ("One", ["One", "Three"]), ("Two", ["One", "Two", "Three"])):
+        window.shortcut("z")
+        order(*left)
+        opened(title)
+    window.wait(lambda: all("(review)" in agent.call("get_task", id=task) for task in ids))
+    window.shortcut("z")
+    time.sleep(0.3)
+    order("One", "Two", "Three")
+
+    window.click("Open large view")
+    window.inside("Task #2").click("Accept")
+    window.inside("Task #1")
+    window.shortcut("z")
+    window.inside("Task #2").shows("Accept")
+    order("One", "Two", "Three")
+    window.key(window.ESCAPE)
+
+    window.click("Send back")
+    window.wait(lambda: "(todo)" in agent.call("get_task", id=2))
+    agent.call("start_task", id=2)
+    window.shows("Two", "Button", within="In progress")
+    window.shortcut("z")
+    window.shows("Cannot be undone")
+    window.shows("Two", "Button", within="In progress")
+
+    window.click("One")
+    window.click("Accept")
+    window.shows("One", "Button", within="Done")
+    window.click("Three")
+    window.click("Delete task")
+    window.hides("Three", "Button")
+    window.shortcut("z")
+    order("Three")
+    window.shows("One", "Button", within="Done")
+    window.type("Search", "e")
+    window.shortcut("z")
+    time.sleep(0.3)
+    window.shows("One", "Button", within="Done")
+    window.key(window.ESCAPE)
+    window.shortcut("z")
+    order("One", "Three")
+
+
+@case
 def window_large_view_add(env):
     """desktop-app / Adding tasks in the large view: one task after the other without leaving it.
 

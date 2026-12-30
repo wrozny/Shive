@@ -2,7 +2,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme, Focus } from "theme.slint";
 import { Muted, IconButton, TextButton } from "controls.slint";
 import { DialogBase } from "dialog.slint";
-import { State, Actions } from "state.slint";
+import { State, Actions, TaskKeys } from "state.slint";
 import { TaskArea, TaskTitle, DeleteTask, Decision, TaskPriority, UnsureMark, RememberMark, TaskQuestions, TaskOutcome, TaskDescription, TaskNotes } from "task.slint";
 
 // One of the two columns, which share the width equally and scroll on their own.
@@ -52,7 +52,15 @@ export component TaskDialog inherits DialogBase {
     }
     property <bool> goes-on: root.reviewing && !root.in-review && State.review.length > 0;
 
+    // The next task has its buttons in the same place.
+    pause := Timer {
+        interval: Theme.pause;
+        running: false;
+        triggered => { self.running = false; }
+    }
+
     function review-next() {
+        pause.start();
         if State.review.length > 0 {
             Actions.open-task(State.review[0].id);
         } else {
@@ -65,10 +73,12 @@ export component TaskDialog inherits DialogBase {
             Actions.move(State.task-id, column);
             root.review-next();
         } else {
+            pause.start();
             Actions.move(State.task-id, column);
         }
     }
     function add-next() {
+        pause.start();
         root.reviewing = false;
         Actions.add-task();
     }
@@ -78,7 +88,7 @@ export component TaskDialog inherits DialogBase {
             root.add-next();
             return accept;
         }
-        reject
+        TaskKeys.pressed(event)
     }
 
     VerticalLayout {
@@ -97,16 +107,19 @@ export component TaskDialog inherits DialogBase {
             Muted { text: "#" + State.task-number; }
             Rectangle { horizontal-stretch: 1; }
             if State.task-decidable: Decision {
+                enabled: !pause.running;
                 decided(column) => { root.decide(column); }
             }
             if root.goes-on: TextButton {
                 label: @tr("Next to review");
                 main: true;
+                enabled: !pause.running;
                 clicked => { root.review-next(); }
             }
             if State.task-column == 0 && !root.goes-on: TextButton {
                 label: @tr("Add next task");
                 icon: @image-url("icons/plus.svg");
+                enabled: !pause.running;
                 clicked => { root.add-next(); }
             }
             Rectangle { width: 4px; }

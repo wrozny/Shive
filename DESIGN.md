@@ -94,6 +94,8 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 - A list that grows with use opens beside the menu, from a row with an arrow. It offers the ten most useful entries and, if there are more, a last row that opens all of them in a dialog. There is one such level, never a second.
 - Every menu works with the keyboard: the menu key opens it, arrows move, right and left enter and leave the list beside it, Enter chooses, Esc closes. Opening a menu does not change the selection.
 - Everything a drag can do is also in the context menu.
+- `Ctrl+Z` takes back what was done last on the board.
+- A button that takes the place of the one just clicked waits for a second, so that a double click decides only once.
 - What concerns all cards of a column is in the menu of its name, which a left click opens. A right click is only for a single object.
 
 ### Dialogs

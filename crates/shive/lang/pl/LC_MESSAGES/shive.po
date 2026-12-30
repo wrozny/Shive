@@ -307,6 +307,12 @@ msgstr "Menu kolumny: {}"
 msgid "Sort"
 msgstr "Sortuj"
 
+msgid "Cannot be undone"
+msgstr "Nie można cofnąć"
+
+msgid "An agent has already gone on with {}."
+msgstr "Agent zajął się już zadaniem {}."
+
 msgid "Add next task"
 msgstr "Dodaj następne zadanie"
 

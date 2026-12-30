@@ -56,6 +56,8 @@ export global Theme {
     out property <duration> quick: 120ms;
     // Cards that change their place.
     out property <duration> glide: 160ms;
+    // After a decision the next one has to wait, so that a double click makes only one.
+    out property <duration> pause: 1s;
 
     // Areas are content, not chrome, so they may be colourful.
     public pure function area(hue: int) -> color {
