@@ -120,6 +120,11 @@ fn connect(app: &App) {
     actions.on_add_task(|| slint::Timer::single_shot(std::time::Duration::ZERO, || with_board(Board::add_task)));
     actions.on_open_task(|id| with_board(|b| b.open_task(id.into())));
     actions.on_move(|id, column| with_board(|b| b.move_task(id.into(), column as usize)));
+    actions.on_decide(|id, column| {
+        let mut went_on = false;
+        with_board(|b| went_on = b.decide(id.into(), column as usize));
+        went_on
+    });
     actions.on_undo(|| with_board(Board::undo));
     actions.on_drag_data(|id| DataTransfer::from(SharedString::from(id.to_string())));
     actions.on_drop(|id, column, slot| with_board(|b| b.drop_task(id.into(), column as usize, slot as usize)));

@@ -50,7 +50,7 @@ component TaskPanel inherits VerticalLayout {
         enabled: !pause.running;
         decided(column) => {
             pause.start();
-            Actions.move(State.task-id, column);
+            Actions.decide(State.task-id, column);
         }
     }
     VerticalLayout {

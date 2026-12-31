@@ -148,8 +148,8 @@ export global Shortcuts {
 // The keys for the tasks of the open project. The board and the large view ask here.
 export global TaskKeys {
     public function pressed(event: KeyEvent) -> EventResult {
-        // A text that is being typed has an undo of its own.
-        if event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift && event.text == "z" && !Focus.typing {
+        // A text that is being typed has an undo of its own. Caps Lock makes the letter a capital.
+        if event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift && event.text.to-lowercase() == "z" && !Focus.typing {
             Actions.undo();
             return accept;
         }
@@ -195,6 +195,9 @@ export global Actions {
     // 0 closes the task.
     callback open-task(int);
     callback move(int, int);
+    // Moves the open task by a decision about its result. One in *To review* is followed by the next
+    // one there; tells whether there was one.
+    callback decide(int, int) -> bool;
     // Takes back the last move of a card, or what the newest message offers to undo.
     callback undo();
     pure callback drag-data(int) -> data-transfer;

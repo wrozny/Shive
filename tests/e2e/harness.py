@@ -220,6 +220,27 @@ class Frame:
         for message, button in [(0x0200, 0), (0x0201, 1), (0x0202, 0)]:  # Move, press, release.
             self.user32.PostMessageW(self.window, message, button, y << 16 | x)
 
+    def control(self, letter, capital=False):
+        """Presses Ctrl and a letter in the window alone, optionally with Caps Lock on."""
+        thread = self.user32.GetWindowThreadProcessId(self.window, None)
+        mine = ctypes.windll.kernel32.GetCurrentThreadId()
+        # Messages do not change what Windows tells the app about keys being held, so that is set too.
+        assert self.user32.AttachThreadInput(mine, thread, True), "no access to the keys of the window"
+        before, held = (ctypes.c_ubyte * 256)(), (ctypes.c_ubyte * 256)()
+        self.user32.GetKeyboardState(before)
+        held[0x11] = held[0xA2] = 0x80  # VK_CONTROL, VK_LCONTROL
+        held[0x14] = int(capital)  # VK_CAPITAL
+        try:
+            self.user32.SetKeyboardState(held)
+            for key, up in ((0x11, False), (ord(letter), False), (ord(letter), True), (0x11, True)):
+                scan = self.user32.MapVirtualKeyW(key, 0)
+                flags = 0xC0000001 if up else 1
+                self.user32.PostMessageW(self.window, 0x0101 if up else 0x0100, key, ctypes.c_long(flags | scan << 16))
+            time.sleep(0.3)
+        finally:
+            self.user32.SetKeyboardState(before)
+            self.user32.AttachThreadInput(mine, thread, False)
+
     def press(self, x, heights):
         """Drags something inside of the window up or down along these heights."""
         steps = [(0x0200, 0, heights[0]), (0x0201, 1, heights[0]), *[(0x0200, 1, y) for y in heights], (0x0202, 0, heights[-1])]

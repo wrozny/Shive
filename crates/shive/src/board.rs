@@ -398,6 +398,21 @@ impl Board {
         self.put(id, Status::ALL[column], Spot::Natural);
     }
 
+    /// Moves a task the owner has decided about. From *To review* it goes on with the shown task below,
+    /// or the topmost one after the last. Tells whether there was one.
+    pub fn decide(&mut self, id: i64, column: usize) -> bool {
+        let queue = self.visible(Status::Review);
+        let in_review = self.card(id).is_some_and(|card| card.status == Status::Review);
+        self.move_task(id, column);
+        if !in_review {
+            return false;
+        }
+        let below = queue.iter().skip_while(|c| **c != id).nth(1);
+        let next = below.or_else(|| queue.iter().find(|c| **c != id)).copied();
+        next.into_iter().for_each(|next| self.open_task(next));
+        next.is_some()
+    }
+
     fn put(&mut self, id: i64, status: Status, spot: Spot) {
         let from = self.card(id).map(|card| card.status);
         if let (Screen::Project(project), Some(from)) = (self.view.screen, from.filter(|from| *from != status)) {
