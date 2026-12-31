@@ -68,13 +68,11 @@ export component TaskDialog inherits DialogBase {
         }
     }
     function decide(column: int) {
+        pause.start();
         // Outside of *To review* there is no queue to go through.
-        if root.in-review {
-            Actions.move(State.task-id, column);
-            root.review-next();
-        } else {
-            pause.start();
-            Actions.move(State.task-id, column);
+        let queued = root.in-review;
+        if !Actions.decide(State.task-id, column) && queued {
+            root.close();
         }
     }
     function add-next() {

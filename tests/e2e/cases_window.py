@@ -1778,10 +1778,10 @@ def window_large_view(env):
 def window_large_view_review(env):
     """desktop-app / Going through To review: a decision in the large view opens the next task.
 
-    Steps: with an area chosen open the lower of three results in the large view; type a note and
+    Steps: with an area chosen open the last of three results in the large view; type a note and
     accept at once; send the next one back; answer the question of the third and correct the answer;
     go on to the last one and accept it; send a task of Done back in the large view; decide in the panel.
-    Expected: every decision shows the topmost task left in To review, which the area does not hide; the
+    Expected: below the last task it goes on at the top of To review, without what the area hides; the
     note belongs to the task it was typed in; an answered task stays until "Next to review"; after
     the last one the dialog closes and the panel keeps its task; elsewhere a decision moves nothing on.
     """
@@ -1856,9 +1856,9 @@ def window_decision_once(env):
     """desktop-app / A decision counts once: a double click neither decides about the next task nor takes it back.
 
     Steps: click twice at the place of "Accept" in the large view, and then once more after a second; click
-    twice at the place of "Accept" in the panel; double-click "Add next task".
-    Expected: the first double click accepts one task, the later click the next one; in the panel the task stays
-    in Done, although "Send back" is now under the pointer; one new task is added, not two.
+    twice at the place of "Accept" in the panel, also for the last task; double-click "Add next task".
+    Expected: every double click accepts one task, the later click the next one; the last task stays in Done,
+    although "Send back" is now under the pointer; one new task is added, not two.
     """
     agent = env.agent(env.folder("Double"))
     tasks = plan(agent, "One", "Two", "Three", "Four")
@@ -1884,11 +1884,17 @@ def window_decision_once(env):
     window.shows("Two", "Button", within="Done")
     window.inside("Task #3")
     window.key(window.ESCAPE)
-    twice(window, "Accept", "Send back")
+    twice(window, "Accept", "Accept")
     window.shows("Three", "Button", within="Done")
-    assert not window.usable("Send back")
-    window.click("Four")
+    assert window.all("Accept") and not window.usable("Accept")
+    time.sleep(0.5)
+    window.shows("Four", "Button", within="To review")
+    twice(window, "Accept", "Send back")
+    window.shows("Four", "Button", within="Done")
+    time.sleep(0.5)
+    window.shows("Four", "Button", within="Done")
     window.click("Send back")
+    window.shows("Four", "Button", within="To do")
     window.click("Open large view")
     twice(window.inside("Task #4"), "Add next task", "Add next task")
     window.inside("Task #5")
@@ -1924,12 +1930,12 @@ def window_undo_key(env):
     window.click("Two")
     window.click("Open large view")
     window.inside("Task #2").click("Accept")
-    window.inside("Task #1").click("Send back")
-    window.inside("Task #3").click("Accept")
-    window.hides("Task #3", "Groupbox")
+    window.inside("Task #3").click("Send back")
+    window.inside("Task #1").click("Accept")
+    window.hides("Task #1", "Groupbox")
     order()
-    window.wait(lambda: "(done)" in agent.call("get_task", id=3))
-    for title, left in (("Three", ["Three"]), ("One", ["One", "Three"]), ("Two", ["One", "Two", "Three"])):
+    window.wait(lambda: "(done)" in agent.call("get_task", id=1))
+    for title, left in (("One", ["One"]), ("Three", ["One", "Three"]), ("Two", ["One", "Two", "Three"])):
         window.shortcut("z")
         order(*left)
         opened(title)
@@ -1940,8 +1946,8 @@ def window_undo_key(env):
 
     window.click("Open large view")
     window.inside("Task #2").click("Accept")
-    window.inside("Task #1")
-    window.shortcut("z")
+    window.inside("Task #3")
+    window.shortcut("Z")  # As Caps Lock makes it.
     window.inside("Task #2").shows("Accept")
     order("One", "Two", "Three")
     window.key(window.ESCAPE)
@@ -1970,6 +1976,80 @@ def window_undo_key(env):
     window.key(window.ESCAPE)
     window.shortcut("z")
     order("One", "Three")
+
+
+@case
+def window_decision_goes_on(env):
+    """desktop-app / Going through To review: a decision in the panel opens the task below.
+
+    Steps: of four tasks in To review, the third with a question, accept the second in the panel; answer
+    the question; send the fourth back; accept the first; send it back from Done.
+    Expected: the third opens and stays after the answer; below the fourth it goes on with the first, which
+    the panel keeps because nothing is left; in Done a decision keeps the task as well.
+    """
+    agent = env.agent(env.folder("Below"))
+    one, two, three, four = plan(agent, "One", "Two", "Three", "Four")
+    # In this order, because a result goes to the end of the column.
+    agent.call("finish_task", id=one, summary="There.")
+    agent.call("finish_task", id=two, summary="There.")
+    agent.call("ask_owner", id=three, proposal="P", questions=[{"question": "Sure?", "options": ["Yes", "No"]}])
+    agent.call("finish_task", id=four, summary="There.")
+    window = env.window()
+
+    def opened(title):
+        window.wait(lambda: window.all("Title", "TextInput")[0].get("accessibleValue") == title)
+
+    window.click("Two")
+    window.click("Accept")
+    window.shows("Two", "Button", within="Done")
+    opened("Three")
+    window.click("Yes")
+    window.shows("Three", "Button", within="To do")
+    opened("Three")
+    window.click("Four")
+    window.click("Send back")
+    window.shows("Four", "Button", within="To do")
+    opened("One")
+    for decision, column in (("Accept", "Done"), ("Send back", "To do")):
+        window.click(decision)
+        window.shows("One", "Button", within=column)
+        time.sleep(0.3)
+        opened("One")
+
+
+@case
+def visible_window_undo_key(env):
+    """desktop-app / Taking back a decision: Ctrl+Z works with the messages a real keyboard sends.
+
+    Steps: in a real window click into the outcome, accept the task in the panel and press Ctrl+Z as
+    Windows reports it; do the same in the large view, then with Caps Lock on.
+    Expected: each time the task is back in To review.
+    """
+    agent = env.agent(env.folder("Keys"))
+    for task in plan(agent, "One", "Two"):
+        agent.call("finish_task", id=task, summary="There it is.")
+    window = env.window(visible=True)
+    frame = Frame(window.process)
+
+    def back(view, capital=False):
+        view.click("Accept")
+        window.shows("One", "Button", within="Done")
+        frame.control("Z", capital)
+        window.shows("One", "Button", within="To review")
+        window.wait(lambda: "(review)" in agent.call("get_task", id=1))
+
+    def outcome():
+        # The real pointer can get in the way of a click in a visible window, so it is repeated.
+        window.click("One")
+        time.sleep(0.3)
+        return window.all("There it is.", "Text")[0]
+
+    text = window.wait(outcome)
+    window.tool("click_element", elementHandle=text["handle"])
+    back(window)
+    window.click("Open large view")
+    back(window.inside("Task #1"))
+    back(window.inside("Task #1"), capital=True)
 
 
 @case
