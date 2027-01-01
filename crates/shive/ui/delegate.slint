@@ -1,0 +1,362 @@
+import { ListView, ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Label, Muted, Heading, Icon, Dot, Pressable, Check, TextButton, Section, AgentSign } from "controls.slint";
+import { Dialog, Tab } from "dialog.slint";
+import { Field } from "field.slint";
+import { Menu, MenuItem, AreaItem, MenuSeparator } from "menu.slint";
+import { Select } from "select.slint";
+import { State, Actions, PickRow, ProgramRow, RunRow } from "state.slint";
+
+component Divider inherits Rectangle {
+    width: Theme.line;
+    background: Theme.border;
+}
+
+// Picks many tasks at once. Afterwards each can still be changed by hand.
+component PickSeveral inherits Pressable {
+    label: @tr("Choose several");
+    accessible-role: combobox;
+    accessible-expandable: true;
+    accessible-expanded: list.is-open;
+    height: Theme.control;
+    horizontal-stretch: 0;
+    selected: list.is-open;
+    clicked => { list.show(); }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 6px;
+        Label { text: root.label; }
+        VerticalLayout {
+            alignment: center;
+            Icon { source: @image-url("icons/chevron.svg"); }
+        }
+    }
+    list := Menu {
+        x: root.width - self.width;
+        y: root.height + 4px;
+        rows: State.areas.length + 2;
+        MenuItem {
+            index: 0;
+            label: @tr("The whole project");
+            chosen => { Actions.pick-tasks(""); }
+        }
+        MenuItem {
+            index: 1;
+            label: @tr("None");
+            chosen => { Actions.pick-none(); }
+        }
+        MenuSeparator { }
+        for area[i] in State.areas: AreaItem {
+            index: 2 + i;
+            area: area;
+            chosen => { Actions.pick-tasks(area.name); }
+        }
+    }
+}
+
+component PickLine inherits HorizontalLayout {
+    in property <PickRow> pick;
+    spacing: 8px;
+    padding-right: 14px;
+    Check {
+        horizontal-stretch: 1;
+        label: root.pick.title;
+        checked: root.pick.picked;
+        clicked => { Actions.pick-task(root.pick.id); }
+    }
+    VerticalLayout {
+        alignment: center;
+        Dot { hue: root.pick.hue; }
+    }
+    Muted {
+        text: root.pick.area;
+        max-width: 90px;
+        overflow: elide;
+    }
+    Muted { text: "#" + root.pick.number; }
+}
+
+// Chooses something in a column where its name stands above it.
+component Choice inherits VerticalLayout {
+    in property <string> name;
+    // Like those of `Select`.
+    in property <[string]> options;
+    in property <string> first;
+    in property <int> current;
+    callback chosen(int);
+    spacing: 4px;
+    Muted { text: root.name; }
+    Select {
+        label: root.name;
+        options: root.options;
+        first: root.first;
+        current: root.current;
+        chosen(i) => { root.chosen(i); }
+    }
+}
+
+// What a program needs before it can do anything.
+component Missing inherits Muted {
+    in property <ProgramRow> program;
+    text: @tr("{} is not installed. Shive needs its command “{}”. Install it, then restart Shive.", root.program.name, root.program.command);
+    wrap: word-wrap;
+}
+
+// What is to be done on the left, who does it on the right.
+component Order inherits HorizontalLayout {
+    property <ProgramRow> program: State.programs[State.program];
+    property <bool> ready: !root.program.missing && State.models.length > 0;
+    spacing: 20px;
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 6px;
+        HorizontalLayout {
+            Muted {
+                horizontal-stretch: 1;
+                text: State.picked > 0 ? @tr("Tasks: {}", State.picked) : @tr("Tasks");
+            }
+            if State.picks.length > 0: PickSeveral { }
+        }
+        if State.picks.length == 0: Muted {
+            text: @tr("No task is ready. Write what should be done, and the agent adds it to the board.");
+            wrap: word-wrap;
+        }
+        ListView {
+            vertical-stretch: 1;
+            accessible-role: list;
+            accessible-label: @tr("Tasks to delegate");
+            for pick in State.picks: PickLine { pick: pick; }
+        }
+        // Messages appear in the corner on the right and would cover it there.
+        TextButton {
+            label: State.starting ? @tr("Starting…") : @tr("Delegate");
+            main: true;
+            enabled: root.ready && !State.starting && (State.picked > 0 || State.order-words != "");
+            clicked => { Actions.delegate(State.order-words); }
+        }
+    }
+    Divider { }
+    VerticalLayout {
+        width: 290px;
+        spacing: 12px;
+        ScrollView {
+            vertical-stretch: 1;
+            content-width: self.width;
+            content-height: side.preferred-height;
+            side := VerticalLayout {
+                width: parent.width;
+                // Room for the scroll bar.
+                padding-right: 14px;
+                alignment: start;
+                spacing: 12px;
+                Choice {
+                    name: @tr("Agent");
+                    // Written out, because Slint cannot make a list of names from the rows.
+                    options: [State.programs[0].name, State.programs[1].name];
+                    current: State.program;
+                    chosen(i) => { Actions.choose-program(i); }
+                }
+                if root.program.missing: Missing { program: root.program; }
+                if !root.program.missing && State.models.length == 0: Muted {
+                    text: State.asking ? @tr("Checking which models there are…") : @tr("Its models are not known yet. Check them in the tab Models.");
+                    wrap: word-wrap;
+                }
+                if root.ready: Choice {
+                    name: @tr("Model");
+                    options: State.models;
+                    current: State.model;
+                    chosen(i) => { Actions.choose-model(i); }
+                }
+                if root.ready && State.efforts.length > 0: Choice {
+                    name: @tr("Effort");
+                    first: @tr("The model decides");
+                    options: State.efforts;
+                    current: State.effort + 1;
+                    chosen(i) => { Actions.choose-effort(i); }
+                }
+                Section {
+                    title: @tr("What matters this time");
+                    Field {
+                        min-height: 72px;
+                        label: @tr("What matters this time");
+                        placeholder: State.picked > 0 ? @tr("Optional") : @tr("What should be done?");
+                        multiline: true;
+                        live: true;
+                        key: State.delegated;
+                        value: State.order-words;
+                        edited(text) => { State.order-words = text; }
+                    }
+                }
+                if State.stresses.length > 0: VerticalLayout {
+                    Muted { text: @tr("Notes to stress"); }
+                    for note in State.stresses: Check {
+                        label: note.text;
+                        checked: note.picked;
+                        clicked => { Actions.stress-note(note.id); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component RunLine inherits Rectangle {
+    in property <RunRow> run;
+    property <bool> working: root.run.state == 0;
+    border-radius: Theme.radius;
+    background: Theme.card;
+    border-width: Theme.line;
+    border-color: Theme.border;
+    HorizontalLayout {
+        padding: 12px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: start;
+            padding-top: 2px;
+            if root.working: AgentSign { }
+            if !root.working: Icon {
+                source: root.run.state == 1 ? @image-url("icons/check.svg") : root.run.state == 2 ? @image-url("icons/error.svg") : @image-url("icons/close.svg");
+                colorize: root.run.state == 2 ? Theme.error : Theme.muted;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 4px;
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                Heading { text: root.run.name; }
+                Muted { text: root.run.model + (root.run.effort != "" ? " · " + root.run.effort : ""); }
+                if !root.working: Muted {
+                    text: root.run.state == 1 ? @tr("Finished") : root.run.state == 2 ? @tr("Failed") : @tr("Stopped");
+                }
+            }
+            if root.run.tasks != "": Label {
+                text: root.run.tasks;
+                wrap: word-wrap;
+            }
+            if root.working: Muted {
+                text: root.run.place == "." ? @tr("Main project folder") : root.run.place != "" ? root.run.place : @tr("It has not said where");
+                overflow: elide;
+            }
+            if root.run.words != "": Muted {
+                text: root.run.words;
+                wrap: word-wrap;
+            }
+        }
+        if root.working && root.run.id != 0: VerticalLayout {
+            alignment: start;
+            TextButton {
+                label: @tr("Stop");
+                clicked => { Actions.stop-run(root.run.id); }
+            }
+        }
+    }
+}
+
+component Agents inherits VerticalLayout {
+    if State.runs.length == 0: Muted {
+        text: @tr("Nobody works here. Agents that you delegate tasks to appear here, and so do others once they take a task.");
+        wrap: word-wrap;
+    }
+    ScrollView {
+        vertical-stretch: 1;
+        content-width: self.width;
+        content-height: list.preferred-height;
+        list := VerticalLayout {
+            width: parent.width;
+            // Room for the scroll bar.
+            padding-right: 14px;
+            alignment: start;
+            spacing: 8px;
+            for run in State.runs: RunLine { run: run; }
+        }
+    }
+}
+
+component Models inherits VerticalLayout {
+    spacing: 14px;
+    HorizontalLayout {
+        alignment: start;
+        TextButton {
+            label: State.asking ? @tr("Checking…") : @tr("Check available models");
+            enabled: !State.asking;
+            clicked => { Actions.ask-for-models(); }
+        }
+    }
+    Muted {
+        text: @tr("Shive asks the installed programs themselves. This uses no tokens.");
+        wrap: word-wrap;
+    }
+    ScrollView {
+        vertical-stretch: 1;
+        content-width: self.width;
+        content-height: lists.preferred-height;
+        lists := HorizontalLayout {
+            width: parent.width;
+            padding-right: 14px;
+            spacing: 20px;
+            for program in State.programs: VerticalLayout {
+                // Both take the same width, whatever is in them.
+                preferred-width: 0px;
+                horizontal-stretch: 1;
+                alignment: start;
+                spacing: 6px;
+                Heading { text: program.name; }
+                if program.missing: Missing { program: program; }
+                if !program.missing && program.models.length == 0: Muted { text: @tr("Not known yet"); }
+                for model in program.models: Label {
+                    text: model;
+                    overflow: elide;
+                }
+            }
+        }
+    }
+}
+
+// Gives tasks to an agent that Shive starts, and shows who works.
+export component DelegateDialog inherits Dialog {
+    title: @tr("Delegate tasks");
+    card-width: 940px;
+    card-height: root.room - 48px;
+
+    property <int> tab;
+    property <int> delegated: State.delegated;
+    // The agent is there, so this is where the owner sees it.
+    changed delegated => { root.tab = 1; }
+
+    HorizontalLayout {
+        vertical-stretch: 1;
+        spacing: 20px;
+        VerticalLayout {
+            width: 150px;
+            alignment: start;
+            spacing: 2px;
+            Tab {
+                label: @tr("Tasks");
+                icon: @image-url("icons/check.svg");
+                selected: root.tab == 0;
+                clicked => { root.tab = 0; }
+            }
+            Tab {
+                label: @tr("Agents");
+                icon: @image-url("icons/agent.svg");
+                count: State.agents-at-work;
+                selected: root.tab == 1;
+                clicked => { root.tab = 1; }
+            }
+            Tab {
+                label: @tr("Models");
+                icon: @image-url("icons/models.svg");
+                selected: root.tab == 2;
+                clicked => { root.tab = 2; }
+            }
+        }
+        Divider { }
+        if root.tab == 0: Order { horizontal-stretch: 1; }
+        if root.tab == 1: Agents { horizontal-stretch: 1; }
+        if root.tab == 2: Models { horizontal-stretch: 1; }
+    }
+}

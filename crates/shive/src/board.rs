@@ -3,13 +3,16 @@
 //! Moves and deletions change the shown board at once; the write follows on the storage
 //! thread, and the snapshot that comes back confirms it.
 
+use crate::agents::{self, Order, Program};
 use crate::folders;
 use crate::language::{self, LANGUAGES};
-use crate::worker::{Event, Job, Screen, Snapshot, View, Worker};
+use crate::worker::{Event, Job, Offer, Screen, Snapshot, View, Worker, remember_models, remember_offer};
 use crate::zoom::Zoom;
 use crate::{App, AreaRow, CardRow, DigestRow, NoteRow, ProjectRow, QuestionRow, State, ToastKind, ToastRow};
+use crate::{PickRow, ProgramRow, RunRow, StressRow};
 use shive_core::{
-    Author, Card, Error, Folder, FolderProblem, Note, Priority, Project, Question, Result, Spot, Status, Store,
+    Author, Card, Error, Folder, FolderProblem, Note, Priority, Project, Question, Result, Run, RunState, Spot, Status,
+    Store,
 };
 use shive_core::{News, TaskEdit, Unreadable, area_name, landing, sorted};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
@@ -67,6 +70,25 @@ struct Rows {
     digests: Rc<VecModel<DigestRow>>,
     archive: Rc<VecModel<CardRow>>,
     toasts: Rc<VecModel<ToastRow>>,
+    picks: Rc<VecModel<PickRow>>,
+    stresses: Rc<VecModel<StressRow>>,
+    runs: Rc<VecModel<RunRow>>,
+    programs: Rc<VecModel<ProgramRow>>,
+    models: Rc<VecModel<SharedString>>,
+    efforts: Rc<VecModel<SharedString>>,
+}
+
+/// The order that the owner is putting together.
+#[derive(Default)]
+struct OrderDraft {
+    tasks: HashSet<i64>,
+    notes: HashSet<i64>,
+    /// Which of the programs are installed, once that is known.
+    installed: Option<[bool; Program::ALL.len()]>,
+    /// The programs are being asked for their models.
+    asking: bool,
+    /// An agent is being started.
+    starting: bool,
 }
 
 pub struct Board {
@@ -86,6 +108,7 @@ pub struct Board {
     last_toast: i32,
     /// What can be taken back, the latest last.
     moves: Vec<Move>,
+    order: OrderDraft,
 }
 
 impl Board {
@@ -106,6 +129,12 @@ impl Board {
         state.set_digests(model(&rows.digests));
         state.set_archive(model(&rows.archive));
         state.set_toasts(model(&rows.toasts));
+        state.set_picks(model(&rows.picks));
+        state.set_stresses(model(&rows.stresses));
+        state.set_runs(model(&rows.runs));
+        state.set_programs(model(&rows.programs));
+        state.set_models(model(&rows.models));
+        state.set_efforts(model(&rows.efforts));
         let languages = LANGUAGES.map(|(_, name)| SharedString::from(name));
         state.set_languages(ModelRc::new(VecModel::from(languages.to_vec())));
         Board {
@@ -121,6 +150,7 @@ impl Board {
             toasts: Vec::new(),
             last_toast: 0,
             moves: Vec::new(),
+            order: OrderDraft::default(),
         }
     }
 
@@ -173,6 +203,28 @@ impl Board {
                 }
             }
             Event::News(news) => self.tell(news),
+            Event::Started => {
+                self.order =
+                    OrderDraft { installed: self.order.installed, asking: self.order.asking, ..OrderDraft::default() };
+                if let Some(app) = self.app.upgrade() {
+                    let state = app.global::<State>();
+                    state.set_order_words(SharedString::new());
+                    state.set_delegated(state.get_delegated() + 1);
+                }
+                self.render();
+            }
+            Event::NotStarted(reason) => {
+                self.order.starting = false;
+                self.render();
+                self.toast(ToastKind::AgentNotStarted, reason, None);
+            }
+            Event::NotStopped(agent) => self.toast(ToastKind::AgentNotStopped, agent, None),
+            Event::Ended(run, state, words) => {
+                let kind = if state == RunState::Finished { ToastKind::AgentFinished } else { ToastKind::AgentFailed };
+                let name = agents::program_name(&run);
+                let detail = if words.is_empty() { name.to_owned() } else { format!("{name}: {words}") };
+                self.toast(kind, detail, None);
+            }
             Event::FolderRefused(error) => {
                 self.creating = false;
                 match error {
@@ -265,6 +317,161 @@ impl Board {
 
     pub fn edit_overview(&mut self, text: String) {
         self.in_project(move |store, project| store.set_overview(project, &text));
+    }
+
+    pub fn edit_instructions(&mut self, text: String) {
+        self.in_project(move |store, project| store.set_instructions(project, &text));
+    }
+
+    // Agents
+
+    /// The owner is about to delegate something: begins with the open task.
+    pub fn begin_order(&mut self) {
+        self.order.tasks = self.view.task.into_iter().collect();
+        self.order.notes.clear();
+        self.render();
+        self.look_for_programs(false);
+    }
+
+    /// Finds out which programs are installed, and asks them for their models: all of them when
+    /// `anew`, otherwise those whose models are not known yet.
+    pub fn look_for_programs(&mut self, anew: bool) {
+        let Some(shown) = &self.shown else { return };
+        if std::mem::replace(&mut self.order.asking, true) {
+            return;
+        }
+        let wanted: Vec<bool> = shown.offers.iter().map(|offer| anew || offer.models.is_empty()).collect();
+        self.render();
+        std::thread::spawn(move || {
+            let files = Program::ALL.map(Program::find);
+            let installed = files.each_ref().map(Option::is_some);
+            crate::later(move |b| b.programs_found(installed));
+            // Each takes a few seconds, so both are asked at once.
+            let asked = Program::ALL.into_iter().zip(files).zip(wanted).filter(|(_, wanted)| *wanted);
+            let asked: Vec<_> = asked
+                .filter_map(|((program, file), _)| file.map(|file| (program, file)))
+                .map(|(program, file)| (program, std::thread::spawn(move || program.models(&file))))
+                .collect();
+            let answers: Vec<_> = asked.into_iter().map(|(p, answer)| (p, answer.join().ok().flatten())).collect();
+            crate::later(move |b| b.models_found(answers));
+        });
+    }
+
+    fn programs_found(&mut self, installed: [bool; Program::ALL.len()]) {
+        self.order.installed = Some(installed);
+        self.render();
+    }
+
+    fn models_found(&mut self, answers: Vec<(Program, Option<Vec<agents::Model>>)>) {
+        self.order.asking = false;
+        for (program, models) in answers {
+            let Some(models) = models else {
+                self.toast(ToastKind::ModelsUnknown, program.name().into(), None);
+                continue;
+            };
+            if let Some(shown) = &mut self.shown {
+                shown.offers[program as usize].models.clone_from(&models);
+            }
+            self.run(move |store| remember_models(store, program, &models));
+        }
+        self.render();
+    }
+
+    /// The program the order goes to: the one chosen last, or one that is installed if that is not.
+    fn program(&self, shown: &Snapshot) -> usize {
+        let installed = self.order.installed.filter(|installed| !installed[shown.program]);
+        installed.and_then(|installed| installed.iter().position(|there| *there)).unwrap_or(shown.program)
+    }
+
+    pub fn choose_program(&mut self, place: usize) {
+        let Some(shown) = &mut self.shown else { return };
+        shown.program = place;
+        self.choose(|_| {});
+    }
+
+    pub fn choose_model(&mut self, place: usize) {
+        self.choose(|offer| {
+            if let Some(model) = offer.models.get(place) {
+                offer.model.clone_from(&model.id);
+                // Another model may not know it.
+                if !model.efforts.contains(&offer.effort) {
+                    offer.effort.clear();
+                }
+            }
+        });
+    }
+
+    /// The first place leaves it to the model.
+    pub fn choose_effort(&mut self, place: usize) {
+        self.choose(|offer| {
+            let effort = place.checked_sub(1).and_then(|place| chosen_model(offer)?.efforts.get(place).cloned());
+            offer.effort = effort.unwrap_or_default();
+        });
+    }
+
+    fn choose(&mut self, change: impl FnOnce(&mut Offer)) {
+        let Some(place) = self.shown.as_ref().map(|shown| self.program(shown)) else { return };
+        let Some(shown) = &mut self.shown else { return };
+        change(&mut shown.offers[place]);
+        shown.program = place;
+        let (program, offer) = (Program::ALL[place], shown.offers[place].clone());
+        self.render();
+        self.run(move |store| remember_offer(store, program, &offer));
+    }
+
+    pub fn pick_task(&mut self, id: i64) {
+        toggle(&mut self.order.tasks, id);
+        self.render();
+    }
+
+    /// Picks exactly the tasks of an area, or all of them without one.
+    pub fn pick_tasks(&mut self, area: &str) {
+        let Some(shown) = &self.shown else { return };
+        let of_area = open_to_agents(shown).into_iter().filter(|c| area.is_empty() || c.area == area);
+        self.order.tasks = of_area.map(|c| c.id).collect();
+        self.render();
+    }
+
+    pub fn pick_none(&mut self) {
+        self.order.tasks.clear();
+        self.render();
+    }
+
+    pub fn stress_note(&mut self, id: i64) {
+        toggle(&mut self.order.notes, id);
+        self.render();
+    }
+
+    /// Starts an agent with the order as it is.
+    pub fn delegate(&mut self, words: String) {
+        let Some((shown, project)) = self.shown.as_ref().and_then(|s| Some((s, s.project.as_ref()?))) else { return };
+        let place = self.program(shown);
+        let offer = &shown.offers[place];
+        let Some(model) = chosen_model(offer) else { return };
+        let tasks = open_to_agents(shown).into_iter().filter(|c| self.order.tasks.contains(&c.id));
+        let order = Order {
+            project: project.id,
+            root: project.root.clone(),
+            program: Program::ALL[place],
+            model: model.clone(),
+            effort: offer.effort.clone(),
+            tasks: tasks.map(|c| agents::Job { id: c.id, number: c.number, title: c.title.clone() }).collect(),
+            notes: shown.notes.iter().filter(|n| self.order.notes.contains(&n.id)).map(|n| n.body.clone()).collect(),
+            words,
+            instructions: project.instructions.clone(),
+        };
+        // Pressing twice would start two.
+        if (order.tasks.is_empty() && order.words.trim().is_empty())
+            || std::mem::replace(&mut self.order.starting, true)
+        {
+            return;
+        }
+        self.render();
+        self.worker.delegate(order);
+    }
+
+    pub fn stop_run(&mut self, id: i64) {
+        self.worker.stop_run(id);
     }
 
     // Settings
@@ -783,6 +990,8 @@ impl Board {
         state.set_project_shared(project.is_some_and(|p| p.shared));
         state.set_project_root(project.map_or("", |p| &p.root).into());
         state.set_overview(project.map_or("", |p| &p.overview).into());
+        state.set_instructions(project.map_or("", |p| &p.instructions).into());
+        self.render_order(&state, shown, hue);
         update_fields(&self.rows.project_notes, shown.notes.iter().map(note_row).collect());
         let digests = shown.digests.iter().map(|d| DigestRow {
             area: d.area.as_str().into(),
@@ -802,6 +1011,11 @@ impl Board {
             state.set_task_unsure(card.unsure);
             state.set_task_remember(card.remember);
             state.set_task_asks(card.asks());
+            state.set_task_worktree(checkout_name(&card.worktree, project.map_or("", |p| &p.root)).into());
+            let agent = card.agent.as_ref().filter(|_| card.status == Status::Doing);
+            state.set_task_agent(sign_of(card));
+            state.set_task_agent_name(agent.map_or("", |agent| client_name(&agent.name)).into());
+            state.set_task_agent_seen(agent.map_or("", |agent| &agent.seen).into());
             state.set_task_number(card.number as i32);
             state.set_task_archived(card.archived_at.is_some());
             state.set_task_column(Status::ALL.iter().position(|s| *s == card.status).unwrap_or(0) as i32);
@@ -810,13 +1024,140 @@ impl Board {
             state.set_task_body(task.body.as_str().into());
             state.set_task_summary(task.summary.as_str().into());
             state.set_task_files(task.files.as_str().into());
-            state.set_task_worktree(checkout_name(&task.worktree, project.map_or("", |p| &p.root)).into());
             update_fields(&self.rows.task_notes, notes.iter().map(note_row).collect());
             update_questions(&self.rows.task_questions, &task.questions);
         }
         state.set_task_loaded(details.is_some());
         state.set_task_id(card.map_or(0, |c| c.id as i32));
         state.set_loaded(true);
+    }
+
+    /// The dialog for delegating: what can be delegated, to whom, and who is at work.
+    fn render_order(&self, state: &State, shown: &Snapshot, hue: impl Fn(&str) -> i32) {
+        let picks = open_to_agents(shown).into_iter().map(|c| PickRow {
+            id: c.id as i32,
+            number: c.number as i32,
+            title: c.title.as_str().into(),
+            area: c.area.as_str().into(),
+            hue: hue(&c.area),
+            picked: self.order.tasks.contains(&c.id),
+        });
+        let picks: Vec<PickRow> = picks.collect();
+        state.set_picked(picks.iter().filter(|row| row.picked).count() as i32);
+        update(&self.rows.picks, picks);
+        let stresses = shown.notes.iter().filter(|n| n.author == Author::Owner).map(|n| StressRow {
+            id: n.id as i32,
+            text: shive_core::first_line(&n.body).into(),
+            picked: self.order.notes.contains(&n.id),
+        });
+        update(&self.rows.stresses, stresses.collect());
+
+        let installed = self.order.installed;
+        let programs = Program::ALL.iter().zip(&shown.offers).enumerate().map(|(place, (program, offer))| {
+            let same = self.rows.programs.row_data(place);
+            let names: Vec<SharedString> = offer.models.iter().map(|model| model.name.as_str().into()).collect();
+            let same = same.filter(|row| row.models.iter().eq(names.iter().cloned()));
+            ProgramRow {
+                name: program.name().into(),
+                command: program.command().into(),
+                missing: installed.is_some_and(|installed| !installed[place]),
+                models: same.map_or_else(|| ModelRc::new(VecModel::from(names)), |row| row.models),
+            }
+        });
+        update(&self.rows.programs, programs.collect());
+        let program = self.program(shown);
+        let offer = &shown.offers[program];
+        let model = chosen_model(offer);
+        update(&self.rows.models, offer.models.iter().map(|model| model.name.as_str().into()).collect());
+        update(&self.rows.efforts, model.iter().flat_map(|m| &m.efforts).map(SharedString::from).collect());
+        state.set_program(program as i32);
+        state.set_model(offer.models.iter().position(|m| Some(m) == model).map_or(-1, |place| place as i32));
+        let effort = model.and_then(|model| model.efforts.iter().position(|effort| *effort == offer.effort));
+        state.set_effort(effort.map_or(-1, |place| place as i32));
+        state.set_asking(self.order.asking);
+        state.set_starting(self.order.starting);
+
+        let root = shown.project.as_ref().map_or("", |project| &project.root);
+        let named = |ids: &[i64]| {
+            let tasks = ids.iter().filter_map(|id| shown.cards.iter().find(|c| c.id == *id));
+            tasks.map(|c| format!("#{} {}", c.number, c.title)).collect::<Vec<_>>().join(", ")
+        };
+        let run_row = |run: &Run| {
+            // Where its latest task is, as the agent told.
+            let at_work = |c: &&Card| run.tasks.contains(&c.id) && c.status == Status::Doing && !c.worktree.is_empty();
+            let place = shown.cards.iter().rfind(at_work).map_or(root, |c| &c.worktree);
+            let working = run.state == RunState::Working;
+            RunRow {
+                id: run.id as i32,
+                name: agents::program_name(run).into(),
+                model: run.model.as_str().into(),
+                effort: run.effort.as_str().into(),
+                tasks: named(&run.tasks).into(),
+                place: if working { checkout_name(place, root).into() } else { SharedString::new() },
+                words: run.words.as_str().into(),
+                state: match run.state {
+                    RunState::Working => 0,
+                    RunState::Finished => 1,
+                    RunState::Failed => 2,
+                    RunState::Stopped => 3,
+                },
+            }
+        };
+        // Conversations that the owner has begun elsewhere.
+        let mine: HashSet<i64> = working(shown).flat_map(|run| run.tasks.iter().copied()).collect();
+        let others = shown.cards.iter().filter(|c| sign_of(c) == 1 && !mine.contains(&c.id)).map(|c| RunRow {
+            name: c.agent.as_ref().map_or("", |agent| client_name(&agent.name)).into(),
+            tasks: named(&[c.id]).into(),
+            place: checkout_name(&c.worktree, root).into(),
+            ..RunRow::default()
+        });
+        let ended = shown.runs.iter().filter(|run| run.state != RunState::Working).map(run_row);
+        let runs: Vec<RunRow> = working(shown).map(run_row).chain(others).chain(ended).collect();
+        state.set_agents_at_work(runs.iter().filter(|row| row.state == 0).count() as i32);
+        update(&self.rows.runs, runs);
+    }
+}
+
+/// The tasks that can be delegated, in the order in which agents take them: those an agent has left
+/// first, then the queue. What a working agent already got is not among them.
+fn open_to_agents(shown: &Snapshot) -> Vec<&Card> {
+    let taken: HashSet<i64> = working(shown).flat_map(|run| run.tasks.iter().copied()).collect();
+    let free = |c: &&Card| !c.is_draft() && !c.asks() && !taken.contains(&c.id);
+    let left = |c: &&Card| c.status == Status::Doing && c.agent.as_ref().is_some_and(|agent| !agent.here);
+    let mut queue: Vec<&Card> = shown.cards.iter().filter(|c| c.status == Status::Todo).filter(free).collect();
+    queue.sort_by_key(|c| std::cmp::Reverse(c.priority));
+    shown.cards.iter().filter(left).filter(free).chain(queue).collect()
+}
+
+fn working(shown: &Snapshot) -> impl Iterator<Item = &Run> {
+    shown.runs.iter().filter(|run| run.state == RunState::Working)
+}
+
+/// The model that the owner has chosen, or the preferred one while that is not offered.
+fn chosen_model(offer: &Offer) -> Option<&agents::Model> {
+    offer.models.iter().find(|model| model.id == offer.model).or(offer.models.first())
+}
+
+fn toggle(set: &mut HashSet<i64>, id: i64) {
+    if !set.remove(&id) {
+        set.insert(id);
+    }
+}
+
+/// What is known about the agent of a card: 0 nothing, 1 it is there, 2 it has left.
+fn sign_of(card: &Card) -> i32 {
+    match &card.agent {
+        Some(agent) if card.status == Status::Doing => 2 - i32::from(agent.here),
+        _ => 0,
+    }
+}
+
+/// The name of the program behind an MCP client.
+fn client_name(client: &str) -> &str {
+    match client {
+        "claude-code" => Program::Claude.name(),
+        "codex-mcp-client" => Program::Codex.name(),
+        other => other,
     }
 }
 
@@ -937,6 +1278,7 @@ fn card_row(card: &Card, hue: i32) -> CardRow {
         priority: place_of(card.priority),
         asks: card.asks(),
         outside: card.outside,
+        agent: sign_of(card),
         ..CardRow::default()
     }
 }

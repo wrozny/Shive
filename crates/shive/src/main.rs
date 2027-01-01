@@ -1,5 +1,6 @@
 #![windows_subsystem = "windows"]
 
+mod agents;
 mod board;
 mod folders;
 mod language;
@@ -147,6 +148,20 @@ fn connect(app: &App) {
     actions.on_move_note(|id, slot| with_board(|b| b.move_note(id.into(), slot.max(0) as usize)));
     actions.on_delete_note(|id| with_board(|b| b.delete_note(id.into())));
     actions.on_edit_overview(|text| with_board(|b| b.edit_overview(text.into())));
+
+    actions.on_edit_instructions(|text| with_board(|b| b.edit_instructions(text.into())));
+
+    actions.on_begin_order(|| with_board(Board::begin_order));
+    actions.on_ask_for_models(|| with_board(|b| b.look_for_programs(true)));
+    actions.on_choose_program(|place| with_board(|b| b.choose_program(place as usize)));
+    actions.on_choose_model(|place| with_board(|b| b.choose_model(place as usize)));
+    actions.on_choose_effort(|place| with_board(|b| b.choose_effort(place as usize)));
+    actions.on_pick_task(|id| with_board(|b| b.pick_task(id.into())));
+    actions.on_pick_tasks(|area| with_board(|b| b.pick_tasks(&area)));
+    actions.on_pick_none(|| with_board(Board::pick_none));
+    actions.on_stress_note(|id| with_board(|b| b.stress_note(id.into())));
+    actions.on_delegate(|words| with_board(|b| b.delegate(words.into())));
+    actions.on_stop_run(|id| with_board(|b| b.stop_run(id.into())));
 
     actions.on_toast_action(|id| with_board(|b| b.toast_action(id)));
     actions.on_dismiss_toast(|id| with_board(|b| b.dismiss_toast(id)));

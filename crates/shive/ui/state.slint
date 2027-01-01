@@ -16,6 +16,8 @@ export struct CardRow {
     asks: bool,
     // Changed through the files of the project folder and not opened since.
     outside: bool,
+    // Whether the conversation of its agent is open: 1 it is, 2 it has ended, 0 nobody knows or it does not matter.
+    agent: int,
     // Appears for the first time.
     fresh: bool,
     // How many new cards above have just moved it down.
@@ -46,8 +48,17 @@ export struct BlockRow {
 export struct QuestionRow { id: int, text: string, options: [string], answer: string, chosen: int }
 export struct NoteRow { id: int, text: string, owner: bool }
 export struct DigestRow { area: string, hue: int, text: string }
+// A task that can be delegated.
+export struct PickRow { id: int, number: int, title: string, area: string, hue: int, picked: bool }
+// A standing note of the owner that can be stressed.
+export struct StressRow { id: int, text: string, picked: bool }
+// A program that does tasks, with the names of its models.
+export struct ProgramRow { name: string, command: string, missing: bool, models: [string] }
+// An agent at work or one that was. Without an `id` its conversation was not begun by Shive.
+// `state` is 0 while it works, then 1 finished, 2 failed, 3 stopped.
+export struct RunRow { id: int, name: string, model: string, effort: string, tasks: string, place: string, words: string, state: int }
 
-export enum ToastKind { not-saved, task-deleted, task-archived, tasks-archived, column-sorted, note-deleted, project-removed, project-hidden, area-removed, area-exists, command-copied, outcome-copied, not-a-project, folder-existed, bad-name, bad-place, place-taken, folder-not-made, files-removed, files-gone, files-not-written, file-in-conflict, file-unreadable, files-taken, moved-on }
+export enum ToastKind { not-saved, task-deleted, task-archived, tasks-archived, column-sorted, note-deleted, project-removed, project-hidden, area-removed, area-exists, command-copied, outcome-copied, not-a-project, folder-existed, bad-name, bad-place, place-taken, folder-not-made, files-removed, files-gone, files-not-written, file-in-conflict, file-unreadable, files-taken, moved-on, agent-not-started, agent-not-stopped, agent-finished, agent-failed, models-unknown }
 // The last three are numbers of tasks and belong to `files-taken`.
 export struct ToastRow { id: int, kind: ToastKind, detail: string, count: int, review: int, added: int, changed: int }
 
@@ -78,6 +89,8 @@ export global State {
     // The tasks are also files in that folder.
     in property <bool> project-shared;
     in property <string> overview;
+    // What agents are told that Shive starts in this project.
+    in property <string> instructions;
     in property <[NoteRow]> project-notes;
     in property <[DigestRow]> digests;
     in property <[AreaRow]> areas;
@@ -112,14 +125,40 @@ export global State {
     // Whether there is a result the owner can decide about.
     out property <bool> task-decidable: task-column >= 2 && !task-asks;
     // Whether an agent has left anything the owner should know.
-    out property <bool> task-worked: task-summary != "" || task-worktree != "";
+    out property <bool> task-worked: task-summary != "" || task-worktree != "" || task-agent != 0;
     in property <string> task-body;
     in property <string> task-summary;
     in property <string> task-files;
     // Relative to the folder of the project, "." for that folder itself, empty while unknown.
     in property <string> task-worktree;
+    // Like `CardRow.agent`. The name is empty when it has not introduced itself, `seen` is the time of its
+    // last call.
+    in property <int> task-agent;
+    in property <string> task-agent-name;
+    in property <string> task-agent-seen;
     in property <[NoteRow]> task-notes;
     in property <[QuestionRow]> task-questions;
+
+    // The order that the owner is putting together.
+    in property <[PickRow]> picks;
+    in property <int> picked;
+    in property <[StressRow]> stresses;
+    // Kept while the dialog is closed.
+    in-out property <string> order-words;
+    in property <[ProgramRow]> programs;
+    // Their places in the lists. The effort is -1 when the model decides.
+    in property <int> program;
+    in property <[string]> models;
+    in property <int> model;
+    in property <[string]> efforts;
+    in property <int> effort;
+    in property <bool> asking;
+    in property <bool> starting;
+    // Goes up each time an agent has started.
+    in property <int> delegated;
+    // Those at work come first.
+    in property <[RunRow]> runs;
+    in property <int> agents-at-work;
 
     in property <[ToastRow]> toasts;
 }
@@ -229,6 +268,24 @@ export global Actions {
     callback move-note(int, int);
     callback delete-note(int);
     callback edit-overview(string);
+
+    callback edit-instructions(string);
+
+    // Prepares the dialog for delegating.
+    callback begin-order();
+    callback ask-for-models();
+    callback choose-program(int);
+    callback choose-model(int);
+    // 0 leaves it to the model.
+    callback choose-effort(int);
+    callback pick-task(int);
+    // Exactly the tasks of an area, or all of them for "".
+    callback pick-tasks(string);
+    callback pick-none();
+    callback stress-note(int);
+    // With the words of the owner.
+    callback delegate(string);
+    callback stop-run(int);
 
     callback toast-action(int);
     callback dismiss-toast(int);

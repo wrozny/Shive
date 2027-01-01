@@ -177,6 +177,20 @@ export component Named inherits Rectangle {
     }
 }
 
+// Whether the conversation of the agent that has taken a task is still open.
+export component AgentSign inherits Named {
+    in property <bool> left;
+    width: 16px;
+    height: 16px;
+    label: root.left ? @tr("Its agent has left") : @tr("Its agent is on it");
+    accessible-role: image;
+    accessible-label: root.label;
+    Icon {
+        source: root.left ? @image-url("icons/agent-left.svg") : @image-url("icons/agent.svg");
+        colorize: root.left ? Theme.muted : Theme.info;
+    }
+}
+
 // The icon alone does not explain itself, so its name is also the tooltip.
 export component IconButton inherits Pressable {
     in property <image> icon;

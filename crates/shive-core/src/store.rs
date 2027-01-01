@@ -1,8 +1,8 @@
 use crate::folder::{Seen, brings_tasks};
 use crate::place::{checkout_root, is_linked, is_workspace, new_root, project_root};
 use crate::{
-    Author, Card, DEFAULT_AREA, Digest, Error, FolderProblem, NewQuestion, NewTask, News, Note, Priority, Project,
-    Question,
+    Agent, Author, Card, DEFAULT_AREA, Digest, Error, FolderProblem, NewQuestion, NewTask, News, Note, Priority,
+    Process, Project, Question,
 };
 use crate::{Result, Spot, Status, Task, TaskEdit, first_line, landing, schema};
 use rusqlite::{Connection, ErrorCode, OptionalExtension, Row, Transaction, TransactionBehavior, params};
@@ -17,7 +17,9 @@ const CARD: &str = "t.id, t.title, t.area, t.status, substr(t.summary, 1, 600), 
     (SELECT count(*) FROM note n WHERE n.task_id = t.id AND n.deleted_at IS NULL), t.digested, \
     t.priority, t.unsure, t.remember, (SELECT count(*) FROM question q WHERE q.task_id = t.id), \
     (SELECT count(*) FROM question q WHERE q.task_id = t.id AND q.answer = ''), \
-    t.archived_at, t.outside > 0, t.number, t.created_at";
+    t.archived_at, t.outside > 0, t.number, t.created_at, t.worktree, t.agent, t.agent_process, t.agent_began, \
+    strftime(iif(date(t.agent_seen, 'unixepoch', 'localtime') = date('now', 'localtime'), '%H:%M', '%Y-%m-%d %H:%M'), \
+    t.agent_seen, 'unixepoch', 'localtime')";
 
 /// How long to wait for other processes that write.
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -29,11 +31,18 @@ const ON_BOARD: i64 = 24 * 60 * 60;
 const ORDER: &str = "t.position, t.id";
 
 fn card(r: &Row) -> rusqlite::Result<Card> {
+    let status = Status::parse(&r.get::<_, String>(3)?);
+    // Asking Windows costs a little, and only work in progress has somebody who does it.
+    let process = r.get::<_, Option<u32>>(18)?.zip(r.get(19)?).filter(|_| status == Status::Doing);
+    let agent = process.map(|(id, began)| {
+        let process = Process { id, began };
+        Ok::<_, rusqlite::Error>(Agent { name: r.get(17)?, process, here: process.runs(), seen: r.get(20)? })
+    });
     Ok(Card {
         id: r.get(0)?,
         title: r.get(1)?,
         area: r.get(2)?,
-        status: Status::parse(&r.get::<_, String>(3)?),
+        status,
         gist: first_line(r.get_ref(4)?.as_str()?),
         notes: r.get(5)?,
         digested: r.get(6)?,
@@ -46,11 +55,13 @@ fn card(r: &Row) -> rusqlite::Result<Card> {
         outside: r.get(13)?,
         number: r.get(14)?,
         created_at: r.get(15)?,
+        worktree: r.get(16)?,
+        agent: agent.transpose()?,
     })
 }
 
 const PROJECT: &str = "p.id, p.name, p.root, p.overview, p.hidden, \
-    (SELECT count(*) FROM task t WHERE t.project_id = p.id AND t.deleted_at IS NULL), ifnull(p.shared, 0)";
+    (SELECT count(*) FROM task t WHERE t.project_id = p.id AND t.deleted_at IS NULL), ifnull(p.shared, 0), p.instructions";
 
 fn project(r: &Row) -> rusqlite::Result<Project> {
     Ok(Project {
@@ -61,6 +72,7 @@ fn project(r: &Row) -> rusqlite::Result<Project> {
         hidden: r.get(4)?,
         tasks: r.get(5)?,
         shared: r.get(6)?,
+        instructions: r.get(7)?,
     })
 }
 
@@ -114,7 +126,8 @@ impl Store {
         Ok(self.db.execute_batch(
             "DELETE FROM note WHERE deleted_at < unixepoch() - 604800; \
              DELETE FROM task WHERE deleted_at < unixepoch() - 604800; \
-             DELETE FROM project WHERE deleted_at < unixepoch() - 604800;",
+             DELETE FROM project WHERE deleted_at < unixepoch() - 604800; \
+             DELETE FROM run WHERE ended_at < unixepoch() - 604800;",
         )?)
     }
 
@@ -149,6 +162,15 @@ impl Store {
 
     pub fn set_window_text_size(&self, size: &str) -> Result<()> {
         self.set_setting("text_size", size)
+    }
+
+    /// What the window knows about a program that can do tasks, in a form of its own.
+    pub fn agent_setting(&self, name: &str) -> Result<Option<String>> {
+        self.setting(&format!("agent.{name}"))
+    }
+
+    pub fn set_agent_setting(&self, name: &str, value: &str) -> Result<()> {
+        self.set_setting(&format!("agent.{name}"), value)
     }
 
     fn setting(&self, key: &str) -> Result<Option<String>> {
@@ -245,6 +267,11 @@ impl Store {
 
     pub fn set_overview(&self, project: i64, overview: &str) -> Result<()> {
         self.db.execute("UPDATE project SET overview = ? WHERE id = ?", params![overview.trim(), project])?;
+        Ok(())
+    }
+
+    pub fn set_instructions(&self, project: i64, text: &str) -> Result<()> {
+        self.db.execute("UPDATE project SET instructions = ? WHERE id = ?", params![text.trim(), project])?;
         Ok(())
     }
 
@@ -410,10 +437,34 @@ impl Store {
             None if is_linked(here) => checkout(&tx, project_id, here)?.unwrap_or_default(),
             None => String::new(),
         };
-        tx.execute("UPDATE task SET worktree = ? WHERE id = ?", params![worktree, id])?;
+        // Whoever had it before is out of it, also when nobody tells who has it now.
+        tx.execute("UPDATE task SET worktree = ?, agent_process = NULL WHERE id = ?", params![worktree, id])?;
         let task = load_task(&tx, id)?;
         tx.commit()?;
         Ok(task)
+    }
+
+    /// Records who works on a task in progress: the client by its name, and the process of its server.
+    /// Any other task stays as it is.
+    pub fn set_agent(&self, task: i64, name: &str, process: Process) -> Result<()> {
+        self.db.execute(
+            "UPDATE task SET agent = ?, agent_process = ?, agent_began = ?, agent_seen = unixepoch() \
+             WHERE id = ? AND status = 'doing'",
+            params![name.trim(), process.id, process.began, task],
+        )?;
+        Ok(())
+    }
+
+    /// Notes a sign of life of the agent with this server. Twice a minute is enough, because every
+    /// write makes the window read the board.
+    pub fn agent_called(&self, process: Process) -> Result<()> {
+        self.db
+            .prepare_cached(
+                "UPDATE task SET agent_seen = unixepoch() WHERE status = 'doing' AND agent_process = ? \
+                 AND agent_began = ? AND agent_seen < unixepoch() - 30",
+            )?
+            .execute(params![process.id, process.began])?;
+        Ok(())
     }
 
     /// Records the outcome and hands the task to the owner for review. A `routine` outcome
@@ -785,7 +836,7 @@ fn named_checkout(db: &Connection, project: i64, folder: &Path) -> Result<String
 
 fn load_task(db: &Connection, id: i64) -> Result<Task> {
     let sql = format!(
-        "SELECT {CARD}, t.project_id, t.body, t.summary, t.files, t.worktree FROM task t \
+        "SELECT {CARD}, t.project_id, t.body, t.summary, t.files FROM task t \
          JOIN project p ON p.id = t.project_id \
          WHERE t.id = ? AND t.deleted_at IS NULL AND p.deleted_at IS NULL"
     );
@@ -798,7 +849,6 @@ fn load_task(db: &Connection, id: i64) -> Result<Task> {
                 body: r.get("body")?,
                 summary: r.get("summary")?,
                 files: r.get("files")?,
-                worktree: r.get("worktree")?,
                 questions: Vec::new(),
             })
         })

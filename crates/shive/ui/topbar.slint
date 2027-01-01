@@ -153,7 +153,7 @@ component ProjectMenu inherits MenuBase {
 
     property <int> recent: State.recent-projects.length;
     property <bool> more: State.projects.length > root.recent;
-    rows: 8;
+    rows: 9;
     side-opener: 2;
     side-rows: root.recent + (root.more ? 1 : 0);
 
@@ -187,32 +187,38 @@ component ProjectMenu inherits MenuBase {
         }
         MenuItem {
             index: 3;
+            label: @tr("Delegate tasks…");
+            icon: @image-url("icons/agent.svg");
+            chosen => { root.open-dialog(DialogKind.delegate); }
+        }
+        MenuItem {
+            index: 4;
             label: @tr("Close project");
             icon: @image-url("icons/close.svg");
             chosen => { Actions.close-project(); }
         }
         MenuSeparator { }
         MenuItem {
-            index: 4;
+            index: 5;
             label: @tr("Archived tasks");
             icon: @image-url("icons/archive.svg");
             chosen => { root.open-dialog(DialogKind.archive); }
         }
         MenuItem {
-            index: 5;
+            index: 6;
             label: @tr("Copy agent command");
             icon: @image-url("icons/copy.svg");
             chosen => { root.copy-command(); }
         }
         MenuSeparator { }
         MenuItem {
-            index: 6;
+            index: 7;
             label: @tr("This project's settings");
             icon: @image-url("icons/folder.svg");
             chosen => { root.open-dialog(DialogKind.project); }
         }
         MenuItem {
-            index: 7;
+            index: 8;
             label: @tr("Settings");
             icon: @image-url("icons/settings.svg");
             chosen => { root.open-dialog(DialogKind.settings); }

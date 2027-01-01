@@ -10,6 +10,7 @@ import { DialogKind } from "dialog.slint";
 import { ProjectsDialog } from "projects.slint";
 import { ArchiveDialog } from "archive.slint";
 import { CreateDialog } from "create.slint";
+import { DelegateDialog } from "delegate.slint";
 import { ProjectDialog } from "project.slint";
 import { SettingsDialog } from "settings.slint";
 import { TaskDialog } from "task-dialog.slint";
@@ -49,7 +50,7 @@ export component App inherits Window {
 
     // Saves whatever is being typed.
     public function end-edit() {
-        if task.is-open || project.is-open || settings.is-open || projects.is-open || archive.is-open || create.is-open {
+        if task.is-open || project.is-open || settings.is-open || projects.is-open || archive.is-open || create.is-open || delegate.is-open {
             Focus.to-dialog += 1;
         } else {
             keys.focus();
@@ -84,6 +85,9 @@ export component App inherits Window {
         } else if kind == DialogKind.create {
             Actions.suggest-place();
             create.show();
+        } else if kind == DialogKind.delegate {
+            Actions.begin-order();
+            delegate.show();
         }
     }
 
@@ -185,6 +189,11 @@ export component App inherits Window {
         height: root.height;
     }
     create := CreateDialog {
+        width: root.width;
+        height: root.height;
+    }
+
+    delegate := DelegateDialog {
         width: root.width;
         height: root.height;
     }

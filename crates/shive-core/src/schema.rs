@@ -133,6 +133,35 @@ const MIGRATIONS: &[&str] = &[
             WHERE id = new.id AND number IS NULL;
     END;
 ",
+    // Who has taken a task up, as the process of its server, and what Shive itself has started.
+    "
+    ALTER TABLE task ADD COLUMN agent TEXT NOT NULL DEFAULT '';
+    ALTER TABLE task ADD COLUMN agent_process INTEGER;
+    ALTER TABLE task ADD COLUMN agent_began INTEGER;
+    ALTER TABLE task ADD COLUMN agent_seen INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE project ADD COLUMN instructions TEXT NOT NULL DEFAULT '';
+    CREATE TABLE run (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        project_id INTEGER NOT NULL REFERENCES project(id) ON DELETE CASCADE,
+        agent TEXT NOT NULL,
+        model TEXT NOT NULL,
+        effort TEXT NOT NULL,
+        state TEXT NOT NULL DEFAULT 'working',
+        words TEXT NOT NULL DEFAULT '',
+        process INTEGER,
+        began INTEGER,
+        created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+        ended_at INTEGER
+    );
+    CREATE INDEX run_project ON run(project_id);
+    CREATE TABLE run_task (
+        run_id INTEGER NOT NULL REFERENCES run(id) ON DELETE CASCADE,
+        task_id INTEGER NOT NULL REFERENCES task(id) ON DELETE CASCADE,
+        place INTEGER NOT NULL,
+        PRIMARY KEY (run_id, task_id)
+    ) WITHOUT ROWID;
+    CREATE INDEX run_task_task ON run_task(task_id);
+",
 ];
 
 pub fn upgrade(db: &mut Connection) -> rusqlite::Result<()> {

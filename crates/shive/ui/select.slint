@@ -5,12 +5,16 @@ import { Menu, MenuItem } from "menu.slint";
 // Shows the current one of several options and opens a list to choose another.
 export component Select inherits Pressable {
     in property <[string]> options;
+    // Stands in front of the options if it is given, and is then counted as the first of them.
+    in property <string> first;
+    property <int> before: root.first != "" ? 1 : 0;
+    property <string> shown: root.before == 1 && root.current == 0 ? root.first : root.options[root.current - root.before];
     // Its place among the options, -1 when it is none of them.
     in property <int> current;
     callback chosen(int);
 
     accessible-role: combobox;
-    accessible-value: root.options[root.current];
+    accessible-value: root.shown;
     accessible-expandable: true;
     accessible-expanded: list.is-open;
 
@@ -25,7 +29,7 @@ export component Select inherits Pressable {
         spacing: 6px;
         Label {
             horizontal-stretch: 1;
-            text: root.options[root.current];
+            text: root.shown;
             overflow: elide;
         }
         VerticalLayout {
@@ -36,12 +40,18 @@ export component Select inherits Pressable {
     list := Menu {
         y: root.height + 4px;
         width: root.width;
-        rows: root.options.length;
+        rows: root.options.length + root.before;
+        if root.before == 1: MenuItem {
+            index: 0;
+            label: root.first;
+            checked: root.current == 0;
+            chosen => { root.chosen(0); }
+        }
         for option[i] in root.options: MenuItem {
-            index: i;
+            index: root.before + i;
             label: option;
-            checked: i == root.current;
-            chosen => { root.chosen(i); }
+            checked: root.before + i == root.current;
+            chosen => { root.chosen(root.before + i); }
         }
     }
 }

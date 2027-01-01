@@ -47,6 +47,18 @@ export component ProjectDialog inherits Dialog {
                 NewNote { placeholder: @tr("A rule every agent has to follow…"); }
             }
             Section {
+                title: @tr("Instructions for delegated agents");
+                Field {
+                    label: @tr("Instructions for delegated agents");
+                    placeholder: @tr("Every agent that Shive starts here gets them, e.g. how to hand in the result");
+                    multiline: true;
+                    formatted: true;
+                    key: State.project-id;
+                    value: State.instructions;
+                    saved(_, text) => { Actions.edit-instructions(text); }
+                }
+            }
+            Section {
                 title: @tr("Overview");
                 Field {
                     label: @tr("Overview");

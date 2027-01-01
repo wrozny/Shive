@@ -74,6 +74,9 @@ fn answer(tools: &mut tools::Tools, line: &str) -> Option<Value> {
         let data = json!({ "supported": [MODERN], "requested": version });
         return Some(error(id, (-32022, "Unsupported protocol version".into(), Some(data))));
     }
+    let modern = &params["_meta"]["io.modelcontextprotocol/clientInfo"];
+    let client = if method == "initialize" { &params["clientInfo"] } else { modern };
+    client["name"].as_str().into_iter().for_each(|name| tools.meet(name));
     Some(match dispatch(tools, method, params) {
         Ok(mut result) => {
             if requested.is_some() || method == "server/discover" {

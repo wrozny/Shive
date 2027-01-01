@@ -65,7 +65,7 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 ### Colour
 
 - The app follows the light or dark mode of Windows unless the owner chooses one in the settings.
-- The chrome is monochrome. Colours come only from `Theme`: red for errors, for questions to the owner and for what destroys data, yellow for tasks that came back and were already worked on, blue for information. The Windows accent colour is not used.
+- The chrome is monochrome. Colours come only from `Theme`: red for errors, for questions to the owner and for what destroys data, yellow for tasks that came back and were already worked on, blue for information and for agents at work. The Windows accent colour is not used.
 - Areas are content and may be colourful. The colour is never the only carrier of information: the name stands next to the dot.
 - Text has a contrast of at least 4.5:1 on its surface.
 
@@ -104,7 +104,7 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 - A dialog that shows an object instead of settings or a list, such as the large view, is built on `DialogBase` and has a head of its own that does not scroll.
 - One choice out of several is a `Select` from `select.slint`: a field that opens a list of its own width.
 - The settings of the app are grouped in tabs on the left. A tab exists only when it has settings. Those of a project are one page, because they are read together.
-- A dialog has a title and a close button. Esc and a click beside the card close it as well. There is no *OK*: every choice applies at once. The exception is a dialog that makes something new, where there is nothing yet to apply a choice to: it ends with *Cancel* and one main button that names the action. Enter presses it, and the dialog stays open with everything typed until it has worked.
+- A dialog has a title and a close button. Esc and a click beside the card close it as well. There is no *OK*: every choice applies at once. The exception is a dialog that makes something new, where there is nothing yet to apply a choice to: it ends with *Cancel* and one main button that names the action. Delegating has such a button too, and keeps what was typed until it is sent, also when the dialog is closed. Enter presses it, and the dialog stays open with everything typed until it has worked.
 - What destroys data is red and asks with a `ConfirmDialog`. It says what is lost and what stays, names the object, and offers *Cancel* and *Confirm*, which can be pressed after five seconds.
 - The keyboard stays within an open dialog. Afterwards the board is as it was.
 
@@ -132,7 +132,7 @@ Rules for every feature and change. They describe how Shive behaves, not what it
 
 1. **Empty state** – nothing is wrong, there is just nothing to show. Says what to do next and offers it.
 2. **Skeleton** – content is being loaded.
-3. **Mark on the element** – a state of one element without an error, such as *an agent has already worked on this*. The blue dot in the corner of a card means news from outside of Shive and goes when the card is opened. The red triangle means that an agent asked and waits for the answer. A finished task does not get it: the column *To review* says enough.
+3. **Mark on the element** – a state of one element without an error, such as *an agent has already worked on this*. The blue dot in the corner of a card means news from outside of Shive and goes when the card is opened. The pulse line means that the conversation of its agent is open. It does not move, because nothing may be drawn while nothing happens. The red triangle means that an agent asked and waits for the answer. A finished task does not get it: the column *To review* says enough.
 4. **Toast** – every error and every result that needs words.
 
 The text of an error never stands next to an element or in a field, a message never appears in two places, and there are no message boxes or system notifications.

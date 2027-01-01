@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Label, Muted, Icon, Dot, Pressable, IconButton, TextButton, Explained, ExplainedCheck, Prose, Section } from "controls.slint";
+import { Label, Muted, Icon, Dot, Pressable, IconButton, TextButton, Explained, ExplainedCheck, Prose, Section, AgentSign } from "controls.slint";
 import { Field } from "field.slint";
 import { Markdown } from "markdown.slint";
 import { Select } from "select.slint";
@@ -211,6 +211,29 @@ export component TaskQuestions inherits VerticalLayout {
 // What an agent has handed in and where. Belongs on the screen while `State.task-worked`.
 export component TaskOutcome inherits VerticalLayout {
     spacing: 18px;
+    if State.task-agent != 0: Section {
+        title: @tr("Agent");
+        HorizontalLayout {
+            spacing: 8px;
+            VerticalLayout {
+                alignment: center;
+                AgentSign { left: State.task-agent == 2; }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                Label {
+                    text: State.task-agent-name != "" ? State.task-agent-name : @tr("Unknown program");
+                    overflow: elide;
+                }
+                Muted {
+                    text: State.task-agent == 2
+                        ? @tr("Its conversation has ended. Last sign: {}", State.task-agent-seen)
+                        : @tr("Its conversation is open. Last sign: {}", State.task-agent-seen);
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
     if State.task-summary != "": VerticalLayout {
         spacing: 6px;
         Rectangle {

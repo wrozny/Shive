@@ -8,4 +8,6 @@ repository.workspace = true
 
 [dependencies]
 pulldown-cmark.workspace = true
+# Only to ask whether the process of an agent still runs. Already part of the app.
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
