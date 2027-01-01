@@ -10,6 +10,8 @@ repository.workspace = true
 shive-core.workspace = true
 rfd = "0.18"
 pulldown-cmark.workspace = true
+# What the programs of the agents say about themselves and their work.
+serde_json.workspace = true
 # Already part of Slint, which uses it for the same purpose.
 sys-locale = "0.3"
 # Only the software renderer: it needs no GPU context, which would cost tens of megabytes.

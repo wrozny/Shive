@@ -43,7 +43,7 @@ The project is the Git repository the agent works in. It appears on the board wi
 
 1. Tell an agent the goal, for example with the `plan` prompt. It splits the goal into tasks.
 2. Look over the route. Reorder, say what is urgent and what can wait, correct, add notes such as *use the existing parser*. Mark what you are not sure about, and agents propose before they build. A task you add yourself is ready for agents as soon as it has a title.
-3. Agents take the most urgent task, among equal ones the upper one, treat it as a direction rather than a specification, and describe the outcome for whoever comes next. An open task shows in which worktree they work.
+3. Agents take the most urgent task, among equal ones the upper one, treat it as a direction rather than a specification, and describe the outcome for whoever comes next. An open task shows in which worktree they work, and its card whether their conversation is still open.
 4. A red triangle marks tasks with a question for you. Answer with one click or in your own words. Finished tasks wait in *To review*. Accept the result, or add notes and send it back. A yellow triangle marks what came back like this, until an agent takes it.
 5. From time to time run the `digest` prompt. Finished tasks fold into one short text per area.
 
@@ -57,6 +57,12 @@ The project is the Git repository the agent works in. It appears on the board wi
 | `add_note`, `write_digest` | Leave findings, fold finished work together |
 
 The prompts `plan`, `next` and `digest` cover the recurring steps. The API is in English; agents write tasks and summaries in the language you speak with them, even in an English repository.
+
+## Delegate from Shive
+
+With Claude Code or Codex installed and signed in, *Delegate tasks…* in the project menu starts an agent for you. Choose tasks, an area or the whole project, a model and an effort, and add what matters this time. Shive asks the programs for their models, which uses no tokens. What every such agent should know, for example how to hand in results, belongs in *Instructions for delegated agents* in *This project's settings*.
+
+The agent runs without a window, also after Shive is closed. Nobody can answer its prompts, so it works in the mode in which a second model checks risky steps: `--permission-mode auto` of Claude Code and `--approve-for-me` of Codex. It asks through questions on the board. Its conversation is archived when it ends.
 
 ## Tasks in the project folder
 

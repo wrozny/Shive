@@ -4,7 +4,9 @@
 use crate::text;
 use serde_json::{Value, json};
 use shive_core::board_path;
-use shive_core::{Author, Card, Error, NewQuestion, NewTask, Priority, Project, Result, Spot, Store, TaskEdit};
+use shive_core::{
+    Author, Card, Error, NewQuestion, NewTask, Priority, Process, Project, Result, Spot, Store, TaskEdit,
+};
 use std::path::Path;
 
 /// The overview is part of every session, so agents have to keep it short.
@@ -161,9 +163,16 @@ pub fn definitions() -> Value {
 #[derive(Default)]
 pub struct Tools {
     store: Option<Store>,
+    /// What the client calls itself, empty while it has not said so.
+    client: String,
 }
 
 impl Tools {
+    /// The client has introduced itself.
+    pub fn meet(&mut self, client: &str) {
+        self.client = client.into();
+    }
+
     /// `None` when there is no such tool.
     pub fn call(&mut self, name: &str, args: &Value) -> Option<Result<String>> {
         let run = match name {
@@ -179,10 +188,14 @@ impl Tools {
             "write_digest" => write_digest,
             _ => return None,
         };
+        let client = self.client.clone();
         Some(self.store().and_then(|store| {
             sync(store, args);
             let answer = run(store, args);
             sync(store, args);
+            if answer.is_ok() {
+                sign(store, name, args, &client);
+            }
             answer
         }))
     }
@@ -200,6 +213,22 @@ impl Tools {
 fn sync(store: &mut Store, args: &Value) {
     let project = find_project(store, args).ok().flatten();
     project.into_iter().for_each(|project| drop(store.sync(project.id)));
+}
+
+/// Leaves a sign of the agent on the tasks it works on. Who starts a task or names the worktree for it
+/// is the one who does. Others read and correct it too. Nothing depends on it, so a failure is not one
+/// of the call.
+fn sign(store: &mut Store, tool: &str, args: &Value, client: &str) {
+    let Some(process) = Process::current() else { return };
+    let takes = tool == "start_task" || tool == "update_task" && args["worktree"].is_string();
+    if takes && let Ok((_, id)) = task(store, args, "id") {
+        // Set by the window for the conversations that it starts.
+        if let Some(run) = std::env::var("SHIVE_RUN").ok().and_then(|run| run.parse().ok()) {
+            let _ = store.join_run(run, id);
+        }
+        let _ = store.set_agent(id, client, process);
+    }
+    let _ = store.agent_called(process);
 }
 
 fn brief(store: &mut Store, args: &Value) -> Result<String> {

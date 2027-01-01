@@ -492,3 +492,141 @@ msgstr "Zmienione: {}"
 
 msgid "Changed outside of Shive"
 msgstr "Zmienione poza Shive"
+
+msgid "Delegate tasks…"
+msgstr "Deleguj zadanie…"
+
+msgid "Delegate tasks"
+msgstr "Deleguj zadania"
+
+msgid "Choose several"
+msgstr "Zaznacz wiele"
+
+msgid "The whole project"
+msgstr "Cały projekt"
+
+msgid "None"
+msgstr "Żadne"
+
+msgid "{} is not installed. Shive needs its command “{}”. Install it, then restart Shive."
+msgstr "{} nie jest zainstalowany. Shive potrzebuje polecenia „{}”. Zainstaluj je i uruchom Shive ponownie."
+
+msgid "Tasks"
+msgstr "Zadania"
+
+msgid "No task is ready. Write what should be done, and the agent adds it to the board."
+msgstr "Żadne zadanie nie jest gotowe. Napisz, co zrobić, a agent doda to na tablicę."
+
+msgid "Tasks to delegate"
+msgstr "Zadania do delegowania"
+
+msgid "Checking which models there are…"
+msgstr "Sprawdzam, jakie są modele…"
+
+msgid "Its models are not known yet. Check them in the tab Models."
+msgstr "Jego modele nie są jeszcze znane. Sprawdź je w zakładce Modele."
+
+msgid "Model"
+msgstr "Model"
+
+msgid "Effort"
+msgstr "Wysiłek (effort)"
+
+msgid "The model decides"
+msgstr "Decyduje model"
+
+msgid "What matters this time"
+msgstr "Co jest ważne tym razem"
+
+msgid "Optional"
+msgstr "Opcjonalnie"
+
+msgid "What should be done?"
+msgstr "Co ma być zrobione?"
+
+msgid "Notes to stress"
+msgstr "Notatki do podkreślenia"
+
+msgid "Starting…"
+msgstr "Uruchamiam…"
+
+msgid "Delegate"
+msgstr "Deleguj"
+
+msgid "Finished"
+msgstr "Zakończone"
+
+msgid "Failed"
+msgstr "Błąd"
+
+msgid "Stopped"
+msgstr "Zatrzymane"
+
+msgid "It has not said where"
+msgstr "Nie podał, gdzie pracuje"
+
+msgid "Stop"
+msgstr "Zatrzymaj"
+
+msgid "Nobody works here. Agents that you delegate tasks to appear here, and so do others once they take a task."
+msgstr "Nikt tu nie pracuje. Pojawią się tu agenci, którym coś zlecisz, a także inni, gdy wezmą zadanie."
+
+msgid "Checking…"
+msgstr "Sprawdzam…"
+
+msgid "Check available models"
+msgstr "Sprawdź dostępne modele"
+
+msgid "Shive asks the installed programs themselves. This uses no tokens."
+msgstr "Shive pyta same zainstalowane programy. Nie zużywa to tokenów."
+
+msgid "Not known yet"
+msgstr "Jeszcze nieznane"
+
+msgid "Agents"
+msgstr "Agenci"
+
+msgid "Models"
+msgstr "Modele"
+
+msgid "Instructions for delegated agents"
+msgstr "Instrukcje dla delegowanych agentów"
+
+msgid "Every agent that Shive starts here gets them, e.g. how to hand in the result"
+msgstr "Dostaje je każdy agent, którego uruchomi tu Shive, np. jak oddać wynik"
+
+msgid "Its agent has left"
+msgstr "Agent odszedł od zadania"
+
+msgid "Its agent is on it"
+msgstr "Agent jest przy zadaniu"
+
+msgid "Unknown program"
+msgstr "Nieznany program"
+
+msgid "Its conversation has ended. Last sign: {}"
+msgstr "Jego rozmowa się zakończyła. Ostatni znak: {}"
+
+msgid "Its conversation is open. Last sign: {}"
+msgstr "Jego rozmowa jest otwarta. Ostatni znak: {}"
+
+msgid "Agent not started"
+msgstr "Nie uruchomiono agenta"
+
+msgid "Agent not stopped"
+msgstr "Nie zatrzymano agenta"
+
+msgid "Agent has finished"
+msgstr "Agent skończył"
+
+msgid "Agent has failed"
+msgstr "Agent przerwał pracę z błędem"
+
+msgid "Models not found"
+msgstr "Nie znaleziono modeli"
+
+msgid "{} still runs. End it in the Task Manager."
+msgstr "{} nadal działa. Zakończ go w Menedżerze zadań."
+
+msgid "{} did not tell its models. Update it and check again."
+msgstr "{} nie podał swoich modeli. Zaktualizuj go i sprawdź ponownie."

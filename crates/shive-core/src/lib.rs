@@ -6,12 +6,16 @@
 mod folder;
 mod markdown;
 mod place;
+mod process;
+mod run;
 mod schema;
 mod store;
 
 pub use folder::{Folder, Synced, Unreadable};
 pub use markdown::{FORMATS, first_line, separates_folders};
 pub use place::board_path;
+pub use process::Process;
+pub use run::{Run, RunState};
 pub use store::{Store, area_name};
 
 use std::path::PathBuf;
@@ -210,6 +214,8 @@ pub struct Project {
     pub tasks: i64,
     /// The tasks are also in the project folder.
     pub shared: bool,
+    /// What the owner tells every agent that Shive starts here.
+    pub instructions: String,
 }
 
 /// A task as a list shows it: everything except the long texts.
@@ -239,6 +245,23 @@ pub struct Card {
     pub created_at: i64,
     /// Files of the project folder have added or changed it, and the owner has not opened it since.
     pub outside: bool,
+    /// The checkout in which an agent took it up last, empty while that is unknown.
+    pub worktree: String,
+    /// Who works on it, while it is in progress and that is known.
+    pub agent: Option<Agent>,
+}
+
+/// An agent that has taken up a task.
+#[derive(Clone, Debug)]
+pub struct Agent {
+    /// As its program calls itself, possibly empty.
+    pub name: String,
+    /// The server of its conversation, which ends together with it.
+    pub process: Process,
+    /// Whether the conversation was still open when the board was read.
+    pub here: bool,
+    /// Its last call to Shive in the time of this computer, without the day if that is today.
+    pub seen: String,
 }
 
 impl Card {
@@ -277,8 +300,6 @@ pub struct Task {
     pub summary: String,
     /// One `path - what is there` per line.
     pub files: String,
-    /// The checkout in which an agent took it up last, empty while that is unknown.
-    pub worktree: String,
     /// What agents asked the owner, oldest first.
     pub questions: Vec<Question>,
 }

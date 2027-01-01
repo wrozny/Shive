@@ -1,34 +1,10 @@
 import { ListView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
-import { Label, Muted, Icon, Pressable, TextButton } from "controls.slint";
-import { Dialog, ConfirmDialog } from "dialog.slint";
+import { Label, Muted, TextButton } from "controls.slint";
+import { Dialog, ConfirmDialog, Tab } from "dialog.slint";
 import { ProjectLine } from "projects.slint";
 import { Select } from "select.slint";
 import { State, Actions, ProjectRow } from "state.slint";
-
-component Tab inherits Pressable {
-    in property <image> icon;
-    in property <bool> danger;
-    height: Theme.control;
-    HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
-        spacing: 8px;
-        VerticalLayout {
-            alignment: center;
-            Icon {
-                source: root.icon;
-                colorize: root.danger ? Theme.error : Theme.muted;
-            }
-        }
-        Label {
-            horizontal-stretch: 1;
-            text: root.label;
-            color: root.danger ? Theme.error : Theme.text;
-            overflow: elide;
-        }
-    }
-}
 
 // One setting: its name on the left, its control on the right.
 component Setting inherits HorizontalLayout {

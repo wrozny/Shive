@@ -1,8 +1,10 @@
 //! The storage thread. It alone touches the board file, so the window never waits for disk.
 
+use crate::agents::{self, Followed, Model, Order, Program};
 use crate::language;
 use shive_core::{
-    Card, Digest, Error, Folder, News, Note, Project, Result, Store, Synced, Task, Unreadable, board_path,
+    Card, Digest, Error, Folder, News, Note, Process, Project, Result, Run, RunState, Store, Synced, Task, Unreadable,
+    board_path,
 };
 use std::{
     collections::{BTreeMap, HashSet},
@@ -58,6 +60,22 @@ pub struct Snapshot {
     pub notes: Vec<Note>,
     pub digests: Vec<Digest>,
     pub task: Option<(Task, Vec<Note>)>,
+    /// What Shive has started in this project, the latest first.
+    pub runs: Vec<Run>,
+    /// What is known about the programs, in the order of [`Program::ALL`].
+    pub offers: Vec<Offer>,
+    /// The place of the program that got the last order.
+    pub program: usize,
+}
+
+/// What a program offers, and what the owner has chosen of it last.
+#[derive(Clone, Default)]
+pub struct Offer {
+    pub models: Vec<Model>,
+    /// Empty stands for the first one.
+    pub model: String,
+    /// Empty for the one the model takes by itself.
+    pub effort: String,
 }
 
 pub enum Event {
@@ -69,6 +87,14 @@ pub enum Event {
     News(News),
     /// The chosen folder cannot be a project.
     FolderRefused(Error),
+    /// A run has begun.
+    Started,
+    /// An agent could not be started, for this reason.
+    NotStarted(String),
+    /// An agent could not be stopped.
+    NotStopped(String),
+    /// An agent has ended by itself, with these last words.
+    Ended(Run, RunState, String),
 }
 
 enum Message {
@@ -79,6 +105,8 @@ enum Message {
     /// Adds a draft to an area of a project and opens it.
     AddDraft(u64, i64, String),
     Do(Job),
+    Delegate(Box<Order>),
+    StopRun(i64),
 }
 
 pub struct Worker {
@@ -126,6 +154,15 @@ impl Worker {
         self.send(Message::Do(job));
     }
 
+    /// Starts an agent. Not a [`Job`], because repeating it could start a second one.
+    pub fn delegate(&self, order: Order) {
+        self.send(Message::Delegate(Box::new(order)));
+    }
+
+    pub fn stop_run(&self, run: i64) {
+        self.send(Message::StopRun(run));
+    }
+
     /// Finishes all queued writes.
     pub fn finish(self) {
         drop(self.sender);
@@ -146,6 +183,9 @@ fn run(inbox: mpsc::Receiver<Message>, report: impl Fn(Event)) {
     let mut found = Synced::default();
     // When the next task goes to the archive.
     let mut due = None;
+    let mut followed = Followed::default();
+    // The agents that were there when the window was drawn.
+    let mut agents: Vec<Process> = Vec::new();
     loop {
         let message = match inbox.recv_timeout(POLL) {
             Ok(message) => Some(message),
@@ -171,6 +211,8 @@ fn run(inbox: mpsc::Receiver<Message>, report: impl Fn(Event)) {
                         request = number;
                         report(Event::Failed(adding(project, area), error));
                     }
+                    Some(Message::Delegate(_)) => report(Event::NotStarted(error.to_string())),
+                    Some(Message::StopRun(_)) => report(Event::NotStopped(error.to_string())),
                     None => {}
                 }
                 continue;
@@ -223,6 +265,21 @@ fn run(inbox: mpsc::Receiver<Message>, report: impl Fn(Event)) {
                     report(Event::Failed(job, error));
                 }
             }
+            Some(Message::Delegate(order)) => match agents::start(board, &order) {
+                Ok(()) => {
+                    followed.renew(board);
+                    report(Event::Started);
+                }
+                Err(reason) => report(Event::NotStarted(reason)),
+            },
+            Some(Message::StopRun(id)) => {
+                // It may have ended in the meantime.
+                let run = board.open_runs().unwrap_or_default().into_iter().find(|run| run.id == id);
+                if let Some(Err(reason)) = run.map(|run| agents::stop(board, &run)) {
+                    report(Event::NotStopped(reason));
+                }
+                followed.renew(board);
+            }
             None => {}
         }
         if let (Screen::Last, Ok(Some(id))) = (view.screen, board.shown_project()) {
@@ -235,8 +292,11 @@ fn run(inbox: mpsc::Receiver<Message>, report: impl Fn(Event)) {
         };
         let news = synced.changed || synced.folder != found.folder || synced.refused != found.refused;
         found = synced;
+        let (spoken, ended) = followed.look(board);
+        ended.into_iter().for_each(|(run, state, words)| report(Event::Ended(run, state, words)));
+        let left = agents.iter().any(|agent| !agent.runs());
         let version = board.version().unwrap_or(seen);
-        if idle && !news && version == seen && due.is_none_or(|due| now() < due) {
+        if idle && !news && !spoken && !left && version == seen && due.is_none_or(|due| now() < due) {
             continue;
         }
         seen = version;
@@ -247,8 +307,13 @@ fn run(inbox: mpsc::Receiver<Message>, report: impl Fn(Event)) {
             report(Event::News(news));
         }
         let _ = view.task.map_or(Ok(()), |task| board.set_opened(task));
-        match load(board, &view, request, &found) {
-            Ok(snapshot) => report(Event::Loaded(Box::new(snapshot))),
+        followed.renew(board);
+        match load(board, &view, request, &found, &followed) {
+            Ok(snapshot) => {
+                let here = snapshot.cards.iter().filter_map(|card| card.agent.as_ref()).filter(|agent| agent.here);
+                agents = here.map(|agent| agent.process).collect();
+                report(Event::Loaded(Box::new(snapshot)));
+            }
             Err(error) => report(Event::Failed(Arc::new(|_| Ok(())), error)),
         }
     }
@@ -287,7 +352,7 @@ fn open(store: &mut Option<Store>) -> Result<&mut Store> {
     Ok(store.as_mut().expect("opened above"))
 }
 
-fn load(store: &Store, view: &View, request: u64, found: &Synced) -> Result<Snapshot> {
+fn load(store: &Store, view: &View, request: u64, found: &Synced, followed: &Followed) -> Result<Snapshot> {
     let projects = store.projects()?;
     let project = projects.iter().find(|p| view.screen == Screen::Project(p.id)).cloned();
     let mut snapshot = Snapshot {
@@ -305,12 +370,20 @@ fn load(store: &Store, view: &View, request: u64, found: &Synced) -> Result<Snap
         notes: Vec::new(),
         digests: Vec::new(),
         task: None,
+        runs: Vec::new(),
+        offers: Program::ALL.iter().map(|program| offer(store, *program)).collect::<Result<_>>()?,
+        program: store
+            .agent_setting("last")?
+            .and_then(|last| Program::ALL.iter().position(|program| program.command() == last))
+            .unwrap_or(0),
     };
     if let Some(id) = snapshot.project.as_ref().map(|p| p.id) {
         snapshot.areas = store.areas(id)?;
         snapshot.cards = store.cards(id, None)?;
         snapshot.notes = store.notes(id, None)?;
         snapshot.digests = store.digests(id)?;
+        snapshot.runs = store.runs(id)?;
+        followed.complete(&mut snapshot.runs);
         if !view.query.trim().is_empty() {
             snapshot.hits = Some(store.search(id, &view.query)?.iter().map(|c| c.id).collect());
         }
@@ -319,4 +392,25 @@ fn load(store: &Store, view: &View, request: u64, found: &Synced) -> Result<Snap
         }
     }
     Ok(snapshot)
+}
+
+fn offer(store: &Store, program: Program) -> Result<Offer> {
+    let known = |what: &str| store.agent_setting(&format!("{}.{what}", program.command()));
+    Ok(Offer {
+        models: agents::read_models(&known("models")?.unwrap_or_default()),
+        model: known("model")?.unwrap_or_default(),
+        effort: known("effort")?.unwrap_or_default(),
+    })
+}
+
+/// Keeps what the owner has chosen for the next time.
+pub fn remember_offer(store: &Store, program: Program, offer: &Offer) -> Result<()> {
+    let name = program.command();
+    store.set_agent_setting("last", name)?;
+    store.set_agent_setting(&format!("{name}.model"), &offer.model)?;
+    store.set_agent_setting(&format!("{name}.effort"), &offer.effort)
+}
+
+pub fn remember_models(store: &Store, program: Program, models: &[Model]) -> Result<()> {
+    store.set_agent_setting(&format!("{}.models", program.command()), &agents::write_models(models))
 }

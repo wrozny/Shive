@@ -280,7 +280,12 @@ def mcp_ask_owner(env):
 
 
 def without_numbers(board):
-    """Takes back that every project counts its tasks on its own."""
+    """Takes back who works on tasks, and before that, that every project counts its tasks on its own."""
+    board.execute("DROP TABLE run_task")
+    board.execute("DROP TABLE run")
+    board.execute("ALTER TABLE project DROP COLUMN instructions")
+    for column in ("agent", "agent_process", "agent_began", "agent_seen"):
+        board.execute(f"ALTER TABLE task DROP COLUMN {column}")
     board.execute("DROP TRIGGER task_numbered")
     board.execute("DROP INDEX task_number")
     board.execute("ALTER TABLE task DROP COLUMN number")

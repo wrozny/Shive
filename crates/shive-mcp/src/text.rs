@@ -64,8 +64,8 @@ pub fn task(task: &Task, notes: &[Note]) -> String {
         let _ = write!(out, ", {}", card.priority.as_str());
     }
     out += ")\n";
-    if !task.worktree.is_empty() {
-        let _ = writeln!(out, "Worktree: {}", task.worktree);
+    if !card.worktree.is_empty() {
+        let _ = writeln!(out, "Worktree: {}", card.worktree);
     }
     if !task.body.is_empty() {
         let _ = writeln!(out, "{}", task.body);
@@ -114,7 +114,7 @@ pub fn approach(task: &Task) -> String {
     if card.remember {
         out += "The owner wants this remembered: note decisions and pitfalls that later agents need.\n";
     }
-    if task.worktree.is_empty() {
+    if card.worktree.is_empty() {
         out += "The owner sees where a task is worked on: once you have your checkout, pass its path to update_task as \
                 `worktree`.\n";
     }
@@ -214,6 +214,7 @@ fn line(card: &Card, with_gist: bool) -> String {
             (card.priority != Priority::Normal, card.priority.as_str()),
             (card.returned(), "sent back"),
             (card.unsure, "unsure, only propose"),
+            (card.agent.as_ref().is_some_and(|agent| !agent.here), "left: the conversation of its agent has ended"),
             (card.notes > 0, notes.as_str()),
         ];
         let marks: Vec<&str> = marks.iter().filter(|(shown, _)| *shown).map(|(_, text)| *text).collect();

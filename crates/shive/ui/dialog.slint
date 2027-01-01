@@ -1,9 +1,9 @@
 import { Theme, Focus } from "theme.slint";
-import { Heading, IconButton, Label, Muted, TextButton } from "controls.slint";
+import { Heading, Icon, IconButton, Label, Muted, Pressable, TextButton } from "controls.slint";
 import { Toasts } from "toasts.slint";
 import { Shortcuts } from "state.slint";
 
-export enum DialogKind { none, project, settings, projects, archive, create }
+export enum DialogKind { none, project, settings, projects, archive, create, delegate }
 
 // An empty card above the dimmed board, inside the window. Opens with `show()`. Give it the size
 // of the window; the top bar is covered as well, but not dimmed. The toolkit keeps the keyboard
@@ -103,6 +103,33 @@ export component Dialog inherits DialogBase {
             }
         }
         @children
+    }
+}
+
+// Leads to one part of a dialog that has several. They stand below each other on its left.
+export component Tab inherits Pressable {
+    in property <image> icon;
+    in property <bool> danger;
+    in property <int> count;
+    height: Theme.control;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                source: root.icon;
+                colorize: root.danger ? Theme.error : Theme.muted;
+            }
+        }
+        Label {
+            horizontal-stretch: 1;
+            text: root.label;
+            color: root.danger ? Theme.error : Theme.text;
+            overflow: elide;
+        }
+        if root.count > 0: Muted { text: root.count; }
     }
 }
 

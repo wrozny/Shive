@@ -15,7 +15,8 @@ component Toast inherits Rectangle {
         || toast.kind == ToastKind.place-taken || toast.kind == ToastKind.folder-not-made;
     // A file of the project folder that waits for somebody to repair it.
     property <bool> unreadable: toast.kind == ToastKind.file-in-conflict || toast.kind == ToastKind.file-unreadable;
-    property <bool> failed: root.refused || root.unreadable || toast.kind == ToastKind.files-not-written || toast.kind == ToastKind.not-saved || toast.kind == ToastKind.not-a-project;
+    property <bool> failed: root.refused || root.unreadable || toast.kind == ToastKind.files-not-written || toast.kind == ToastKind.not-saved || toast.kind == ToastKind.not-a-project
+        || toast.kind == ToastKind.agent-not-started || toast.kind == ToastKind.agent-not-stopped || toast.kind == ToastKind.agent-failed || toast.kind == ToastKind.models-unknown;
     property <string> title: toast.kind == ToastKind.not-saved ? @tr("Problem with the board file")
         : toast.kind == ToastKind.not-a-project ? @tr("Folder not added")
         : root.refused ? @tr("Project not created")
@@ -36,6 +37,11 @@ component Toast inherits Rectangle {
         : toast.kind == ToastKind.project-hidden ? @tr("Taken off the list")
         : toast.kind == ToastKind.area-removed ? @tr("Area removed")
         : toast.kind == ToastKind.area-exists ? @tr("This area already exists")
+        : toast.kind == ToastKind.agent-not-started ? @tr("Agent not started")
+        : toast.kind == ToastKind.agent-not-stopped ? @tr("Agent not stopped")
+        : toast.kind == ToastKind.agent-finished ? @tr("Agent has finished")
+        : toast.kind == ToastKind.agent-failed ? @tr("Agent has failed")
+        : toast.kind == ToastKind.models-unknown ? @tr("Models not found")
         : toast.kind == ToastKind.outcome-copied ? @tr("Outcome copied")
         : @tr("Command copied");
     // Only what there is, in one line.
@@ -59,9 +65,11 @@ component Toast inherits Rectangle {
         : toast.kind == ToastKind.bad-name ? @tr("Windows does not allow the name {}.", toast.detail)
         : toast.kind == ToastKind.bad-place ? @tr("{} cannot be reached.", toast.detail)
         : toast.kind == ToastKind.place-taken ? @tr("This place belongs to the project {}. Choose one outside of it.", toast.detail)
+        : toast.kind == ToastKind.agent-not-stopped ? @tr("{} still runs. End it in the Task Manager.", toast.detail)
+        : toast.kind == ToastKind.models-unknown ? @tr("{} did not tell its models. Update it and check again.", toast.detail)
         : toast.detail;
     property <string> action: toast.kind == ToastKind.not-saved ? @tr("Try again")
-        : root.refused || root.unreadable || toast.kind == ToastKind.files-taken || toast.kind == ToastKind.files-gone || toast.kind == ToastKind.files-not-written || toast.kind == ToastKind.folder-existed || toast.kind == ToastKind.not-a-project || toast.kind == ToastKind.area-exists
+        : root.failed || toast.kind == ToastKind.agent-finished || toast.kind == ToastKind.files-taken || toast.kind == ToastKind.files-gone || toast.kind == ToastKind.files-not-written || toast.kind == ToastKind.folder-existed || toast.kind == ToastKind.not-a-project || toast.kind == ToastKind.area-exists
             || toast.kind == ToastKind.command-copied || toast.kind == ToastKind.outcome-copied || toast.kind == ToastKind.moved-on ? ""
         : @tr("Undo");
 

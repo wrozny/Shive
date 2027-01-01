@@ -4076,6 +4076,7 @@ dependencies = [
  "pulldown-cmark",
  "raw-window-handle",
  "rfd",
+ "serde_json",
  "shive-core",
  "slint",
  "slint-build",
@@ -4089,6 +4090,7 @@ version = "0.1.0"
 dependencies = [
  "pulldown-cmark",
  "rusqlite",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

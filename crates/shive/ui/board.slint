@@ -1,6 +1,6 @@
 import { ListView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
-import { Label, Muted, Heading, Icon, Dot, Pressable, TextButton, Named } from "controls.slint";
+import { Label, Muted, Heading, Icon, Dot, Pressable, TextButton, Named, AgentSign } from "controls.slint";
 import { Menu, MenuItem, AreaItem, MenuHeading, MenuSeparator } from "menu.slint";
 import { NoteDrag } from "notes.slint";
 import { State, Actions, CardRow } from "state.slint";
@@ -115,6 +115,7 @@ component CardBody inherits Rectangle {
                 accessible-role: image;
                 accessible-label: @tr("An agent has already worked on this");
             }
+            if root.card.agent != 0: AgentSign { left: root.card.agent == 2; }
             if root.card.notes > 0: Icon { source: @image-url("icons/note.svg"); }
             if root.card.notes > 0: Muted { text: root.card.notes; }
             Muted { text: "#" + root.card.number; }

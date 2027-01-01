@@ -12,6 +12,8 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 ![Questions of an agent](images/questions-light.png)
 ![Settings of a project](images/project-settings-light.png)
 ![A task in the large view](images/large-view-light.png)
+![Delegating tasks](images/delegate-light.png)
+![Agents at work](images/agents-light.png)
 ![A formatted outcome](images/outcome-light.png)
 
 ## Window
@@ -35,6 +37,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 | Check mark, explanation | `controls.slint` | `Check`, and `InfoButton` with a text of 260 px |
 | Drop-down list | `select.slint` | Field with the current option, opens a menu of its width |
 | Notes | `notes.slint` | Fields on cards, 6 px apart; with more than one each has a handle |
+| Delegating | `delegate.slint` | Dialog of 940 px, nearly as high as the window, with the tabs *Tasks*, *Agents* and *Models* |
 | Archive | `archive.slint` | Dialog of 520 px with the archived tasks |
 | Projects | `projects.slint` | The list of all projects, on the start screen and as a dialog of 520 px |
 | New project | `create.slint` | Dialog of 520 px with a name, a place and the folder they make |
@@ -45,7 +48,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 
 - **Start** – pulsing placeholder cards until the board is read, usually for less than a frame.
 - **Start screen** – logo, *Open project…*, *Create project…*, *Copy agent command*, the recent projects with their folders, and *Settings*. The first project an agent adds opens by itself; later ones only join the list.
-- **Project menu** – *Open project…*, *Create project…*, *Recent projects*, *Close project*, *Archived tasks*, *Copy agent command*, *This project's settings*, *Settings*.
+- **Project menu** – *Open project…*, *Create project…*, *Recent projects*, *Delegate tasks…*, *Close project*, *Archived tasks*, *Copy agent command*, *This project's settings*, *Settings*.
 - **Recent projects** – list beside the project menu: the ten projects used last, and *More projects…* when there are more, which opens the list of all of them as a dialog. Opens by pointing or clicking.
 - **Create project** – dialog with the cursor in *Name*, the *Place* with *Change…*, the folder that will be made, *Tasks in the project folder*, *Cancel* and *Create*. The place is the folder in which the last project lies, or *Documents*. The dialog closes when the project is open; a refusal is a toast, and what was typed stays.
 - **Settings** – dialog with two tabs. *Personalization*: language, theme (*Same as Windows*, *Light*, *Dark*) and text size (*Small*, *Normal*, *Large*, *Very large*: 90, 100, 115 and 130 % of the whole interface). *Danger*, in red: all projects, also those taken off the lists, each with *Delete…*.
@@ -53,15 +56,16 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 - **Archived tasks** – dialog with the archived tasks of the project, the latest first. A click opens one in the panel, the arrow brings it back.
 - **Card menu** – *Move to* with the four columns, *Priority*, *Area* with all areas, *Archive* and *Archive all* in *Done*, *Delete task*.
 - **Column menu** – *Sort*, and in *Done* also *Archive all*. A click on the name of a column opens it, as long as the column has cards.
-- **This project's settings** – dialog with the name and the folder, *Tasks in the project folder*, standing notes for agents, the overview and one digest per area.
+- **Delegate tasks** – dialog with three tabs. *Tasks*: on the left the tasks that are ready or were left by their agent, each with a check mark, and *Choose several* for the whole project, an area or none, and below them *Delegate*, where messages do not cover it; on the right *Agent*, *Model*, *Effort*, *What matters this time*, and the standing notes of the owner to stress. It begins with the open task. Without tasks the words alone are enough, and the agent adds them to the board. *Agents*: who works, with model and effort, tasks, folder, the last words and *Stop*; below them those that have finished, failed or were stopped in the last week. Agents from other conversations are listed while they have a task, without *Stop*. *Models*: what the installed programs offer, and *Check available models*. A program that is not installed is named with its command.
+- **This project's settings** – dialog with the name and the folder, *Tasks in the project folder*, standing notes for agents, *Instructions for delegated agents*, the overview and one digest per area.
 - **No task selected** – the panel keeps its place and says *Choose a task to see it here.*
-- **Task panel** – area, number, large view, delete, close; title; *Accept* and *Send back* for finished tasks, which in *To review* open the task below, or the topmost one after the last, here and in the large view; *Archive* or *Bring back* for accepted ones; priority (*Urgent*, *Normal*, *Whenever*) and the marks *I'm not sure about this* and *Remember this*, each with an explanation; questions with their answers; outcome, *Worktree* and files written by the agent; description; notes. *Worktree* tells in which checkout an agent took the task up last: relative to the folder of the project, in full outside of it, or *Main project folder*. It appears as soon as the agent tells it, and is missing while Shive does not know.
+- **Task panel** – area, number, large view, delete, close; title; *Accept* and *Send back* for finished tasks, which in *To review* open the task below, or the topmost one after the last, here and in the large view; *Archive* or *Bring back* for accepted ones; priority (*Urgent*, *Normal*, *Whenever*) and the marks *I'm not sure about this* and *Remember this*, each with an explanation; questions with their answers; outcome, *Worktree* and files written by the agent; description; notes. *Agent* names the program that has a task in progress, whether its conversation is open, and when it called Shive last. *Worktree* tells in which checkout an agent took the task up last: relative to the folder of the project, in full outside of it, or *Main project folder*. It appears as soon as the agent tells it, and is missing while Shive does not know.
 - **Formatted text** – headings, lists with bullets, numbers or boxes, 20 px per level, tables with a head, quotes with a line on the left, blocks of code on a surface of their own, code within a line in bold, links. A table is as wide as its content asks for and scrolls sideways when even its longest words do not fit. Every block can be selected on its own; the button beside *Outcome* copies all of it as the agent wrote it. Descriptions, notes and the overview show their source as soon as they are clicked or reached with Tab, with the cursor at the end of the paragraph that was clicked, and are formatted again after the edit.
 - **Large view** – the task of the panel in a dialog. In the head, which does not scroll: area, number, *Accept*, *Send back*, *Archive*, *Bring back*, delete, close; title; priority and marks. Below it two columns that scroll on their own: outcome, worktree, files and description on the left, questions and notes on the right. After the last decision in *To review* the dialog closes. For one second after a decision, *Next to review* or *Add next task* these buttons are grey, so that a double click counts once. A task whose questions were just answered stays, so that the answers can be corrected, and offers *Next to review*. A task in *To do* offers *Add next task*. The dialog also closes when its task leaves the panel.
 - **Draft** – a task without a title: *Untitled* in muted text. Without any text it disappears when it is left.
 - **Note** – a field that shows its frame when pointed at; *Agent* above a note written by one. The six dots on the right are its handle, the × deletes it.
 - **Waiting for an answer** – the notes with the proposal move above the questions, *Accept* and *Send back* are gone. The last answer sends the task to the top of *To do*, where the answers can still be changed. Once an agent works on it they are plain text.
-- **Card** – title in at most two lines, area with its dot, double arrow up for urgent and arrow down for whenever, red triangle while a question is open, yellow triangle from the moment it is sent back or answered until an agent starts it, number of notes, task number. A blue dot in the upper right corner marks what the files of `.shive` have changed, until the task is opened.
+- **Card** – title in at most two lines, area with its dot, double arrow up for urgent and arrow down for whenever, red triangle while a question is open, yellow triangle from the moment it is sent back or answered until an agent starts it, number of notes, task number. In *In progress* a blue pulse line says that the conversation of its agent is open, a grey broken one that it has ended; without either Shive does not know. A blue dot in the upper right corner marks what the files of `.shive` have changed, until the task is opened.
 
 ## Actions
 
@@ -102,6 +106,9 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 | Change the theme | *Settings* → *Theme* |
 | Change the size of the text | *Settings* → *Text size*; `Ctrl +`, `Ctrl -`, and `Ctrl 0` for the normal one, everywhere |
 | Close a dialog | `Esc`, ×, or a click beside it |
+| Delegate tasks | Project menu → *Delegate tasks…*, choose tasks and a model → *Delegate*. The agent goes on when Shive is closed. A toast tells how it ended, and its conversation is archived |
+| See who works | The pulse line on a card, or *Delegate tasks…* → *Agents* |
+| Stop a delegated agent | *Delegate tasks…* → *Agents* → *Stop* |
 | Connect an agent | *Copy agent command* in the project menu or on the start screen |
 
 A task is ready for agents as soon as it has a title. Every project numbers its tasks from #1.
@@ -129,6 +136,11 @@ An area takes one of twelve hues, derived from its name. If an alphabetically ea
 | Keep in mind, always | Zasady dla agentów |
 | Area / Add area / Remove area | Obszar / Dodaj obszar / Usuń obszar |
 | Overview | Opis projektu |
+| Delegate tasks / Delegate / Stop | Deleguj zadania / Deleguj / Zatrzymaj |
+| Tasks / Agents / Models | Zadania / Agenci / Modele |
+| Its agent is on it / Its agent has left | Agent jest przy zadaniu / Agent odszedł od zadania |
+| Check available models | Sprawdź dostępne modele |
+| Instructions for delegated agents | Instrukcje dla delegowanych agentów |
 | Priority: Urgent / Normal / Whenever | Priorytet: Pilne / Zwykłe / Przy okazji |
 | I'm not sure about this / Remember this | Mam wątpliwości / Zapamiętaj to |
 | Questions for you / Your own answer | Pytania do Ciebie / Własna odpowiedź |
