@@ -7,7 +7,11 @@ use shive_core::board_path;
 use shive_core::{
     Author, Card, Error, NewQuestion, NewTask, Priority, Process, Project, Result, Spot, Store, TaskEdit,
 };
-use std::path::Path;
+use std::{
+    collections::HashSet,
+    hash::{DefaultHasher, Hash, Hasher},
+    path::Path,
+};
 
 /// The overview is part of every session, so agents have to keep it short.
 const OVERVIEW: usize = 2000;
@@ -34,8 +38,7 @@ pub fn definitions() -> Value {
         tool(
             "brief",
             true,
-            "Call first. Everything needed to start working: overview, owner notes, tasks, areas. With `area`: its \
-             full digest.",
+            "The project at a glance: overview, owner notes, tasks, areas. With `area`: its full digest.",
             &[],
             json!({ "area": string, "project": { "type": "string", "description": "Name or folder. Default: here." } }),
         ),
@@ -43,14 +46,14 @@ pub fn definitions() -> Value {
         tool(
             "search",
             true,
-            "Find tasks, open or finished, containing all the words.",
+            "Find tasks that contain all the words, open ones first.",
             &["query"],
             json!({ "query": string, "project": string }),
         ),
         tool(
             "add_tasks",
             false,
-            "Append tasks to the plan in working order. Each must be finishable and checkable on its own.",
+            "Append tasks in working order. Each must be finishable and checkable on its own.",
             &["tasks"],
             json!({
                 "tasks": {
@@ -59,8 +62,8 @@ pub fn definitions() -> Value {
                         "type": "object",
                         "properties": {
                             "title": string,
-                            "body": { "type": "string", "description": "Why, what, where, how to tell it is done. 2 to 5 short sentences or points." },
-                            "area": { "type": "string", "description": "One short word, e.g. ui. Reuse areas from brief." },
+                            "body": { "type": "string", "description": "Why, what, where, how to tell it is done." },
+                            "area": { "type": "string", "description": "One short word, e.g. ui. Reuse known areas." },
                             "priority": { "type": "string", "enum": priority["enum"], "description": "Only if the owner says so." },
                             "unsure": { "type": "boolean", "description": "Propose before building." },
                             "remember": { "type": "boolean", "description": "Later agents will need the outcome." },
@@ -74,7 +77,7 @@ pub fn definitions() -> Value {
         tool(
             "start_task",
             false,
-            "Claim a task and read it in full. Fails if another agent has it.",
+            "Claim a task and read it in full.",
             &["id"],
             json!({
                 "id": id, "project": string,
@@ -90,7 +93,7 @@ pub fn definitions() -> Value {
                 "id": id, "project": string,
                 "summary": {
                     "type": "string",
-                    "description": "For an agent that will not see the diff. First line: the result in one sentence. Then decisions and pitfalls.",
+                    "description": "The result, then decisions and pitfalls, for an agent that will not see the diff.",
                 },
                 "files": {
                     "type": "array",
@@ -107,7 +110,7 @@ pub fn definitions() -> Value {
             &["id", "proposal", "questions"],
             json!({
                 "id": id, "project": string,
-                "proposal": { "type": "string", "description": "What you suggest and why, in a few sentences." },
+                "proposal": { "type": "string", "description": "What you suggest and why." },
                 "questions": {
                     "type": "array",
                     "maxItems": 4,
@@ -147,8 +150,7 @@ pub fn definitions() -> Value {
             "write_digest",
             false,
             "Replace the digest of an area with one that also contains the outcomes in `covers`; those tasks then \
-             leave brief. Current state, not history. First line: one sentence. Without `area`: the overview of \
-             the app.",
+             leave brief. Current state, not history. Without `area`: the overview.",
             &["text"],
             json!({
                 "text": string, "area": string,
@@ -165,6 +167,20 @@ pub struct Tools {
     store: Option<Store>,
     /// What the client calls itself, empty while it has not said so.
     client: String,
+    told: Told,
+}
+
+/// What this conversation has been told and need not hear again. Texts that have changed since count as new.
+#[derive(Default)]
+struct Told(HashSet<u64>);
+
+impl Told {
+    /// Notes that a text of a project is being told. True when it was not before.
+    fn first(&mut self, project: i64, text: &str) -> bool {
+        let mut hasher = DefaultHasher::new();
+        (project, text).hash(&mut hasher);
+        self.0.insert(hasher.finish())
+    }
 }
 
 impl Tools {
@@ -175,36 +191,33 @@ impl Tools {
 
     /// `None` when there is no such tool.
     pub fn call(&mut self, name: &str, args: &Value) -> Option<Result<String>> {
-        let run = match name {
-            "brief" => brief,
-            "get_task" => get_task,
-            "search" => search,
-            "add_tasks" => add_tasks,
-            "start_task" => start_task,
-            "finish_task" => finish_task,
-            "ask_owner" => ask_owner,
-            "update_task" => update_task,
-            "add_note" => add_note,
-            "write_digest" => write_digest,
+        let store = match &mut self.store {
+            Some(store) => store,
+            none => match Store::open(&board_path()) {
+                Ok(store) => none.insert(store),
+                Err(e) => return Some(Err(e)),
+            },
+        };
+        let told = &mut self.told;
+        sync(store, args);
+        let answer = match name {
+            "brief" => brief(store, args, told),
+            "get_task" => get_task(store, args),
+            "search" => search(store, args),
+            "add_tasks" => add_tasks(store, args),
+            "start_task" => start_task(store, args, told),
+            "finish_task" => finish_task(store, args),
+            "ask_owner" => ask_owner(store, args),
+            "update_task" => update_task(store, args),
+            "add_note" => add_note(store, args),
+            "write_digest" => write_digest(store, args, told),
             _ => return None,
         };
-        let client = self.client.clone();
-        Some(self.store().and_then(|store| {
-            sync(store, args);
-            let answer = run(store, args);
-            sync(store, args);
-            if answer.is_ok() {
-                sign(store, name, args, &client);
-            }
-            answer
-        }))
-    }
-
-    fn store(&mut self) -> Result<&mut Store> {
-        if self.store.is_none() {
-            self.store = Some(Store::open(&board_path())?);
+        sync(store, args);
+        if answer.is_ok() {
+            sign(store, name, args, &self.client);
         }
-        Ok(self.store.as_mut().expect("opened above"))
+        Some(answer)
     }
 }
 
@@ -231,7 +244,8 @@ fn sign(store: &mut Store, tool: &str, args: &Value, client: &str) {
     let _ = store.agent_called(process);
 }
 
-fn brief(store: &mut Store, args: &Value) -> Result<String> {
+/// Always complete, because the agent may have lost what it was told.
+fn brief(store: &mut Store, args: &Value, told: &mut Told) -> Result<String> {
     let Some(project) = find_project(store, args)? else {
         return Ok("This project has no board yet. add_tasks creates it.".into());
     };
@@ -239,6 +253,12 @@ fn brief(store: &mut Store, args: &Value) -> Result<String> {
     let cards = ready(store.cards(project.id, area)?);
     let notes = store.notes(project.id, None)?;
     let digests = store.digests(project.id)?;
+    for note in &notes {
+        told.first(project.id, &note.body);
+    }
+    if let Some(digest) = area.and_then(|area| text::digest_of(&digests, area)) {
+        told.first(project.id, &digest.body);
+    }
     Ok(match area {
         Some(area) => text::area_brief(&project, area, &notes, &cards, &digests),
         None => text::brief(&project, &notes, &cards, &store.areas(project.id)?, &digests),
@@ -280,19 +300,28 @@ fn add_tasks(store: &mut Store, args: &Value) -> Result<String> {
         });
     }
     let project = open_project(store, args)?;
+    let known = store.areas(project.id)?;
     let numbers = store.add_tasks(project.id, &tasks)?;
     let numbers: Vec<String> = numbers.iter().map(|number| format!("#{number}")).collect();
-    Ok(format!("Added {} to {}.", numbers.join(", "), project.name))
+    let added = format!("Added {} to {}.", numbers.join(", "), project.name);
+    Ok(added + &text::new_areas(&known, &store.areas(project.id)?))
 }
 
-fn start_task(store: &mut Store, args: &Value) -> Result<String> {
+/// Agents are often sent straight to a task, so the context comes along, but only what is new to them.
+fn start_task(store: &mut Store, args: &Value, told: &mut Told) -> Result<String> {
     let here = std::env::current_dir().unwrap_or_default();
     let (_, id) = task(store, args, "id")?;
     let task = store.start(id, optional(args, "worktree").map(Path::new), &here)?;
     let notes = store.notes(task.project_id, Some(task.card.id))?;
-    // Agents are often sent straight to a task, so the standing rules come along.
-    let standing = store.notes(task.project_id, None)?;
-    Ok(text::task(&task, &notes) + &text::owner_notes(&standing) + &text::approach(&task))
+    let mut standing = store.notes(task.project_id, None)?;
+    standing.retain(|note| told.first(task.project_id, &note.body));
+    let digests = store.digests(task.project_id)?;
+    let digest = text::digest_of(&digests, &task.card.area).filter(|d| told.first(task.project_id, &d.body));
+    let approach = text::approach(&task, |rule| told.first(task.project_id, rule));
+    Ok(text::task(&task, &notes)
+        + &text::owner_notes(&standing)
+        + &digest.map(text::area_gist).unwrap_or_default()
+        + &approach)
 }
 
 fn finish_task(store: &mut Store, args: &Value) -> Result<String> {
@@ -352,12 +381,17 @@ fn add_note(store: &mut Store, args: &Value) -> Result<String> {
     Ok("Noted.".into())
 }
 
-fn write_digest(store: &mut Store, args: &Value) -> Result<String> {
+fn write_digest(store: &mut Store, args: &Value, told: &mut Told) -> Result<String> {
     let text = required(args, "text")?;
     let covers: Vec<i64> = args["covers"].as_array().into_iter().flatten().filter_map(Value::as_i64).collect();
     let project = open_project(store, args)?;
     match optional(args, "area").filter(|a| !a.trim().is_empty()) {
-        Some(area) => store.write_digest(project.id, area, text, &covers)?,
+        Some(area) => {
+            store.write_digest(project.id, area, text, &covers)?;
+            if let Some(digest) = text::digest_of(&store.digests(project.id)?, area) {
+                told.first(project.id, &digest.body);
+            }
+        }
         None if text.trim().chars().count() > OVERVIEW => {
             return Err(Error::Rule(format!(
                 "Every agent reads the overview in every session, so it may have {OVERVIEW} characters. Keep what the \

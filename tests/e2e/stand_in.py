@@ -13,7 +13,7 @@ import sys
 import time
 
 HERE = pathlib.Path(__file__).parent
-EFFORTS = ["low", "high", "max"]
+EFFORTS = ["low", "high", "xhigh"]
 VERSION = os.environ.get("STAND_IN_VERSION", "0.163.0")
 
 
@@ -34,8 +34,10 @@ def claude_models():
 
 
 def codex_models():
+    if (HERE / "no-models").exists():
+        return
     names = ["GPT-Hidden", "GPT-6.1-Sol", "GPT-6-Astra", "GPT-6-Sol", "GPT-6-Luna"]
-    if VERSION != "0.163.0":
+    if VERSION != "0.163.0" or (HERE / "new-models").exists():
         names.insert(0, "GPT-6.3-Astra")
     say({"models": [
         {"slug": name.lower(), "display_name": name, "visibility": "hide" if "Hidden" in name else "list",
@@ -108,6 +110,8 @@ def main():
     program, *options = sys.argv[1:]
     if options == ["--version"]:
         print(f"{program}-cli {VERSION}")
+    elif options == ["exec", "--help"]:
+        print("  -c, --config <key=value>" + ("" if VERSION == "0.163.0" else "\n      --effort <LEVEL>"))
     elif options[0] == "archive":
         (HERE / "archived").write_text(options[1])
     elif options[:2] == ["debug", "models"]:

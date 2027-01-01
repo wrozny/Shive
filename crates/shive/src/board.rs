@@ -84,6 +84,8 @@ struct Rows {
 struct OrderDraft {
     tasks: HashSet<i64>,
     notes: HashSet<i64>,
+    /// The place of the program that the owner has chosen in this window.
+    program: Option<usize>,
     /// Which of the programs are installed, once that is known.
     installed: Option<[bool; Program::ALL.len()]>,
     /// The programs are being asked for their models.
@@ -360,19 +362,24 @@ impl Board {
         self.order.tasks = self.view.task.into_iter().collect();
         self.order.notes.clear();
         self.render();
-        self.look_for_programs(false);
+        // An update of a program brings new models, so each window asks all of them once by itself.
+        let first = self.order.installed.is_none();
+        self.look_for_programs(|_, offer| first || offer.models.is_empty());
     }
 
-    /// Finds out which programs are installed, and asks them for their models: all of them the first
-    /// time and when `anew`, otherwise those whose models are not known yet.
-    pub fn look_for_programs(&mut self, anew: bool) {
+    /// The owner is about to choose a model: what is known is shown at once and renewed meanwhile.
+    pub fn renew_models(&mut self) {
+        let Some(chosen) = self.shown.as_ref().map(|shown| self.program(shown)) else { return };
+        self.look_for_programs(|place, _| place == chosen);
+    }
+
+    /// Finds out which programs are installed, and asks the wanted ones for their models.
+    fn look_for_programs(&mut self, wanted: impl Fn(usize, &Offer) -> bool) {
         let Some(shown) = &self.shown else { return };
         if std::mem::replace(&mut self.order.asking, true) {
             return;
         }
-        // An update of a program brings new models, so each window asks once by itself.
-        let anew = anew || self.order.installed.is_none();
-        let wanted: Vec<bool> = shown.offers.iter().map(|offer| anew || offer.models.is_empty()).collect();
+        let wanted: Vec<bool> = shown.offers.iter().enumerate().map(|(place, offer)| wanted(place, offer)).collect();
         self.render();
         std::thread::spawn(move || {
             let files = Program::ALL.map(Program::find);
@@ -409,15 +416,18 @@ impl Board {
         self.render();
     }
 
-    /// The program the order goes to: the one chosen last, or one that is installed if that is not.
+    /// The program the order goes to: the one chosen in this window, which may be missing so that the
+    /// owner learns what it needs, or the one chosen last, or one that is installed if that is not.
     fn program(&self, shown: &Snapshot) -> usize {
+        if let Some(chosen) = self.order.program {
+            return chosen;
+        }
         let installed = self.order.installed.filter(|installed| !installed[shown.program]);
         installed.and_then(|installed| installed.iter().position(|there| *there)).unwrap_or(shown.program)
     }
 
     pub fn choose_program(&mut self, place: usize) {
-        let Some(shown) = &mut self.shown else { return };
-        shown.program = place;
+        self.order.program = Some(place);
         self.choose(|_| {});
     }
 
@@ -1098,23 +1108,20 @@ impl Board {
         update(&self.rows.stresses, stresses.collect());
 
         let installed = self.order.installed;
-        let programs = Program::ALL.iter().zip(&shown.offers).enumerate().map(|(place, (program, offer))| {
-            let same = self.rows.programs.row_data(place);
-            let names: Vec<SharedString> = offer.models.iter().map(|model| model.name.as_str().into()).collect();
-            let same = same.filter(|row| row.models.iter().eq(names.iter().cloned()));
-            ProgramRow {
-                name: program.name().into(),
-                command: program.command().into(),
-                missing: installed.is_some_and(|installed| !installed[place]),
-                models: same.map_or_else(|| ModelRc::new(VecModel::from(names)), |row| row.models),
-            }
+        let programs = Program::ALL.iter().enumerate().map(|(place, program)| ProgramRow {
+            name: program.name().into(),
+            command: program.command().into(),
+            missing: installed.is_some_and(|installed| !installed[place]),
         });
         update(&self.rows.programs, programs.collect());
         let program = self.program(shown);
         let offer = &shown.offers[program];
         let model = chosen_model(offer);
         update(&self.rows.models, offer.models.iter().map(|model| model.name.as_str().into()).collect());
-        update(&self.rows.efforts, model.iter().flat_map(|m| &m.efforts).map(SharedString::from).collect());
+        update(
+            &self.rows.efforts,
+            model.iter().flat_map(|m| &m.efforts).map(|e| Program::ALL[program].effort_name(e).into()).collect(),
+        );
         state.set_program(program as i32);
         state.set_model(offer.models.iter().position(|m| Some(m) == model).map_or(-1, |place| place as i32));
         let effort = model.and_then(|model| model.efforts.iter().position(|effort| *effort == offer.effort));
@@ -1136,7 +1143,7 @@ impl Board {
                 id: run.id as i32,
                 name: agents::program_name(run).into(),
                 model: run.model.as_str().into(),
-                effort: run.effort.as_str().into(),
+                effort: agents::effort_name(run).into(),
                 tasks: named(&run.tasks).into(),
                 place: if working { checkout_name(place, root).into() } else { SharedString::new() },
                 words: run.words.as_str().into(),

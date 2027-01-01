@@ -52,8 +52,8 @@ export struct DigestRow { area: string, hue: int, text: string }
 export struct PickRow { id: int, number: int, title: string, area: string, hue: int, picked: bool }
 // A standing note of the owner that can be stressed.
 export struct StressRow { id: int, text: string, picked: bool }
-// A program that does tasks, with the names of its models.
-export struct ProgramRow { name: string, command: string, missing: bool, models: [string] }
+// A program that does tasks.
+export struct ProgramRow { name: string, command: string, missing: bool }
 // An agent at work or one that was. Without an `id` its conversation was not begun by Shive.
 // `state` is 0 while it works, then 1 finished, 2 failed, 3 stopped.
 export struct RunRow { id: int, name: string, model: string, effort: string, tasks: string, place: string, words: string, state: int }
@@ -283,7 +283,7 @@ export global Actions {
 
     // Prepares the dialog for delegating.
     callback begin-order();
-    callback ask-for-models();
+    callback renew-models();
     callback choose-program(int);
     callback choose-model(int);
     // 0 leaves it to the model.

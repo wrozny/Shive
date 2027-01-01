@@ -523,8 +523,8 @@ msgstr "Zadania do delegowania"
 msgid "Checking which models there are…"
 msgstr "Sprawdzam, jakie są modele…"
 
-msgid "Its models are not known yet. Check them in the tab Models."
-msgstr "Jego modele nie są jeszcze znane. Sprawdź je w zakładce Modele."
+msgid "Its models are not known yet."
+msgstr "Jego modele nie są jeszcze znane."
 
 msgid "Model"
 msgstr "Model"
@@ -574,20 +574,11 @@ msgstr "Nikt tu nie pracuje. Pojawią się tu agenci, którym coś zlecisz, a ta
 msgid "Checking…"
 msgstr "Sprawdzam…"
 
-msgid "Check available models"
-msgstr "Sprawdź dostępne modele"
-
-msgid "Shive asks the installed programs themselves. This uses no tokens."
-msgstr "Shive pyta same zainstalowane programy. Nie zużywa to tokenów."
-
-msgid "Not known yet"
-msgstr "Jeszcze nieznane"
+msgid "Check again"
+msgstr "Sprawdź ponownie"
 
 msgid "Agents"
 msgstr "Agenci"
-
-msgid "Models"
-msgstr "Modele"
 
 msgid "Instructions for delegated agents"
 msgstr "Instrukcje dla delegowanych agentów"

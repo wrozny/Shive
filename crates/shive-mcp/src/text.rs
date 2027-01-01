@@ -8,6 +8,11 @@ use std::fmt::Write;
 const LIST: usize = 10;
 const AREA_LIST: usize = 30;
 const GIST: usize = 140;
+/// Search is a way to a task, not to its content.
+const HITS: usize = 10;
+const HIT_GIST: usize = 80;
+/// How much of the digest of an area comes along with its first task.
+const AREA_GIST: usize = 800;
 /// Undigested outcomes that make the brief ask for a new digest.
 const DIGEST_DUE: usize = 8;
 
@@ -42,9 +47,8 @@ pub fn brief(project: &Project, notes: &[Note], cards: &[Card], areas: &[String]
 
 /// One area in depth.
 pub fn area_brief(project: &Project, area: &str, notes: &[Note], cards: &[Card], digests: &[Digest]) -> String {
-    let area = area.trim().to_lowercase();
-    let mut out = format!("# {} / {area}\n", project.name);
-    match digests.iter().find(|d| d.area == area) {
+    let mut out = format!("# {} / {}\n", project.name, area.trim().to_lowercase());
+    match digest_of(digests, area) {
         Some(digest) => {
             let _ = writeln!(out, "{}", digest.body);
         }
@@ -54,6 +58,33 @@ pub fn area_brief(project: &Project, area: &str, notes: &[Note], cards: &[Card],
     out += &work(cards, AREA_LIST);
     out += &outcomes(cards, AREA_LIST);
     out
+}
+
+pub fn digest_of<'a>(digests: &'a [Digest], area: &str) -> Option<&'a Digest> {
+    let area = area.trim().to_lowercase();
+    digests.iter().find(|d| d.area == area)
+}
+
+/// The beginning of a digest, as far as whole lines fit.
+pub fn area_gist(digest: &Digest) -> String {
+    let mut out = heading(&format!("Area {}", digest.area));
+    let body = digest.body.trim_end();
+    let fits = body.char_indices().nth(AREA_GIST).map(|(end, _)| &body[..end]);
+    let Some(start) = fits else { return out + body + "\n" };
+    out += match start.rfind('\n') {
+        Some(end) => start[..end].trim_end(),
+        None => start,
+    };
+    out + "\n... `brief` with this area shows the rest\n"
+}
+
+/// Agents may add tasks without having read which areas there are.
+pub fn new_areas(known: &[String], now: &[String]) -> String {
+    let new: Vec<&str> = now.iter().filter(|area| !known.contains(area)).map(String::as_str).collect();
+    if new.is_empty() || known.is_empty() {
+        return String::new();
+    }
+    format!(" New area: {}. If a known one fits, move the task with update_task: {}.", new.join(", "), known.join(", "))
 }
 
 /// Everything about one task.
@@ -99,26 +130,25 @@ pub fn task(task: &Task, notes: &[Note]) -> String {
     out
 }
 
-/// How to take a task that is being started. Agents are often sent straight to one, so this
-/// repeats the core of the server instructions.
-pub fn approach(task: &Task) -> String {
+/// How to take a task that is being started. What holds for every task is left out unless it is `new`.
+pub fn approach(task: &Task, mut new: impl FnMut(&str) -> bool) -> String {
+    const DIRECTION: &str = "A direction, not a specification: fill its gaps so that the result is good to use, keep \
+                             what works, and turn to ask_owner if the direction itself is open.\n";
     let card = &task.card;
-    let mut out = heading("How to take it");
-    out += if card.unsure {
-        "The owner is not sure about this one. Do not build it: work out the best solution and propose it with ask_owner, \
-         then stop.\n"
-    } else {
-        "A direction, not a specification: fill its gaps so that the result is good to use, keep what works, and turn \
-         to ask_owner if the direction itself is open.\n"
-    };
+    let mut out = String::new();
+    if card.unsure {
+        out += "The owner is not sure about this one. Do not build it: work out the best solution and propose it with ask_owner, \
+         then stop.\n";
+    } else if new(DIRECTION) {
+        out += DIRECTION;
+    }
     if card.remember {
         out += "The owner wants this remembered: note decisions and pitfalls that later agents need.\n";
     }
     if card.worktree.is_empty() {
-        out += "The owner sees where a task is worked on: once you have your checkout, pass its path to update_task as \
-                `worktree`.\n";
+        out += "Once you have your checkout, tell the owner its path: `worktree` in update_task.\n";
     }
-    out
+    if out.is_empty() { out } else { heading("How to take it") + &out }
 }
 
 /// The answer to a finished task, with what is left to do for later agents.
@@ -148,11 +178,12 @@ pub fn hits(cards: &[Card]) -> String {
     if cards.is_empty() {
         return "Nothing found.".into();
     }
+    let (done, open): (Vec<&Card>, Vec<&Card>) = cards.iter().partition(|c| finished(c));
     let mut out = String::new();
-    for card in cards.iter().take(AREA_LIST) {
-        let _ = writeln!(out, "{} ({})", line(card, true), card.status.as_str());
+    for card in open.into_iter().chain(done).take(HITS) {
+        let _ = writeln!(out, "{} ({})", line(card, HIT_GIST), card.status.as_str());
     }
-    more(&mut out, cards.len(), AREA_LIST);
+    more(&mut out, cards.len(), HITS);
     out
 }
 
@@ -162,16 +193,16 @@ fn work(cards: &[Card], limit: usize) -> String {
     let pick = |wanted: fn(&Card) -> bool| cards.iter().filter(|c| wanted(c)).collect::<Vec<_>>();
     let mut queue = pick(|c| c.status == Status::Todo && !c.asks());
     queue.sort_by_key(|c| std::cmp::Reverse(c.priority));
-    list("In progress", &pick(|c| c.status == Status::Doing && !c.asks()), limit, false)
-        + &list("Waiting for the owner's answer, do not start", &pick(Card::asks), limit, false)
-        + &list("Next", &queue, limit, false)
+    list("In progress", &pick(|c| c.status == Status::Doing && !c.asks()), limit, 0)
+        + &list("Waiting for the owner's answer, do not start", &pick(Card::asks), limit, 0)
+        + &list("Next", &queue, limit, 0)
 }
 
 /// Results that no digest contains yet, newest first.
 fn outcomes(cards: &[Card], limit: usize) -> String {
     let mut fresh: Vec<&Card> = cards.iter().filter(|c| finished(c) && !c.digested && !c.gist.is_empty()).collect();
     fresh.sort_unstable_by_key(|c| std::cmp::Reverse(c.id));
-    let mut out = list("Finished, not in a digest yet", &fresh, limit, true);
+    let mut out = list("Finished, not in a digest yet", &fresh, limit, GIST);
     if fresh.len() >= DIGEST_DUE {
         let _ = writeln!(out, "{} outcomes await a digest: fold them in with write_digest.", fresh.len());
     }
@@ -193,20 +224,21 @@ fn notes_of(notes: &[Note], author: Author, name: &str, limit: usize) -> String 
     out
 }
 
-fn list(name: &str, cards: &[&Card], limit: usize, with_gist: bool) -> String {
+fn list(name: &str, cards: &[&Card], limit: usize, gist: usize) -> String {
     if cards.is_empty() {
         return String::new();
     }
     let mut out = heading(name);
     for card in cards.iter().take(limit) {
-        out += &line(card, with_gist);
+        out += &line(card, gist);
         out.push('\n');
     }
     more(&mut out, cards.len(), limit);
     out
 }
 
-fn line(card: &Card, with_gist: bool) -> String {
+/// `gist` is how much of the outcome is shown, 0 for none.
+fn line(card: &Card, gist: usize) -> String {
     let mut out = format!("#{} [{}] {}", card.number, card.area, card.title);
     if !finished(card) {
         let notes = format!("notes: {}", card.notes);
@@ -222,8 +254,8 @@ fn line(card: &Card, with_gist: bool) -> String {
             let _ = write!(out, " ({})", marks.join(", "));
         }
     }
-    if with_gist && !card.gist.is_empty() {
-        let _ = write!(out, ": {}", clip(&card.gist, GIST));
+    if gist > 0 && !card.gist.is_empty() {
+        let _ = write!(out, ": {}", clip(&card.gist, gist));
     }
     out
 }

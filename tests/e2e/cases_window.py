@@ -157,16 +157,17 @@ def window_standing_note(env):
     """desktop-app / Standing notes: a project note is binding for every agent.
 
     Steps: type a note in the settings of the project and save it with Ctrl+Enter.
-    Expected: brief and start_task of an agent contain it as an owner note.
+    Expected: brief of an agent and the first task that another one starts contain it as an owner note.
     """
-    agent = env.agent(env.folder("Rules"))
+    folder = env.folder("Rules")
+    agent = env.agent(folder)
     [task] = plan(agent, "Any")
     window = env.window()
     window.shows("Choose a task to see it here.")
     window.project_settings("Rules").type("New note", "No new dependencies")
     window.shortcut(window.RETURN)
     window.wait(lambda: "binding) ===\n- No new dependencies" in agent.call("brief"))
-    assert "- No new dependencies" in agent.call("start_task", id=task)
+    assert "- No new dependencies" in env.agent(folder).call("start_task", id=task)
 
 
 @case
