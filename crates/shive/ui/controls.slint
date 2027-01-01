@@ -195,11 +195,15 @@ export component AgentSign inherits Named {
 export component IconButton inherits Pressable {
     in property <image> icon;
     in property <bool> explain: true;
+    in property <brush> tint: Theme.muted;
 
     width: 28px;
     height: 28px;
 
-    Icon { source: root.icon; }
+    Icon {
+        source: root.icon;
+        colorize: root.tint;
+    }
     if root.explain: Named { label: root.label; }
 }
 

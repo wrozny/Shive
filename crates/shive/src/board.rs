@@ -109,6 +109,8 @@ pub struct Board {
     /// What can be taken back, the latest last.
     moves: Vec<Move>,
     order: OrderDraft,
+    /// The owner wants the newer Shive that was installed.
+    restarting: bool,
 }
 
 impl Board {
@@ -151,11 +153,18 @@ impl Board {
             last_toast: 0,
             moves: Vec::new(),
             order: OrderDraft::default(),
+            restarting: false,
         }
     }
 
-    pub fn finish(self) {
+    /// Finishes all writes. Tells whether Shive is to start again.
+    pub fn finish(self) -> bool {
         self.worker.finish();
+        self.restarting
+    }
+
+    pub fn restart(&mut self) {
+        self.restarting = true;
     }
 
     pub fn handle(&mut self, event: Event) {
@@ -217,6 +226,10 @@ impl Board {
                 self.order.starting = false;
                 self.render();
                 self.toast(ToastKind::AgentNotStarted, reason, None);
+            }
+            Event::Outdated => {
+                self.app.upgrade().into_iter().for_each(|app| app.global::<State>().set_outdated(true));
+                self.toast(ToastKind::NewerVersion, String::new(), None);
             }
             Event::NotStopped(agent) => self.toast(ToastKind::AgentNotStopped, agent, None),
             Event::Ended(run, state, words) => {
@@ -333,13 +346,15 @@ impl Board {
         self.look_for_programs(false);
     }
 
-    /// Finds out which programs are installed, and asks them for their models: all of them when
-    /// `anew`, otherwise those whose models are not known yet.
+    /// Finds out which programs are installed, and asks them for their models: all of them the first
+    /// time and when `anew`, otherwise those whose models are not known yet.
     pub fn look_for_programs(&mut self, anew: bool) {
         let Some(shown) = &self.shown else { return };
         if std::mem::replace(&mut self.order.asking, true) {
             return;
         }
+        // An update of a program brings new models, so each window asks once by itself.
+        let anew = anew || self.order.installed.is_none();
         let wanted: Vec<bool> = shown.offers.iter().map(|offer| anew || offer.models.is_empty()).collect();
         self.render();
         std::thread::spawn(move || {

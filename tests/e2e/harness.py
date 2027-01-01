@@ -63,8 +63,8 @@ class Env:
     def agent(self, cwd, modern=True):
         return Agent(self, cwd, modern)
 
-    def window(self, visible=False, windows_language="en", **variables):
-        return Window(self, visible, SHIVE_LANG=windows_language, **variables)
+    def window(self, visible=False, windows_language="en", program=GUI, **variables):
+        return Window(self, visible, program, SHIVE_LANG=windows_language, **variables)
 
     def close(self):
         for other in self._others:
@@ -304,13 +304,17 @@ class Window:
     RETURN, ESCAPE, CONTROL, END = "\n", "\x1b", "\x11", "\uf72b"
     TAB, UP, DOWN, LEFT, RIGHT, MENU = "\t", "\uf700", "\uf701", "\uf702", "\uf703", "\uf735"
 
-    def __init__(self, env, visible, **variables):
+    def __init__(self, env, visible, program, **variables):
         self._port = free_port()
         self._connections = threading.local()
         extra = {"SLINT_MCP_PORT": str(self._port), **variables}
         if not visible:
             extra["SLINT_BACKEND"] = "headless-software"
-        self.process = env.spawn([str(GUI)], env=env.variables(**extra), stderr=subprocess.DEVNULL)
+        self.process = env.spawn([str(program)], env=env.variables(**extra), stderr=subprocess.DEVNULL)
+        self.attach()
+
+    def attach(self):
+        """Takes hold of the window that answers now, also after the app has started itself again."""
         self.handle = self.wait(lambda: self.tool("list_windows")["windowHandles"][0])
         self.root = self.tool("get_window_properties", windowHandle=self.handle)["rootElementHandle"]
         self.wait(lambda: not self.all("Loading…"))

@@ -42,6 +42,7 @@ component Toast inherits Rectangle {
         : toast.kind == ToastKind.agent-finished ? @tr("Agent has finished")
         : toast.kind == ToastKind.agent-failed ? @tr("Agent has failed")
         : toast.kind == ToastKind.models-unknown ? @tr("Models not found")
+        : toast.kind == ToastKind.newer-version ? @tr("There is a newer version")
         : toast.kind == ToastKind.outcome-copied ? @tr("Outcome copied")
         : @tr("Command copied");
     // Only what there is, in one line.
@@ -67,8 +68,10 @@ component Toast inherits Rectangle {
         : toast.kind == ToastKind.place-taken ? @tr("This place belongs to the project {}. Choose one outside of it.", toast.detail)
         : toast.kind == ToastKind.agent-not-stopped ? @tr("{} still runs. End it in the Task Manager.", toast.detail)
         : toast.kind == ToastKind.models-unknown ? @tr("{} did not tell its models. Update it and check again.", toast.detail)
+        : toast.kind == ToastKind.newer-version ? @tr("This window is still the old one. What you have typed is kept.")
         : toast.detail;
     property <string> action: toast.kind == ToastKind.not-saved ? @tr("Try again")
+        : toast.kind == ToastKind.newer-version ? @tr("Restart Shive")
         : root.failed || toast.kind == ToastKind.agent-finished || toast.kind == ToastKind.files-taken || toast.kind == ToastKind.files-gone || toast.kind == ToastKind.files-not-written || toast.kind == ToastKind.folder-existed || toast.kind == ToastKind.not-a-project || toast.kind == ToastKind.area-exists
             || toast.kind == ToastKind.command-copied || toast.kind == ToastKind.outcome-copied || toast.kind == ToastKind.moved-on ? ""
         : @tr("Undo");
@@ -85,10 +88,10 @@ component Toast inherits Rectangle {
     accessible-label: root.title;
     accessible-description: root.message;
 
-    // A failed save stays until it is retried or dismissed.
+    // A failed save and a newer version stay until the owner decides.
     Timer {
         interval: 10s;
-        running: root.toast.kind != ToastKind.not-saved && Pointed.toast != root.toast.id;
+        running: root.toast.kind != ToastKind.not-saved && root.toast.kind != ToastKind.newer-version && Pointed.toast != root.toast.id;
         triggered => { Actions.dismiss-toast(root.toast.id); }
     }
     // Around the content, because a button would hide the pointer from an area beside it.
@@ -126,7 +129,13 @@ component Toast inherits Rectangle {
                     alignment: start;
                     TextButton {
                         label: root.action;
-                        clicked => { Actions.toast-action(root.toast.id); }
+                        clicked => {
+                            if root.toast.kind == ToastKind.newer-version {
+                                Actions.restart();
+                            } else {
+                                Actions.toast-action(root.toast.id);
+                            }
+                        }
                     }
                 }
             }

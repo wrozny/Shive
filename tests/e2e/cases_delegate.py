@@ -13,13 +13,14 @@ DIALOG = "Delegate tasks"
 
 
 def programs(env, *names):
-    """A folder with stand-ins for these programs, and the PATH on which nothing else is found."""
+    """A folder with stand-ins for these programs, and the variables with which nothing else is found."""
     folder = env.path / "programs"
     folder.mkdir()
     shutil.copy(pathlib.Path(__file__).with_name("stand_in.py"), folder)
     for name in names:
         (folder / f"{name}.cmd").write_text(f'@"{sys.executable}" "%~dp0stand_in.py" {name} %*\n')
-    return folder, {"PATH": f"{folder};{os.environ['SystemRoot']}\\System32"}
+    path = f"{folder};{os.environ['SystemRoot']}\\System32"
+    return folder, {"PATH": path, "LOCALAPPDATA": str(env.path / "local")}
 
 
 def conversation(window, folder, name):
@@ -246,3 +247,48 @@ def window_delegate_missing(env):
     dialog.click("Task", "Checkbox")
     dialog.shows("Tasks: 1")
     assert not dialog.usable("Delegate"), "there is nobody to do it"
+
+
+@case
+def window_delegate_as_at_home(env):
+    """desktop-app / Delegation, Available models: a delegated Codex is the newest one and knows the guides of the project.
+
+    Steps: open the dialog with an old Codex on the PATH; install its app, which brings a newer copy; open the
+    dialog in a new window and delegate a task of a project that has instructions and skills for Claude Code.
+    Expected: the new model is there without pressing anything and comes first; the newer copy does the work;
+    its prompt names the instructions and every skill once, and no folder without one.
+    """
+    folder, variables = programs(env, "codex")
+    project = env.folder("Guides")
+    for place in (".claude/skills/release", ".claude/skills/style", ".agents/skills/style"):
+        (project / place).mkdir(parents=True)
+        (project / place / "SKILL.md").write_text("---\nname: x\n---\n")
+    (project / ".claude/skills/empty").mkdir()
+    (project / "CLAUDE.md").write_text("Be kind")
+    plan(env.agent(project), "Task")
+    window = env.window(**variables)
+    dialog = delegate(window, "Guides")
+    dialog.wait(lambda: value(dialog, "Model") == "GPT-6-Astra")
+    window.process.kill()
+    window.process.wait()
+
+    app = env.path / "local" / "OpenAI" / "Codex" / "bin" / "5f0c"
+    app.mkdir(parents=True)
+    (app / "codex.cmd").write_text(
+        f'@set STAND_IN_VERSION=0.180.0-alpha.5\n@"{sys.executable}" "{folder / "stand_in.py"}" codex %*\n'
+    )
+    window = env.window(**variables)
+    dialog = delegate(window, "Guides")
+    dialog.wait(lambda: value(dialog, "Model") == "GPT-6.3-Astra")
+    dialog.click("Task", "Checkbox")
+    dialog.click("Delegate")
+    begun = conversation(window, folder, "codex-1")
+    assert begun["version"] == "0.180.0-alpha.5", begun
+    assert "-m gpt-6.3-astra" in " ".join(begun["options"]), begun
+    prompt = begun["prompt"]
+    assert "Read CLAUDE.md in this folder" in prompt and "AGENTS.md" not in prompt, prompt
+    for skill in ("release", "style"):
+        assert prompt.count(f"skills\\{skill}\\SKILL.md") == 1, prompt
+    assert "empty" not in prompt, prompt
+    (folder / "go").write_text("well")
+    window.shows("Agent has finished")

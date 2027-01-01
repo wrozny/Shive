@@ -4,7 +4,8 @@
 use serde_json::{Value, json};
 use shive_core::{Process, Run, RunState, Store, board_path};
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
+    ffi::OsString,
     fs::File,
     io::{Read, Seek, SeekFrom, Write},
     os::windows::process::CommandExt,
@@ -89,12 +90,34 @@ impl Program {
         Program::ALL.into_iter().find(|p| p.command() == command)
     }
 
-    /// Where it is installed.
+    /// Where it is installed. Of several copies the newest: the makers offer a model only to
+    /// versions that know it, and the app of Codex brings a copy that is often ahead of the one on
+    /// the PATH.
     pub fn find(self) -> Option<PathBuf> {
-        let folders = std::env::var_os("PATH")?;
+        let folders = std::env::var_os("PATH").unwrap_or_default();
+        let on_path = std::env::split_paths(&folders).find_map(|folder| self.file_in(&folder));
+        let copies = self.folders_of_app().into_iter().filter_map(|folder| self.file_in(&folder));
+        // Among equal versions the last one is taken.
+        let mut files: Vec<PathBuf> = copies.chain(on_path).collect();
+        if files.len() > 1 {
+            files.sort_by_cached_key(|file| version(file));
+        }
+        files.pop()
+    }
+
+    fn file_in(self, folder: &Path) -> Option<PathBuf> {
         // Installed with npm it is a script.
-        let files = ["exe", "cmd"].map(|kind| format!("{}.{kind}", self.command()));
-        std::env::split_paths(&folders).flat_map(|f| files.each_ref().map(|name| f.join(name))).find(|f| f.is_file())
+        let files = ["exe", "cmd"].map(|kind| folder.join(format!("{}.{kind}", self.command())));
+        files.into_iter().find(|file| file.is_file())
+    }
+
+    /// Where the desktop app of the same maker keeps its copies.
+    fn folders_of_app(self) -> Vec<PathBuf> {
+        let Some(local) = std::env::var_os("LOCALAPPDATA").filter(|_| self == Program::Codex) else {
+            return Vec::new();
+        };
+        let folders = std::fs::read_dir(Path::new(&local).join("OpenAI").join("Codex").join("bin"));
+        folders.into_iter().flatten().flatten().map(|folder| folder.path()).collect()
     }
 
     /// Asks an installed program for its models, the preferred ones first. This sends nothing to a
@@ -175,6 +198,14 @@ fn hidden(file: &Path) -> Command {
     command
 }
 
+/// The numbers of its version, such as 0, 180 and 0 of `codex-cli 0.180.0-alpha.5`. Empty when it does not tell.
+fn version(file: &Path) -> Vec<u32> {
+    let answer = ask(hidden(file).arg("--version"), "").unwrap_or_default();
+    let version = answer.split_whitespace().find(|word| word.starts_with(|c: char| c.is_ascii_digit()));
+    let numbers = version.and_then(|version| version.split('-').next()).unwrap_or_default();
+    numbers.split('.').map_while(|number| number.parse().ok()).collect()
+}
+
 /// Gives a program its input and returns what it says until it ends.
 fn ask(command: &mut Command, input: &str) -> Option<String> {
     let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
@@ -248,14 +279,38 @@ pub fn read_models(text: &str) -> Vec<Model> {
     models.iter().filter_map(model).collect()
 }
 
+/// The files with instructions for agents and the skills in the folder of a project. Each program
+/// loads only those of its own maker by itself.
+fn guides(root: &Path) -> (Vec<&'static str>, Vec<PathBuf>) {
+    let instructions = ["AGENTS.md", "CLAUDE.md"].into_iter().filter(|name| root.join(name).is_file()).collect();
+    let mut skills: BTreeMap<OsString, PathBuf> = BTreeMap::new();
+    for place in [".claude", ".agents", ".codex"] {
+        let folders = std::fs::read_dir(root.join(place).join("skills"));
+        for folder in folders.into_iter().flatten().flatten() {
+            let file = folder.path().join("SKILL.md");
+            if file.is_file() {
+                // The same skill may be there once for each program.
+                skills.entry(folder.file_name()).or_insert(file);
+            }
+        }
+    }
+    (instructions, skills.into_values().collect())
+}
+
 fn prompt(order: &Order) -> String {
+    let (instructions, skills) = guides(Path::new(&order.root));
     let mut out = format!(
         "The owner of the project in {} has delegated work to you from the board of Shive. Nobody reads this \
          conversation or can answer in it. Everything the owner has to know goes to the board, through the tools \
          of the MCP server `shive`.\n\n\
-         1. Call `brief` first. The notes of the owner are binding.\n",
+         1. Call `brief` first. The notes of the owner are binding. Work as in a conversation that the owner has \
+         opened in this folder: all your instructions and skills count here too. ",
         order.root
     );
+    if !instructions.is_empty() {
+        out += &format!("Read {} in this folder, unless you have them already. ", instructions.join(" and "));
+    }
+    out += "Before each task look through your skills and those of the project, and follow every one that fits.\n";
     if order.tasks.is_empty() {
         out += "2. Add what the owner wants now, see below, to the board with `add_tasks`, in as few tasks as make sense. \
                 Then do these tasks, one after the other, and no others.\n";
@@ -277,6 +332,8 @@ fn prompt(order: &Order) -> String {
             out += &format!("\n=== {title} ===\n{}\n", text.trim());
         }
     };
+    let skills: Vec<String> = skills.iter().map(|file| format!("- {}", file.display())).collect();
+    part("Skills of the project, whose files say when to use them", &skills.join("\n"));
     part("What the owner wants now", &order.words);
     part("Notes of the owner that matter most this time", &order.notes.join("\n\n"));
     part("Instructions of the owner for this project", &order.instructions);

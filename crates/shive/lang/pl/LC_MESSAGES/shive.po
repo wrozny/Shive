@@ -630,3 +630,15 @@ msgstr "{} nadal działa. Zakończ go w Menedżerze zadań."
 
 msgid "{} did not tell its models. Update it and check again."
 msgstr "{} nie podał swoich modeli. Zaktualizuj go i sprawdź ponownie."
+
+msgid "There is a newer version"
+msgstr "Jest nowsza wersja"
+
+msgid "This window is still the old one. What you have typed is kept."
+msgstr "To okno działa jeszcze w starej. Wpisany tekst zostanie zachowany."
+
+msgid "Restart Shive"
+msgstr "Uruchom ponownie"
+
+msgid "Restart Shive for the newer version"
+msgstr "Uruchom ponownie, aby przejść na nowszą wersję"

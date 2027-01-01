@@ -13,6 +13,7 @@ import time
 
 HERE = pathlib.Path(__file__).parent
 EFFORTS = ["low", "high", "max"]
+VERSION = os.environ.get("STAND_IN_VERSION", "0.163.0")
 
 
 def say(event):
@@ -33,6 +34,8 @@ def claude_models():
 
 def codex_models():
     names = ["GPT-Hidden", "GPT-6.1-Sol", "GPT-6-Astra", "GPT-6-Sol", "GPT-6-Luna"]
+    if VERSION != "0.163.0":
+        names.insert(0, "GPT-6.3-Astra")
     say({"models": [
         {"slug": name.lower(), "display_name": name, "visibility": "hide" if "Hidden" in name else "list",
          "supported_reasoning_levels": [{"effort": effort} for effort in EFFORTS]}
@@ -63,7 +66,7 @@ class Board:
 def converse(program, options):
     prompt = sys.stdin.read()
     number = len(list(HERE.glob(f"{program}-*.json"))) + 1
-    record = {"options": options, "folder": os.getcwd(), "prompt": prompt}
+    record = {"options": options, "folder": os.getcwd(), "prompt": prompt, "version": VERSION}
     partial = HERE / f"{program}.partial"
     partial.write_text(json.dumps(record), encoding="utf-8")
     partial.rename(HERE / f"{program}-{number}.json")
@@ -98,7 +101,9 @@ def converse(program, options):
 
 def main():
     program, *options = sys.argv[1:]
-    if options[0] == "archive":
+    if options == ["--version"]:
+        print(f"{program}-cli {VERSION}")
+    elif options[0] == "archive":
         (HERE / "archived").write_text(options[1])
     elif options[:2] == ["debug", "models"]:
         codex_models()

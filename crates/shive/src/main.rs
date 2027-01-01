@@ -5,6 +5,7 @@ mod board;
 mod folders;
 mod language;
 mod markdown;
+mod update;
 mod worker;
 mod zoom;
 
@@ -36,17 +37,12 @@ fn main() -> Result<(), slint::PlatformError> {
     let worker = worker::Worker::start(|event| later(|b| b.handle(event)));
     BOARD.set(Some(Board::new(&app, worker)));
     connect(&app);
+    app.global::<State>().set_order_words(update::words().into());
 
     app.window().on_close_requested({
         let app = app.as_weak();
         move || {
-            // Moving the focus saves the text being typed, but only after this event.
-            if let Some(app) = app.upgrade() {
-                app.invoke_end_edit();
-            }
-            slint::Timer::single_shot(std::time::Duration::from_millis(1), || {
-                let _ = slint::quit_event_loop();
-            });
+            app.upgrade().into_iter().for_each(|app| leave(&app));
             slint::CloseRequestResponse::KeepWindowShown
         }
     });
@@ -54,10 +50,20 @@ fn main() -> Result<(), slint::PlatformError> {
     app.show()?;
     slint::run_event_loop_until_quit()?;
     app.hide()?;
-    if let Some(board) = BOARD.take() {
-        board.finish();
+    if BOARD.take().is_some_and(Board::finish) {
+        update::start(&app.global::<State>().get_order_words())
+            .map_err(|error| slint::PlatformError::Other(error.to_string()))?;
     }
     Ok(())
+}
+
+/// Ends the program once the text being typed is saved.
+fn leave(app: &App) {
+    // Moving the focus saves it, but only after this event.
+    app.invoke_end_edit();
+    slint::Timer::single_shot(std::time::Duration::from_millis(1), || {
+        let _ = slint::quit_event_loop();
+    });
 }
 
 fn connect(app: &App) {
@@ -163,6 +169,13 @@ fn connect(app: &App) {
     actions.on_delegate(|words| with_board(|b| b.delegate(words.into())));
     actions.on_stop_run(|id| with_board(|b| b.stop_run(id.into())));
 
+    actions.on_restart({
+        let app = app.as_weak();
+        move || {
+            with_board(Board::restart);
+            app.upgrade().into_iter().for_each(|app| leave(&app));
+        }
+    });
     actions.on_toast_action(|id| with_board(|b| b.toast_action(id)));
     actions.on_dismiss_toast(|id| with_board(|b| b.dismiss_toast(id)));
 }

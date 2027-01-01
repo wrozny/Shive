@@ -3,6 +3,7 @@
 import ctypes
 import os
 import re
+import shutil
 import sqlite3
 import subprocess
 import time
@@ -2977,3 +2978,64 @@ def window_code_weight(env):
             right = window.ink(element, 200, picture)[1]
             assert 0 < right - ink[1][1] < 18, (label, right, ink)
     return f"ink {ink}"
+
+
+@case
+def window_newer_version(env):
+    """desktop-app / Newer version: a window tells that a newer Shive was installed and starts it on demand.
+
+    Steps: run an installed copy; install the same version again, then a newer one, the way `install.ps1`
+    does; close the message; type words for an agent, and a note without leaving the field; press the sign in
+    the top bar.
+    Expected: the same version is no news; the newer one is told once, and after closing the message the sign
+    stays; the old window ends and the new one shows the same project, has both texts and no sign.
+    """
+    agent = env.agent(env.folder("Update"))
+    plan(agent, "Task")
+    program = env.path / "app" / "shive.exe"
+    program.parent.mkdir()
+
+    def install(newer):
+        if program.exists():
+            program.rename(program.with_name(f"shive.exe.{newer}.old"))
+        shutil.copy2(GUI, program)
+        written = GUI.stat().st_mtime + newer
+        os.utime(program, (written, written))
+
+    install(0)
+    window = env.window(program=program)
+    sign, message = "Restart Shive for the newer version", "There is a newer version"
+    install(0)
+    time.sleep(2.5)
+    assert not window.all(sign) and not window.all(message)
+    install(60)
+    window.shows(message)
+    window.shows("Restart Shive")
+    window.click("Close")
+    window.hides(message)
+    window.shows(sign)
+
+    window.click("Project: Update")
+    window.click("Delegate tasks…")
+    dialog = window.inside("Delegate tasks")
+    dialog.type("What matters this time", "Be quick")
+    dialog.click("Close")
+    window.click("Task")
+    window.type("New note", "Half a thought")
+    window.click(sign)
+    window.process.wait(10)
+    window.attach()
+    try:
+        window.shows("Project: Update")
+        assert not window.all(sign) and not window.all(message)
+        assert "Half a thought" in agent.call("get_task", id=1)
+        window.click("Project: Update")
+        window.click("Delegate tasks…")
+        field = window.inside("Delegate tasks").all("What matters this time", "TextInput")[0]
+        assert field["accessibleValue"] == "Be quick", field
+    finally:
+        # The new window is not a child of this scenario, and its file can be removed only once it has ended.
+        for dialog in window.all("Delegate tasks", "Groupbox"):
+            window.key(window.ESCAPE)
+        window.click("Close window")
+        window.wait(lambda: program.unlink() or True)
