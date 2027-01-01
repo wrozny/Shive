@@ -1,6 +1,6 @@
 import { ListView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
-import { Label, Muted, Heading, Icon, Dot, Pressable, TextButton, Named, AgentSign } from "controls.slint";
+import { Label, Muted, Heading, Icon, Dot, Pressable, TextButton, Named, AgentSign, Placeholder } from "controls.slint";
 import { Menu, MenuItem, AreaItem, MenuHeading, MenuSeparator } from "menu.slint";
 import { NoteDrag } from "notes.slint";
 import { State, Actions, CardRow } from "state.slint";
@@ -277,12 +277,6 @@ component Card inherits Rectangle {
             CardBody { card: root.card; }
         }
     }
-}
-
-component Placeholder inherits Rectangle {
-    border-radius: Theme.radius;
-    background: Theme.card;
-    opacity: 0.45 + 0.25 * sin(animation-tick() / 1.5s * 360deg);
 }
 
 // The name of a column. A click offers what can be done with all of its cards.

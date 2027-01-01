@@ -4,10 +4,10 @@
 use serde_json::{Value, json};
 use shive_core::{Process, Run, RunState, Store, board_path};
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     ffi::OsString,
     fs::File,
-    io::{Read, Seek, SeekFrom, Write},
+    io::{BufRead, BufReader, Read, Seek, SeekFrom, Write},
     os::windows::process::CommandExt,
     path::{Path, PathBuf},
     process::{Command, Stdio},
@@ -340,7 +340,7 @@ fn prompt(order: &Order) -> String {
     out
 }
 
-/// What belongs to a run while it works: its prompt, and what the program says.
+/// What belongs to a run: what the program says, and while it works also its prompt.
 fn folder(run: i64) -> PathBuf {
     board_path().with_file_name("runs").join(run.to_string())
 }
@@ -366,6 +366,7 @@ pub fn start(store: &mut Store, order: &Order) -> Result<(), String> {
         let _ = store.drop_run(run);
         let _ = std::fs::remove_dir_all(folder(run));
     }
+    tidy(store);
     noted
 }
 
@@ -415,7 +416,7 @@ pub fn program_name(run: &Run) -> &str {
 }
 
 /// Takes the conversation of a run that has ended off the lists of its program, and removes what
-/// Shive kept for it. Claude Code lists no conversation that another program has begun.
+/// only the program needed. Claude Code lists no conversation that another program has begun.
 fn put_away(run: &Run) {
     let (run, codex) = (run.id, run.agent == Program::Codex.command());
     std::thread::spawn(move || {
@@ -428,8 +429,21 @@ fn put_away(run: &Run) {
         if let (true, Some(thread), Some(file)) = (codex, begun, Program::Codex.find()) {
             let _ = ask(hidden(&file).args(["archive", &thread]), "");
         }
-        let _ = std::fs::remove_dir_all(folder(run));
+        for file in ["prompt.md", "mcp.json"] {
+            let _ = std::fs::remove_file(folder(run).join(file));
+        }
     });
+}
+
+/// Removes the records of runs that are not listed any more.
+pub fn tidy(store: &Store) {
+    // First the folders: a run is on the board before it has one, so a new one is never taken for an old one.
+    let folders = std::fs::read_dir(board_path().with_file_name("runs")).into_iter().flatten().flatten();
+    let there: Vec<i64> = folders.filter_map(|folder| folder.file_name().to_str()?.parse().ok()).collect();
+    let Ok(listed) = store.listed_runs() else { return };
+    for run in there.into_iter().filter(|run| !listed.contains(run)) {
+        let _ = std::fs::remove_dir_all(folder(run));
+    }
 }
 
 /// What the events of a program say about a conversation so far.
@@ -468,54 +482,182 @@ impl Conversation {
     }
 
     fn say(&mut self, words: &str) {
-        let line = words.split_whitespace().collect::<Vec<_>>().join(" ");
+        let line = one_line(words);
         if !line.is_empty() {
-            self.words = match line.char_indices().nth(WORDS) {
-                Some((end, _)) => format!("{}…", line[..end].trim_end()),
-                None => line,
-            };
+            self.words = line;
         }
     }
 
     fn take(&mut self, event: &Value) {
-        let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
-        let item = &event["item"];
         match event["type"].as_str().unwrap_or_default() {
-            // Claude Code
-            "assistant" => {
-                self.worked = None;
-                for part in event["message"]["content"].as_array().into_iter().flatten() {
-                    match part["type"].as_str() {
-                        Some("text") => self.say(&text(&part["text"])),
-                        Some("tool_use") => {
-                            let what =
-                                ["description", "file_path", "command", "pattern"].map(|key| &part["input"][key]);
-                            let what = what.into_iter().find_map(Value::as_str).unwrap_or_default();
-                            self.say(&format!("{} {what}", text(&part["name"])));
-                        }
-                        _ => {}
-                    }
-                }
-            }
-            "result" => {
-                self.worked = Some(event["is_error"] != true);
-                self.say(&text(&event["result"]));
-            }
-            // Codex
-            "item.started" | "item.completed" => match item["type"].as_str() {
-                Some("agent_message") => self.say(&text(&item["text"])),
-                Some("command_execution") => self.say(&text(&item["command"])),
-                Some("mcp_tool_call") => self.say(&format!("{} {}", text(&item["server"]), text(&item["tool"]))),
-                _ => {}
-            },
-            "turn.started" => self.worked = None,
+            "assistant" | "turn.started" => self.worked = None,
+            "result" => self.worked = Some(event["is_error"] != true),
             "turn.completed" => self.worked = Some(true),
-            "turn.failed" => {
-                self.worked = Some(false);
-                self.say(&text(&event["error"]["message"]));
-            }
-            "error" => self.say(&text(&event["message"])),
+            "turn.failed" => self.worked = Some(false),
             _ => {}
+        }
+        parts(event).iter().for_each(|part| self.say(&part.text));
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PartKind {
+    /// Markdown, as the agent wrote it.
+    Words,
+    /// The use of a tool, in one line.
+    Tool,
+    Failure,
+}
+
+/// One thing that an agent said or did.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Part {
+    pub kind: PartKind,
+    pub text: String,
+}
+
+/// What an event of either program tells people.
+fn parts(event: &Value) -> Vec<Part> {
+    let part = |kind, text: &Value| Part { kind, text: text.as_str().unwrap_or_default().trim().to_owned() };
+    let tool = |name: &str, what: &str| {
+        let text = if what.is_empty() { name.to_owned() } else { format!("{name}: {what}") };
+        Part { kind: PartKind::Tool, text: one_line(&text) }
+    };
+    let item = &event["item"];
+    let found = match event["type"].as_str().unwrap_or_default() {
+        // Claude Code
+        "assistant" => {
+            let content = event["message"]["content"].as_array().into_iter().flatten();
+            let told = content.filter_map(|content| match content["type"].as_str()? {
+                "text" => Some(part(PartKind::Words, &content["text"])),
+                "tool_use" => {
+                    let keys = ["description", "file_path", "command", "pattern", "query", "url", "skill"];
+                    let what = keys.into_iter().find_map(|key| content["input"][key].as_str());
+                    // Those of MCP servers are called `mcp__server__tool`.
+                    let name = content["name"].as_str()?.trim_start_matches("mcp__").replace("__", " ");
+                    Some(tool(&name, what.unwrap_or_default()))
+                }
+                _ => None,
+            });
+            told.collect()
+        }
+        "result" if event["is_error"] == true => vec![part(PartKind::Failure, &event["result"])],
+        "result" => vec![part(PartKind::Words, &event["result"])],
+        // Codex
+        "item.started" | "item.completed" => {
+            let text = |key: &str| item[key].as_str().unwrap_or_default();
+            match item["type"].as_str().unwrap_or_default() {
+                "agent_message" => vec![part(PartKind::Words, &item["text"])],
+                "command_execution" => vec![tool("Shell", bare_command(text("command")))],
+                "mcp_tool_call" => vec![tool(&format!("{} {}", text("server"), text("tool")), "")],
+                "web_search" => vec![tool("WebSearch", text("query"))],
+                "file_change" => {
+                    let changes = item["changes"].as_array().into_iter().flatten();
+                    let files: Vec<&str> = changes.filter_map(|change| change["path"].as_str()).collect();
+                    vec![tool("Edit", &files.join(", "))]
+                }
+                _ => Vec::new(),
+            }
+        }
+        "turn.failed" => vec![part(PartKind::Failure, &event["error"]["message"])],
+        "error" => vec![part(PartKind::Failure, &event["message"])],
+        _ => Vec::new(),
+    };
+    found.into_iter().filter(|part| !part.text.is_empty()).collect()
+}
+
+/// A command of Codex without the shell around it, whose path would fill the line.
+fn bare_command(command: &str) -> &str {
+    let inner = command.split_once(" -Command ").map_or(command, |(_, inner)| inner.trim());
+    let quoted = |mark: char| inner.strip_prefix(mark)?.strip_suffix(mark);
+    quoted('"').or_else(|| quoted('\'')).unwrap_or(inner)
+}
+
+fn one_line(text: &str) -> String {
+    // Enough words for the line, so that a script of many pages is not gone through.
+    let line = text.split_whitespace().take(WORDS).collect::<Vec<_>>().join(" ");
+    match line.char_indices().nth(WORDS) {
+        Some((end, _)) => format!("{}…", line[..end].trim_end()),
+        None => line,
+    }
+}
+
+/// Reads the whole conversation of a run, and then what is added to it. Only what people see is
+/// kept in memory, because the results of tools make a record many times longer.
+pub struct Reader {
+    run: i64,
+    /// Up to where the record has been read.
+    at: u64,
+    /// The program has come as far as reporting events.
+    began: bool,
+    /// Tools of Codex that are at work. It reports them once more when they are done.
+    started: HashSet<String>,
+    /// What the agent said last. Claude Code repeats it as its result.
+    said: String,
+    looked: bool,
+}
+
+impl Reader {
+    pub fn new(run: i64) -> Reader {
+        Reader { run, at: 0, began: false, started: HashSet::new(), said: String::new(), looked: false }
+    }
+
+    /// What was added since the last look. The first one always has an answer, later ones only
+    /// when there is something new.
+    pub fn look(&mut self) -> Option<Vec<Part>> {
+        let mut news = Vec::new();
+        // Without a record there is nothing to tell.
+        let _ = self.read(&mut news);
+        let first = !std::mem::replace(&mut self.looked, true);
+        (first || !news.is_empty()).then_some(news)
+    }
+
+    fn read(&mut self, news: &mut Vec<Part>) -> std::io::Result<()> {
+        let mut file = BufReader::new(File::open(log(self.run))?);
+        file.seek(SeekFrom::Start(self.at))?;
+        let mut line = Vec::new();
+        // The program may still be writing the last line.
+        while file.read_until(b'\n', &mut line)? > 0 && line.ends_with(b"\n") {
+            self.at += line.len() as u64;
+            self.take(&line, news);
+            line.clear();
+        }
+        Ok(())
+    }
+
+    fn take(&mut self, line: &[u8], news: &mut Vec<Part>) {
+        // The results of tools, by far the longest lines, are not worth parsing.
+        if line.starts_with(br#"{"type":"user""#) {
+            return;
+        }
+        let Ok(event) = serde_json::from_slice::<Value>(line) else {
+            // Reasons for not even starting are plain text. Later on it is only chatter.
+            let text = String::from_utf8_lossy(line).trim().to_owned();
+            if !self.began && !text.is_empty() {
+                news.push(Part { kind: PartKind::Failure, text });
+            }
+            return;
+        };
+        self.began = true;
+        let item = event["item"]["id"].as_str().unwrap_or_default();
+        match event["type"].as_str() {
+            // The words of a search and the text of a message are only there at the end.
+            Some("item.started") if event["item"]["type"] == "web_search" => return,
+            Some("item.started") if !parts(&event).is_empty() => {
+                self.started.insert(item.into());
+            }
+            Some("item.completed") if self.started.remove(item) => return,
+            _ => {}
+        }
+        let repeats = event["type"] == "result";
+        for part in parts(&event) {
+            if repeats && part.text == self.said {
+                continue;
+            }
+            if part.kind == PartKind::Words {
+                self.said.clone_from(&part.text);
+            }
+            news.push(part);
         }
     }
 }

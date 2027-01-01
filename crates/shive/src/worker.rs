@@ -1,6 +1,6 @@
 //! The storage thread. It alone touches the board file, so the window never waits for disk.
 
-use crate::agents::{self, Followed, Model, Order, Program};
+use crate::agents::{self, Followed, Model, Order, Part, Program, Reader};
 use crate::language;
 use crate::update::Origin;
 use shive_core::{
@@ -96,6 +96,8 @@ pub enum Event {
     NotStopped(String),
     /// An agent has ended by itself, with these last words.
     Ended(Run, RunState, String),
+    /// What was added to the conversation of this request. The first time all of it.
+    Said(u64, Vec<Part>),
     /// A newer Shive was installed. Comes once.
     Outdated,
 }
@@ -110,19 +112,22 @@ enum Message {
     Do(Job),
     Delegate(Box<Order>),
     StopRun(i64),
+    /// Tells from now on what is said in this run, or no longer.
+    Listen(u64, Option<i64>),
 }
 
 pub struct Worker {
     sender: mpsc::Sender<Message>,
     thread: JoinHandle<()>,
     request: u64,
+    listening: u64,
 }
 
 impl Worker {
     pub fn start(report: impl Fn(Event) + Send + 'static) -> Worker {
         let (sender, inbox) = mpsc::channel();
         let thread = std::thread::spawn(move || run(inbox, report));
-        let mut worker = Worker { sender, thread, request: 0 };
+        let mut worker = Worker { sender, thread, request: 0, listening: 0 };
         worker.show(View::default());
         worker
     }
@@ -166,6 +171,14 @@ impl Worker {
         self.send(Message::StopRun(run));
     }
 
+    /// Reports the conversation of a run as [`Event::Said`] with the number that this returns,
+    /// until the next call.
+    pub fn listen(&mut self, run: Option<i64>) -> u64 {
+        self.listening += 1;
+        self.send(Message::Listen(self.listening, run));
+        self.listening
+    }
+
     /// Finishes all queued writes.
     pub fn finish(self) {
         drop(self.sender);
@@ -187,6 +200,7 @@ fn run(inbox: mpsc::Receiver<Message>, report: impl Fn(Event)) {
     // When the next task goes to the archive.
     let mut due = None;
     let mut followed = Followed::default();
+    let mut reader: Option<(u64, Reader)> = None;
     // The agents that were there when the window was drawn.
     let mut agents: Vec<Process> = Vec::new();
     let mut origin = Some(Origin::new());
@@ -199,7 +213,15 @@ fn run(inbox: mpsc::Receiver<Message>, report: impl Fn(Event)) {
                 return;
             }
         };
-        let idle = message.is_none();
+        let idle = matches!(message, None | Some(Message::Listen(..)));
+        if let Some(Message::Listen(number, run)) = message {
+            reader = run.map(|run| (number, Reader::new(run)));
+        }
+        if let Some((number, reader)) = &mut reader
+            && let Some(news) = reader.look()
+        {
+            report(Event::Said(*number, news));
+        }
         if origin.take_if(|origin| origin.replaced()).is_some() {
             report(Event::Outdated);
         }
@@ -220,7 +242,7 @@ fn run(inbox: mpsc::Receiver<Message>, report: impl Fn(Event)) {
                     }
                     Some(Message::Delegate(_)) => report(Event::NotStarted(error.to_string())),
                     Some(Message::StopRun(_)) => report(Event::NotStopped(error.to_string())),
-                    None => {}
+                    Some(Message::Listen(..)) | None => {}
                 }
                 continue;
             }
@@ -287,7 +309,7 @@ fn run(inbox: mpsc::Receiver<Message>, report: impl Fn(Event)) {
                 }
                 followed.renew(board);
             }
-            None => {}
+            Some(Message::Listen(..)) | None => {}
         }
         if let (Screen::Last, Ok(Some(id))) = (view.screen, board.shown_project()) {
             let _ = board.set_shown_project(Some(id));
@@ -351,6 +373,7 @@ fn open(store: &mut Option<Store>) -> Result<&mut Store> {
     if store.is_none() {
         let board = Store::open(&board_path())?;
         board.purge()?;
+        agents::tidy(&board);
         if board.window_language()?.is_none() {
             board.set_window_language(language::of_windows())?;
         }

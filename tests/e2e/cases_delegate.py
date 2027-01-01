@@ -5,9 +5,10 @@ import os
 import pathlib
 import shutil
 import sys
+import time
 
 from cases_mcp import plan
-from harness import case
+from harness import case, memory_mb
 
 DIALOG = "Delegate tasks"
 
@@ -28,6 +29,39 @@ def conversation(window, folder, name):
     file = folder / f"{name}.json"
     window.wait(file.exists)
     return json.loads(file.read_text(encoding="utf-8"))
+
+
+def kept(env):
+    """The files that Shive has for conversations."""
+    runs = env.home / "runs"
+    return sorted(file.relative_to(runs).as_posix() for file in runs.rglob("*") if file.is_file())
+
+
+def go_on(folder, *events):
+    """Lets the stand-in at work say these events too."""
+    partial = folder / "more.partial"
+    partial.write_text("".join(json.dumps(event) + "\n" for event in events), encoding="utf-8")
+    partial.rename(folder / "more")
+
+
+def lines_of(dialog):
+    """The lines of the open conversation that exist, with their heights on the screen."""
+    handles = dialog.find(matchElementTypeName="PartLine")
+    return [dialog.tool("get_element_properties", elementHandle=h)["absolutePosition"]["y"] for h in handles]
+
+
+def bottom(element):
+    return element["absolutePosition"]["y"] + element["size"]["height"]
+
+
+def used(name, **arguments):
+    """Claude Code uses a tool."""
+    return {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": name, "input": arguments}]}}
+
+
+def told(text):
+    """Claude Code says something."""
+    return {"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}}
 
 
 def delegate(window, project):
@@ -98,7 +132,7 @@ def window_delegate(env):
     Expected: models have their full names, the newest of every family first, without hidden ones; the
     program runs in the folder of the project and its prompt has all of that and no other task; the dialog
     lists the agent with its last words; the task is not offered twice; when it ends a message says so, the
-    conversation is archived and the files of Shive are gone; the choice is remembered.
+    conversation is archived and only its record is kept; the choice is remembered.
     """
     folder, variables = programs(env, "claude", "codex")
     project = env.folder("Shop")
@@ -160,7 +194,7 @@ def window_delegate(env):
     dialog.shows("All done.")
     dialog.shows("Finished")
     window.wait(lambda: (folder / "archived").read_text() == "thread-7")
-    window.wait(lambda: not list((env.home / "runs").iterdir()))
+    window.wait(lambda: kept(env) == ["1/conversation.jsonl"])
 
     dialog.click("Close")
     again = delegate(env.window(**variables), "Shop")
@@ -219,7 +253,7 @@ def window_delegate_words(env):
     dialog.click("Stop")
     dialog.shows("Stopped")
     dialog.hides("Stop")
-    window.wait(lambda: not list((env.home / "runs").iterdir()))
+    window.wait(lambda: kept(env) == ["1/conversation.jsonl", "2/conversation.jsonl"])
 
 
 @case
@@ -292,3 +326,125 @@ def window_delegate_as_at_home(env):
     assert "empty" not in prompt, prompt
     (folder / "go").write_text("well")
     window.shows("Agent has finished")
+
+
+@case
+def window_conversation(env):
+    """desktop-app / Conversation of an agent: the owner follows an agent of either program and reads it afterwards.
+
+    Steps: delegate to Claude Code and open its conversation; let it use tools and write; press Esc; open it
+    again and let it end; open a new window and read it there; do the same with Codex, whose tool reports twice.
+    Expected: what is said appears by itself, words as Markdown and every tool once in one line without its
+    result; Esc leads back to the list; the last words are not repeated; the record outlives the window;
+    a run whose record is missing says so.
+    """
+    folder, variables = programs(env, "claude", "codex")
+    plan(env.agent(env.folder("Talk")), "One", "Two")
+    window = env.window(**variables)
+    dialog = delegate(window, "Talk")
+    dialog.wait(lambda: value(dialog, "Model") == "Opus 5.6")
+    dialog.click("One", "Checkbox")
+    dialog.click("Delegate")
+    dialog.shows("Reading the board")
+    dialog.click("Conversation: #1 One")
+    dialog.shows("Conversation", "List")
+    dialog.shows("Reading the board")
+    result = {"type": "user", "message": {"content": [{"type": "tool_result", "content": "Secret of the file"}]}}
+    go_on(folder, used("Bash", command="ls\n-la", description="List files"), result,
+          used("mcp__shive__brief"), told("## Plan\n\n- first\n- second"))
+    for line in ("Bash: List files", "shive brief", "Plan", "first", "second"):
+        dialog.shows(line, "Text")
+    assert not dialog.all("Secret of the file")
+    window.key(window.ESCAPE)
+    dialog.hides("Conversation", "List")
+    dialog.click("Conversation: #1 One")
+    dialog.shows("Plan", "Text")
+    go_on(folder, told("All done."))
+    dialog.shows("All done.", "Text")
+    (folder / "go").write_text("well")
+    window.shows("Agent has finished")
+    dialog.shows("Finished", "Text")
+    dialog.hides("Stop")
+    assert len(dialog.all("All done.", "Text")) == 1
+    window.process.kill()
+    window.process.wait()
+
+    (folder / "go").unlink()
+    window = env.window(**variables)
+    dialog = delegate(window, "Talk")
+    dialog.click("Agents")
+    dialog.click("Conversation: #1 One")
+    dialog.shows("Plan", "Text")
+    dialog.click("All agents")
+    dialog.click("Tasks")
+    choose(dialog, window, "Agent", "Codex")
+    dialog.click("Two", "Checkbox")
+    dialog.click("Delegate")
+    dialog.click("Conversation: #2 Two")
+    command = {"id": "item_1", "type": "command_execution", "command": '"C:\\x\\powershell.exe" -Command "git status"'}
+    go_on(folder, {"type": "item.started", "item": command},
+          {"type": "item.completed", "item": {**command, "aggregated_output": "clean"}},
+          {"type": "item.completed", "item": {"id": "item_2", "type": "agent_message", "text": "It is **clean**"}})
+    dialog.shows("It is clean", "Text")
+    assert len(dialog.all("Shell: git status", "Text")) == 1
+    (folder / "go").write_text("No tokens left")
+    dialog.shows("No tokens left")
+    dialog.shows("Failed", "Text")
+
+    shutil.rmtree(env.home / "runs" / "1")
+    dialog.click("All agents")
+    dialog.click("Conversation: #1 One")
+    dialog.shows("Nothing was kept of this conversation.")
+
+
+@case
+def window_conversation_long(env):
+    """desktop-app / Conversation of an agent: a long record neither blocks the window nor fills the memory.
+
+    Steps: let an agent say 1 500 texts and use 6 000 tools with 60 MB of results; open its conversation;
+    let it go on; scroll up and let it go on; scroll back to the end and let it go on.
+    Expected: the end is shown within three seconds and takes less than 12 MB; the view follows the agent at
+    the end, and stays where it is once the owner has scrolled up. Records of runs that are not listed are removed.
+    """
+    folder, variables = programs(env, "claude")
+    plan(env.agent(env.folder("Long")), "One")
+    (env.home / "runs" / "999").mkdir(parents=True)
+    window = env.window(**variables)
+    window.wait(lambda: not (env.home / "runs" / "999").exists())
+    dialog = delegate(window, "Long")
+    dialog.wait(lambda: value(dialog, "Model") == "Opus 5.6")
+    dialog.click("One", "Checkbox")
+    dialog.click("Delegate")
+    dialog.shows("Reading the board")
+    result = {"type": "user", "message": {"content": [{"type": "tool_result", "content": "x" * 10_000}]}}
+    events = []
+    for i in range(1500):
+        events += [told(f"Step **{i}** is done.\n\n- " + "a few more words " * 20)]
+        events += [used("Bash", description=f"Command {i}.{k}") for k in range(4)] + [result] * 4
+    go_on(folder, *events, told("End of the first part"))
+    dialog.shows("End of the first part")
+    before = memory_mb(window.process)[0]
+    started = time.time()
+    dialog.click("Conversation: #1 One")
+    dialog.shows("Bash: Command 1499.3", "Text")
+    opened, taken = time.time() - started, memory_mb(window.process)[0] - before
+    report = f"opened in {opened:.1f} s, {taken:.1f} MB"
+    assert opened < 3 and taken < 12, report
+
+    go_on(folder, told("It goes on"))
+    lines = dialog.all("Conversation", "List")[0]["handle"]
+    dialog.wait(lambda: bottom(dialog.all("It goes on", "Text")[0]) <= bottom(dialog.all("Conversation", "List")[0]))
+    window.tool("scroll_element", elementHandle=lines, deltaX=0, deltaY=3000)
+    dialog.hides("It goes on", "Text")
+    place = lines_of(dialog)
+    go_on(folder, told("Unseen"))
+    window.wait(lambda: "Unseen" in (env.home / "runs" / "1" / "conversation.jsonl").read_text()[-500:])
+    time.sleep(2)
+    assert lines_of(dialog) == place
+    window.tool("scroll_element", elementHandle=lines, deltaX=0, deltaY=-9000)
+    dialog.shows("Unseen", "Text")
+    go_on(folder, told("Seen again"))
+    dialog.shows("Seen again", "Text")
+    (folder / "go").write_text("well")
+    window.shows("Agent has finished")
+    return report

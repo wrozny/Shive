@@ -15,6 +15,13 @@ export component Heading inherits Label {
     font-weight: 600;
 }
 
+// Stands where content is still being read.
+export component Placeholder inherits Rectangle {
+    border-radius: Theme.radius;
+    background: Theme.card;
+    opacity: 0.45 + 0.25 * sin(animation-tick() / 1.5s * 360deg);
+}
+
 // A part of a page with its name above it.
 export component Section inherits VerticalLayout {
     in property <string> title;

@@ -57,6 +57,9 @@ export struct ProgramRow { name: string, command: string, missing: bool, models:
 // An agent at work or one that was. Without an `id` its conversation was not begun by Shive.
 // `state` is 0 while it works, then 1 finished, 2 failed, 3 stopped.
 export struct RunRow { id: int, name: string, model: string, effort: string, tasks: string, place: string, words: string, state: int }
+// One thing that an agent said, as Markdown, or did, in one line.
+export enum PartKind { words, tool, failure }
+export struct PartRow { kind: PartKind, text: string }
 
 export enum ToastKind { not-saved, task-deleted, task-archived, tasks-archived, column-sorted, note-deleted, project-removed, project-hidden, area-removed, area-exists, command-copied, outcome-copied, not-a-project, folder-existed, bad-name, bad-place, place-taken, folder-not-made, files-removed, files-gone, files-not-written, file-in-conflict, file-unreadable, files-taken, moved-on, agent-not-started, agent-not-stopped, agent-finished, agent-failed, models-unknown, newer-version }
 // The last three are numbers of tasks and belong to `files-taken`.
@@ -159,6 +162,11 @@ export global State {
     // Those at work come first.
     in property <[RunRow]> runs;
     in property <int> agents-at-work;
+    // The one whose conversation is open, without an `id` when none is.
+    in property <RunRow> reading;
+    in property <[PartRow]> conversation;
+    // False until all that has been said so far is there.
+    in property <bool> conversation-read;
 
     in property <[ToastRow]> toasts;
     // A newer Shive was installed, and this window is still the old one.
@@ -288,6 +296,8 @@ export global Actions {
     // With the words of the owner.
     callback delegate(string);
     callback stop-run(int);
+    // Opens the conversation of an agent, 0 closes it.
+    callback read-run(int);
 
     // Ends this window and starts the Shive that is installed now.
     callback restart();

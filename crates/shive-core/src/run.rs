@@ -125,6 +125,16 @@ impl Store {
         Ok(q.query_map([project], run)?.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// What identifies the runs that [`Store::runs`] tells for any project, and those that go on.
+    pub fn listed_runs(&self) -> Result<Vec<i64>> {
+        let sql = format!(
+            "SELECT id FROM (SELECT id, state, row_number() OVER (PARTITION BY project_id ORDER BY id DESC) AS place \
+             FROM run) WHERE place <= {SHOWN} OR state = 'working'"
+        );
+        let mut q = self.db.prepare_cached(&sql)?;
+        Ok(q.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// The runs of all projects that have not been recorded as ended.
     pub fn open_runs(&self) -> Result<Vec<Run>> {
         let mut q = self.db.prepare_cached(&format!("SELECT {RUN} FROM run r WHERE r.state = 'working'"))?;

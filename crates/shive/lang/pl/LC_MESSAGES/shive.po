@@ -642,3 +642,18 @@ msgstr "Uruchom ponownie"
 
 msgid "Restart Shive for the newer version"
 msgstr "Uruchom ponownie, aby przejść na nowszą wersję"
+
+msgid "Conversation"
+msgstr "Rozmowa"
+
+msgid "Conversation: {}"
+msgstr "Rozmowa: {}"
+
+msgid "All agents"
+msgstr "Wszyscy agenci"
+
+msgid "The agent has not said anything yet."
+msgstr "Agent jeszcze nic nie powiedział."
+
+msgid "Nothing was kept of this conversation."
+msgstr "Nie zachowano zapisu tej rozmowy."
