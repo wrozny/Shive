@@ -90,6 +90,20 @@ impl Program {
         Program::ALL.into_iter().find(|p| p.command() == command)
     }
 
+    /// What its maker calls a level of effort in the app. The commands tell only their own words.
+    pub fn effort_name(self, effort: &str) -> String {
+        let name = match (self, effort) {
+            (Program::Claude, "xhigh") => "Extra",
+            (Program::Codex, "low") => "Light",
+            (Program::Codex, "xhigh") => "Extra High",
+            _ => {
+                let mut letters = effort.chars();
+                return letters.next().into_iter().flat_map(char::to_uppercase).chain(letters).collect();
+            }
+        };
+        name.into()
+    }
+
     /// Where it is installed. Of several copies the newest: the makers offer a model only to
     /// versions that know it, and the app of Codex brings a copy that is often ahead of the one on
     /// the PATH.
@@ -182,7 +196,11 @@ impl Program {
                     command.args(["-c", &format!("mcp_servers.shive.env.{name}='{value}'")]);
                 }
                 if !order.effort.is_empty() {
-                    command.args(["-c", &format!("model_reasoning_effort={}", order.effort)]);
+                    // Older versions refuse the option, newer ones complain about the key.
+                    let knows =
+                        ask(hidden(file).args(["exec", "--help"]), "").is_some_and(|help| help.contains("--effort"));
+                    let (option, prefix) = if knows { ("--effort", "") } else { ("-c", "model_reasoning_effort=") };
+                    command.args([option, &format!("{prefix}{}", order.effort)]);
                 }
                 command.arg("-");
             }
@@ -413,6 +431,10 @@ pub fn program_name(run: &Run) -> &str {
         Some(program) => program.name(),
         None => &run.agent,
     }
+}
+
+pub fn effort_name(run: &Run) -> String {
+    Program::named(&run.agent).map_or_else(|| run.effort.clone(), |program| program.effort_name(&run.effort))
 }
 
 /// Takes the conversation of a run that has ended off the lists of its program, and removes what

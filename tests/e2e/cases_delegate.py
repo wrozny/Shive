@@ -80,6 +80,13 @@ def value(dialog, name):
     return dialog.all(name, "Combobox")[0].get("accessibleValue")
 
 
+def in_order(window, *options):
+    """The open list has these options in this order."""
+    window.shows(options[-1], "Button")
+    tops = [window.all(name, "Button")[0]["absolutePosition"]["y"] for name in options]
+    assert tops == sorted(tops), tops
+
+
 @case
 def window_agent_sign(env):
     """desktop-app / Sign of an agent: the owner sees whether the conversation about a task is still open.
@@ -126,8 +133,8 @@ def window_agent_sign(env):
 def window_delegate(env):
     """desktop-app / Delegation: chosen tasks go to the chosen program, model and effort.
 
-    Steps: write instructions for the project and a standing note; open the dialog; look at the models of
-    both programs; choose Codex, a model and an effort, one task and the note, write something; delegate; let
+    Steps: write instructions for the project and a standing note; open the dialog; open the models of both
+    programs; choose Codex, a model and an effort, one task and the note, write something; delegate; let
     it end well; open the dialog in a new window.
     Expected: models have their full names, the newest of every family first, without hidden ones; the
     program runs in the folder of the project and its prompt has all of that and no other task; the dialog
@@ -149,23 +156,19 @@ def window_delegate(env):
 
     dialog = delegate(window, "Shop")
     dialog.wait(lambda: value(dialog, "Model") == "Opus 5.6")
-    dialog.click("Models")
-    dialog.shows("GPT-6-Luna")
-    names = ["Opus 5.6", "Sonnet 5.6", "Haiku 4.5", "Opus 5.5"]
-    tops = [dialog.all(name, "Text")[0]["absolutePosition"]["y"] for name in names]
-    assert tops == sorted(tops), tops
-    names = ["GPT-6-Astra", "GPT-6.1-Sol", "GPT-6-Luna", "GPT-6-Sol"]
-    tops = [dialog.all(name, "Text")[0]["absolutePosition"]["y"] for name in names]
-    assert tops == sorted(tops), tops
-    assert not dialog.all("GPT-Hidden") and not dialog.all("Default (recommended)")
-
-    dialog.click("Tasks")
+    dialog.click("Model", "Combobox")
+    in_order(window, "Opus 5.6", "Sonnet 5.6", "Haiku 4.5", "Opus 5.5")
+    assert not window.all("Default (recommended)")
+    window.key(window.ESCAPE)
     assert not dialog.all("Second", "Checkbox"), "it waits for an answer"
     assert not dialog.usable("Delegate"), "nothing is chosen yet"
     choose(dialog, window, "Agent", "Codex")
     dialog.wait(lambda: value(dialog, "Model") == "GPT-6-Astra")
-    choose(dialog, window, "Model", "GPT-6.1-Sol")
-    choose(dialog, window, "Effort", "high")
+    dialog.click("Model", "Combobox")
+    in_order(window, "GPT-6-Astra", "GPT-6.1-Sol", "GPT-6-Luna", "GPT-6-Sol")
+    assert not window.all("GPT-Hidden")
+    window.click("GPT-6.1-Sol")
+    choose(dialog, window, "Effort", "High")
     dialog.click("Third", "Checkbox")
     dialog.click("Use the parser", "Checkbox")
     dialog.type("What matters this time", "Quick please")
@@ -181,7 +184,7 @@ def window_delegate(env):
     assert "First" not in begun["prompt"] and "Second" not in begun["prompt"]
     dialog.shows("Reading the board")
     dialog.shows("#3 Third")
-    dialog.shows("GPT-6.1-Sol · high")
+    dialog.shows("GPT-6.1-Sol · High")
     dialog.shows("Main project folder")
     dialog.click("Tasks")
     dialog.shows("First", "Checkbox")
@@ -198,7 +201,45 @@ def window_delegate(env):
 
     dialog.click("Close")
     again = delegate(env.window(**variables), "Shop")
-    again.wait(lambda: (value(again, "Agent"), value(again, "Model"), value(again, "Effort")) == ("Codex", "GPT-6.1-Sol", "high"))
+    again.wait(lambda: (value(again, "Agent"), value(again, "Model"), value(again, "Effort")) == ("Codex", "GPT-6.1-Sol", "High"))
+
+
+@case
+def window_delegate_models(env):
+    """desktop-app / Available models: opening the list of models renews it, and efforts have the names of the app.
+
+    Steps: open the dialog; let Codex get a new model; open the list of models and wait; choose the new one;
+    look at the efforts of both programs; let Codex know no models and open the dialog in a new window of a
+    new board; let it know them and check again.
+    Expected: there is no tab for models; the new model appears in the open list and can be chosen; Codex calls
+    its levels Light and Extra High, Claude Code Low and Extra; without models the dialog offers to check again.
+    """
+    folder, variables = programs(env, "claude", "codex")
+    plan(env.agent(env.folder("Fresh")), "Task")
+    (folder / "no-models").touch()
+    window = env.window(**variables)
+    dialog = delegate(window, "Fresh")
+    dialog.wait(lambda: value(dialog, "Model") == "Opus 5.6")
+    assert not dialog.all("Models")
+    dialog.click("Effort", "Combobox")
+    in_order(window, "Low", "High", "Extra")
+    window.key(window.ESCAPE)
+
+    choose(dialog, window, "Agent", "Codex")
+    dialog.shows("Its models are not known yet.")
+    (folder / "no-models").unlink()
+    dialog.click("Check again")
+    dialog.wait(lambda: value(dialog, "Model") == "GPT-6-Astra")
+    dialog.click("Effort", "Combobox")
+    in_order(window, "Light", "High", "Extra High")
+    window.key(window.ESCAPE)
+
+    (folder / "new-models").touch()
+    dialog.click("Model", "Combobox")
+    window.shows("GPT-6-Luna")
+    window.shows("GPT-6.3-Astra")
+    window.click("GPT-6.3-Astra")
+    dialog.wait(lambda: value(dialog, "Model") == "GPT-6.3-Astra")
 
 
 @case
@@ -270,8 +311,11 @@ def window_delegate_missing(env):
     missing = "{} is not installed. Shive needs its command “{}”. Install it, then restart Shive."
     dialog = delegate(window, "Missing")
     dialog.wait(lambda: value(dialog, "Agent") == "Codex" and value(dialog, "Model") == "GPT-6-Astra")
-    dialog.click("Models")
+    choose(dialog, window, "Agent", "Claude Code")
     dialog.shows(missing.format("Claude Code", "claude"))
+    assert not dialog.all("Model", "Combobox")
+    choose(dialog, window, "Agent", "Codex")
+    dialog.wait(lambda: value(dialog, "Model") == "GPT-6-Astra")
     window.process.kill()
     window.process.wait()
 
@@ -314,9 +358,12 @@ def window_delegate_as_at_home(env):
     window = env.window(**variables)
     dialog = delegate(window, "Guides")
     dialog.wait(lambda: value(dialog, "Model") == "GPT-6.3-Astra")
+    choose(dialog, window, "Effort", "Extra High")
     dialog.click("Task", "Checkbox")
     dialog.click("Delegate")
     begun = conversation(window, folder, "codex-1")
+    options = " ".join(begun["options"])
+    assert "--effort xhigh" in options and "model_reasoning_effort" not in options, options
     assert begun["version"] == "0.180.0-alpha.5", begun
     assert "-m gpt-6.3-astra" in " ".join(begun["options"]), begun
     prompt = begun["prompt"]

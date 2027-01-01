@@ -12,6 +12,7 @@ export component Select inherits Pressable {
     // Its place among the options, -1 when it is none of them.
     in property <int> current;
     callback chosen(int);
+    callback opened();
 
     accessible-role: combobox;
     accessible-value: root.shown;
@@ -21,7 +22,10 @@ export component Select inherits Pressable {
     height: Theme.control;
     base: Theme.field;
     outline: Theme.border;
-    clicked => { list.show(); }
+    clicked => {
+        list.show();
+        root.opened();
+    }
 
     HorizontalLayout {
         padding-left: 10px;

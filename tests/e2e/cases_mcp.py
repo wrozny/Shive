@@ -137,13 +137,110 @@ def mcp_direction(env):
     agent = env.agent(env.folder("Way"))
     rules = agent.send("server/discover")["result"]["instructions"]
     assert len(rules) < 2000, len(rules)
-    for part in ("direction, not a specification", "Fill such gaps", "add_tasks", "ask_owner", "Overview", "`routine`"):
+    for part in ("direction, not a specification", "Fill such gaps", "task of its own", "ask_owner", "without `brief`", "Overview", "`routine`"):
         assert part in rules, part
     [task] = plan(agent, "Export")
     text = agent.call("start_task", id=task)
     assert "A direction, not a specification" in text and "ask_owner" in text, text
     assert "direction" not in agent.call("get_task", id=task)
     return f"instructions {len(rules)} chars"
+
+
+@case
+def mcp_once(env):
+    """agent-mcp / Told once: the context comes with the first task and is not repeated, brief is always complete.
+
+    Steps: write a long and a short digest and two standing notes; a new agent starts three tasks without
+    brief, two of them in one area; a note and a digest change before a fourth; another agent calls brief with
+    the area and starts a task; brief is called again. Then tasks are added to a known and to a new area.
+    Expected: the first task brings the notes, the start of the digest and how to take it; the next one only
+    itself; another area brings its digest only; what has changed is told again, the rest is not; nothing of
+    what brief showed comes back with a task, and a second brief equals the first; only a new area is pointed
+    out, with the known ones.
+    """
+    folder = env.folder("Once")
+    author = env.agent(folder)
+    ids = plan(author, "A1", "A2", "A3", "A4") + plan(author, "B1", area="ui")
+    for note in ("Rule one", "Rule two"):
+        author.call("add_note", text=note)
+    window_notes = sqlite3.connect(env.home / "shive.db")
+    window_notes.execute("UPDATE note SET author = 'owner'")
+    window_notes.commit()
+    author.call("write_digest", area="core", text="Core works.\n" + "- a pitfall of the core\n" * 60 + "- the last line")
+    author.call("write_digest", area="ui", text="Dialogs use one frame.")
+
+    agent = env.agent(folder)
+    first = agent.call("start_task", id=ids[0], worktree=str(folder))
+    for part in ("Do A1", "Rule one", "Rule two", "=== Area core ===\nCore works.", "shows the rest", "A direction"):
+        assert part in first, (part, first)
+    assert "the last line" not in first and len(first) < 1600, first
+    second = agent.call("start_task", id=ids[1], worktree=str(folder))
+    assert second.splitlines()[2:] == ["Do A2"], second
+    other = agent.call("start_task", id=ids[4], worktree=str(folder))
+    assert "Dialogs use one frame." in other and "Rule" not in other and "rest" not in other, other
+    window_notes.execute("UPDATE note SET body = 'Rule three' WHERE body = 'Rule two'")
+    window_notes.commit()
+    author.call("write_digest", area="core", text="Core is new.")
+    third = agent.call("start_task", id=ids[2], worktree=str(folder))
+    assert "Rule three" in third and "Core is new." in third and "Rule one" not in third, third
+
+    late = env.agent(folder)
+    brief = late.call("brief", area="core")
+    assert "Rule one" in brief and "Core is new." in brief
+    last = late.call("start_task", id=ids[3], worktree=str(folder))
+    assert "Rule" not in last and "Core is new." not in last, last
+    window_notes.close()
+    assert late.call("brief") == late.call("brief") and "Rule one" in late.call("brief")
+
+    add = lambda area: author.call("add_tasks", tasks=[{"title": "T", "body": "", "area": area}])
+    assert add("UI").endswith("to Once."), "the area is known"
+    answer = add("interface")
+    assert "New area: interface." in answer and "core" in answer and "ui" in answer, answer
+
+
+@case
+def mcp_cost(env):
+    """agent-mcp / Budgets: what the usual ways of working cost an agent, in characters and calls.
+
+    Steps: on a board with an overview of 1 300 characters, 800 of owner notes and a digest of 4 000, new agents
+    add a task, read one, do one, and do three of one area, each as the instructions say.
+    Expected: every way stays below its limit; adding and reading need one call.
+    """
+    folder = env.folder("Cost")
+    author = env.agent(folder)
+    author.call("write_digest", text="The app keeps orders. " * 60)
+    plan(author, *[f"Task {i} with a usual title" for i in range(6)])
+    for i in range(4):
+        author.call("add_note", text=f"Rule {i}: " + "do it like this. " * 12)
+    board = sqlite3.connect(env.home / "shive.db")
+    board.execute("UPDATE note SET author = 'owner'")
+    board.commit()
+    board.close()
+    author.call("write_digest", area="core", text="The core works.\n" + "- one of its pitfalls is explained here\n" * 100)
+
+    hello = author.send("server/discover")["result"]["instructions"]
+    fixed = len(hello) + len(str(author.send("tools/list")["result"]["tools"]))
+
+    def cost(*calls):
+        agent = env.agent(folder)
+        return sum(len(str(arguments)) + len(agent.call(tool, **arguments)) for tool, arguments in calls)
+
+    def work(task):
+        start = ("start_task", {"id": task, "worktree": str(folder)})
+        return start, ("finish_task", {"id": task, "summary": "It works now.", "routine": True})
+
+    brief = ("brief", {})
+    add = ("add_tasks", {"tasks": [{"title": "New", "body": "Why and what.", "area": "core"}]})
+    read = ("get_task", {"id": 1})
+    ways = {
+        "add": ((add,), 200), "add after brief": ((brief, add), 4000),
+        "read": ((read,), 200), "read after brief": ((brief, read), 4000),
+        "one": ((brief, *work(1)), 5000), "three": ((brief, *work(2), *work(3), *work(4)), 5600),
+    }
+    costs = {name: (cost(*calls), len(calls), limit) for name, (calls, limit) in ways.items()}
+    report = f"always {fixed}; " + "; ".join(f"{name} {chars} in {calls}" for name, (chars, calls, _) in costs.items())
+    assert len(hello) < 1900 and all(chars < limit for chars, _, limit in costs.values()), report
+    return report
 
 
 @case
@@ -341,7 +438,7 @@ def mcp_short(env):
     nothing; a text that was longer before may stay as long.
     """
     agent = env.agent(env.folder("Short"))
-    assert "write short" in agent.send("server/discover")["result"]["instructions"]
+    assert "two to five short sentences" in agent.send("server/discover")["result"]["instructions"]
     batch = [{"title": "Fine", "body": "\u00f3" * 1000, "area": "x"}, {"title": "Wall", "body": "y" * 1001, "area": "x"}]
     assert "1000 characters" in agent.refused("add_tasks", tasks=batch)
     assert "no board yet" in agent.call("brief")
@@ -460,13 +557,24 @@ def mcp_areas(env):
 
 @case
 def mcp_search(env):
-    """agent-mcp / Search: finds words anywhere in a task, ignoring the case of Polish letters."""
+    """agent-mcp / Search: finds words anywhere in a task, ignoring the case of Polish letters.
+
+    Steps: search for words in titles and notes; finish the newest of twelve alike tasks with a long outcome.
+    Expected: ten short hits, open tasks before the finished newer one, and the number of those left out.
+    """
     agent = env.agent(env.folder("Find"))
     first, second = plan(agent, "Żółta łódź", "Inne")
     agent.call("add_note", task=second, text="Zobacz ŹRÓDŁO danych")
     assert f"#{first}" in agent.call("search", query="żÓŁTA łÓdź")
     assert f"#{second}" in agent.call("search", query="źródło inne")
     assert agent.call("search", query="brak") == "Nothing found."
+
+    plan(agent, *[f"Lista {i}" for i in range(12)])
+    agent.call("finish_task", id=14, summary="Lista gotowa. " + "x" * 200)
+    hits = agent.call("search", query="lista").splitlines()
+    assert hits[0].startswith("#13 ") and len(hits) == 11 and hits[-1] == "... 2 more", hits
+    [done] = [line for line in agent.call("search", query="lista gotowa").splitlines()]
+    assert len(done) < 130 and done.endswith("... (review)"), done
 
 
 @case
@@ -522,7 +630,7 @@ def mcp_task_worktree(env):
     (export / "src").mkdir()
     agent = env.agent(main)
     first, second, third, fourth = plan(agent, "First", "Second", "Third", "Fourth")
-    hint = "pass its path to update_task as `worktree`"
+    hint = "`worktree` in update_task"
     known = lambda task: re.findall("^Worktree: (.*)$", agent.call("get_task", id=task), re.MULTILINE)  # noqa: E731
 
     assert hint in agent.call("start_task", id=first)
@@ -604,7 +712,7 @@ def mcp_budget(env):
     """agent-mcp / Budgets: a big board stays cheap in tokens and memory.
 
     Steps: 300 long tasks in 6 areas, 240 finished, then brief.
-    Expected: tool list under 5 000 characters, brief under 6 000 characters, private memory of the
+    Expected: tool list under 4 800 characters, brief under 6 000 characters, ten hits under 2 200, private memory of the
     server under 5 MB.
     """
     agent = env.agent(env.folder("Big"))
@@ -615,13 +723,14 @@ def mcp_budget(env):
         for task in ids[:40]:
             agent.call("finish_task", id=task, summary="Result of the task in one sentence. " * 20)
     brief = len(agent.call("brief"))
-    agent.call("search", query="result")
+    found = agent.call("search", query="result")
+    assert found.endswith("... 230 more\n") and len(found) < 2200, found
     busy = memory_mb(agent.process)
     report = (
         f"tools {schema} chars, brief {brief} chars, "
         f"private idle {idle[0]:.1f} MB / after load {busy[0]:.1f} MB, working set {busy[1]:.1f} MB"
     )
-    assert schema < 5000 and brief < 6000 and busy[0] < 5, report
+    assert schema < 4800 and brief < 6000 and busy[0] < 5, report
     return report
 
 

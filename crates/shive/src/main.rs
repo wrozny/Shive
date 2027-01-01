@@ -158,7 +158,7 @@ fn connect(app: &App) {
     actions.on_edit_instructions(|text| with_board(|b| b.edit_instructions(text.into())));
 
     actions.on_begin_order(|| with_board(Board::begin_order));
-    actions.on_ask_for_models(|| with_board(|b| b.look_for_programs(true)));
+    actions.on_renew_models(|| with_board(Board::renew_models));
     actions.on_choose_program(|place| with_board(|b| b.choose_program(place as usize)));
     actions.on_choose_model(|place| with_board(|b| b.choose_model(place as usize)));
     actions.on_choose_effort(|place| with_board(|b| b.choose_effort(place as usize)));

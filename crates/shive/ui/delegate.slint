@@ -85,15 +85,25 @@ component Choice inherits VerticalLayout {
     in property <[string]> options;
     in property <string> first;
     in property <int> current;
+    // What happens to the options right now.
+    in property <string> progress;
     callback chosen(int);
+    callback opened();
     spacing: 4px;
-    Muted { text: root.name; }
+    HorizontalLayout {
+        Muted {
+            horizontal-stretch: 1;
+            text: root.name;
+        }
+        if root.progress != "": Muted { text: root.progress; }
+    }
     Select {
         label: root.name;
         options: root.options;
         first: root.first;
         current: root.current;
         chosen(i) => { root.chosen(i); }
+        opened => { root.opened(); }
     }
 }
 
@@ -161,11 +171,20 @@ component Order inherits HorizontalLayout {
                 }
                 if root.program.missing: Missing { program: root.program; }
                 if !root.program.missing && State.models.length == 0: Muted {
-                    text: State.asking ? @tr("Checking which models there are…") : @tr("Its models are not known yet. Check them in the tab Models.");
+                    text: State.asking ? @tr("Checking which models there are…") : @tr("Its models are not known yet.");
                     wrap: word-wrap;
+                }
+                if !root.program.missing && State.models.length == 0 && !State.asking: HorizontalLayout {
+                    alignment: start;
+                    TextButton {
+                        label: @tr("Check again");
+                        clicked => { Actions.renew-models(); }
+                    }
                 }
                 if root.ready: Choice {
                     name: @tr("Model");
+                    progress: State.asking ? @tr("Checking…") : "";
+                    opened => { Actions.renew-models(); }
                     options: State.models;
                     current: State.model;
                     chosen(i) => { Actions.choose-model(i); }
@@ -391,46 +410,6 @@ component Agents inherits VerticalLayout {
     }
 }
 
-component Models inherits VerticalLayout {
-    spacing: 14px;
-    HorizontalLayout {
-        alignment: start;
-        TextButton {
-            label: State.asking ? @tr("Checking…") : @tr("Check available models");
-            enabled: !State.asking;
-            clicked => { Actions.ask-for-models(); }
-        }
-    }
-    Muted {
-        text: @tr("Shive asks the installed programs themselves. This uses no tokens.");
-        wrap: word-wrap;
-    }
-    ScrollView {
-        vertical-stretch: 1;
-        content-width: self.width;
-        content-height: lists.preferred-height;
-        lists := HorizontalLayout {
-            width: parent.width;
-            padding-right: 14px;
-            spacing: 20px;
-            for program in State.programs: VerticalLayout {
-                // Both take the same width, whatever is in them.
-                preferred-width: 0px;
-                horizontal-stretch: 1;
-                alignment: start;
-                spacing: 6px;
-                Heading { text: program.name; }
-                if program.missing: Missing { program: program; }
-                if !program.missing && program.models.length == 0: Muted { text: @tr("Not known yet"); }
-                for model in program.models: Label {
-                    text: model;
-                    overflow: elide;
-                }
-            }
-        }
-    }
-}
-
 // Gives tasks to an agent that Shive starts, and shows who works.
 export component DelegateDialog inherits Dialog {
     title: @tr("Delegate tasks");
@@ -475,17 +454,10 @@ export component DelegateDialog inherits Dialog {
                 selected: root.tab == 1;
                 clicked => { root.show-agents(); }
             }
-            Tab {
-                label: @tr("Models");
-                icon: @image-url("icons/models.svg");
-                selected: root.tab == 2;
-                clicked => { root.tab = 2; }
-            }
         }
         Divider { }
         if root.tab == 0: Order { horizontal-stretch: 1; }
         if root.tab == 1 && !root.reading: Agents { horizontal-stretch: 1; }
         if root.reading: Conversation { horizontal-stretch: 1; }
-        if root.tab == 2: Models { horizontal-stretch: 1; }
     }
 }
