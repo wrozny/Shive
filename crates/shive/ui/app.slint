@@ -164,6 +164,14 @@ export component App inherits Window {
         }
     }
 
+    // Nothing is read for a conversation that nobody sees.
+    property <bool> delegating: delegate.is-open;
+    changed delegating => {
+        if !root.delegating {
+            Actions.read-run(0);
+        }
+    }
+
     DragLayer { }
 
     Toasts { }

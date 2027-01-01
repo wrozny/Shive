@@ -1,7 +1,8 @@
 """Plays Claude Code or Codex for `cases_delegate.py`: the same options and answers, without a model.
 
 Every conversation leaves `<program>-<n>.json` beside this file with its options, folder and prompt. It then
-works until a file `go` appears there, whose text says how it ends: `well` or a reason to fail.
+works until a file `go` appears there, whose text says how it ends: `well` or a reason to fail. Until then it
+says the lines of every file `more` that appears, and removes it.
 """
 
 import json
@@ -87,6 +88,10 @@ def converse(program, options):
     while not (HERE / "go").exists():
         if time.time() > deadline:
             sys.exit("nobody let me go")
+        if (HERE / "more").exists():
+            sys.stdout.write((HERE / "more").read_text(encoding="utf-8"))
+            sys.stdout.flush()
+            (HERE / "more").unlink()
         time.sleep(0.05)
     end = (HERE / "go").read_text()
     if board:

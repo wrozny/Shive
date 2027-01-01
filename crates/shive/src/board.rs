@@ -8,8 +8,8 @@ use crate::folders;
 use crate::language::{self, LANGUAGES};
 use crate::worker::{Event, Job, Offer, Screen, Snapshot, View, Worker, remember_models, remember_offer};
 use crate::zoom::Zoom;
-use crate::{App, AreaRow, CardRow, DigestRow, NoteRow, ProjectRow, QuestionRow, State, ToastKind, ToastRow};
-use crate::{PickRow, ProgramRow, RunRow, StressRow};
+use crate::{App, AreaRow, CardRow, DigestRow, NoteRow, PartKind, ProjectRow, QuestionRow, State, ToastKind, ToastRow};
+use crate::{PartRow, PickRow, ProgramRow, RunRow, StressRow};
 use shive_core::{
     Author, Card, Error, Folder, FolderProblem, Note, Priority, Project, Question, Result, Run, RunState, Spot, Status,
     Store,
@@ -73,6 +73,7 @@ struct Rows {
     picks: Rc<VecModel<PickRow>>,
     stresses: Rc<VecModel<StressRow>>,
     runs: Rc<VecModel<RunRow>>,
+    conversation: Rc<VecModel<PartRow>>,
     programs: Rc<VecModel<ProgramRow>>,
     models: Rc<VecModel<SharedString>>,
     efforts: Rc<VecModel<SharedString>>,
@@ -109,6 +110,8 @@ pub struct Board {
     /// What can be taken back, the latest last.
     moves: Vec<Move>,
     order: OrderDraft,
+    /// The run whose conversation is open, and the number under which the worker reports it.
+    reading: Option<(i64, u64)>,
     /// The owner wants the newer Shive that was installed.
     restarting: bool,
 }
@@ -134,6 +137,7 @@ impl Board {
         state.set_picks(model(&rows.picks));
         state.set_stresses(model(&rows.stresses));
         state.set_runs(model(&rows.runs));
+        state.set_conversation(model(&rows.conversation));
         state.set_programs(model(&rows.programs));
         state.set_models(model(&rows.models));
         state.set_efforts(model(&rows.efforts));
@@ -153,6 +157,7 @@ impl Board {
             last_toast: 0,
             moves: Vec::new(),
             order: OrderDraft::default(),
+            reading: None,
             restarting: false,
         }
     }
@@ -231,6 +236,18 @@ impl Board {
                 self.app.upgrade().into_iter().for_each(|app| app.global::<State>().set_outdated(true));
                 self.toast(ToastKind::NewerVersion, String::new(), None);
             }
+            Event::Said(number, parts) if self.reading.is_some_and(|(_, wanted)| wanted == number) => {
+                self.rows.conversation.extend(parts.into_iter().map(|part| PartRow {
+                    kind: match part.kind {
+                        agents::PartKind::Words => PartKind::Words,
+                        agents::PartKind::Tool => PartKind::Tool,
+                        agents::PartKind::Failure => PartKind::Failure,
+                    },
+                    text: part.text.into(),
+                }));
+                self.app.upgrade().into_iter().for_each(|app| app.global::<State>().set_conversation_read(true));
+            }
+            Event::Said(..) => {}
             Event::NotStopped(agent) => self.toast(ToastKind::AgentNotStopped, agent, None),
             Event::Ended(run, state, words) => {
                 let kind = if state == RunState::Finished { ToastKind::AgentFinished } else { ToastKind::AgentFailed };
@@ -487,6 +504,19 @@ impl Board {
 
     pub fn stop_run(&mut self, id: i64) {
         self.worker.stop_run(id);
+    }
+
+    /// Shows the conversation of a run, or the list of agents again for 0.
+    pub fn read_run(&mut self, id: i64) {
+        let run = (id != 0).then_some(id);
+        if run == self.reading.map(|(run, _)| run) {
+            return;
+        }
+        self.rows.conversation.set_vec(Vec::new());
+        self.app.upgrade().into_iter().for_each(|app| app.global::<State>().set_conversation_read(false));
+        let number = self.worker.listen(run);
+        self.reading = run.map(|run| (run, number));
+        self.render();
     }
 
     // Settings
@@ -1128,6 +1158,8 @@ impl Board {
         });
         let ended = shown.runs.iter().filter(|run| run.state != RunState::Working).map(run_row);
         let runs: Vec<RunRow> = working(shown).map(run_row).chain(others).chain(ended).collect();
+        let reading = self.reading.and_then(|(id, _)| runs.iter().find(|row| i64::from(row.id) == id));
+        state.set_reading(reading.cloned().unwrap_or_default());
         state.set_agents_at_work(runs.iter().filter(|row| row.state == 0).count() as i32);
         update(&self.rows.runs, runs);
     }

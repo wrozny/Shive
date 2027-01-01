@@ -1,11 +1,12 @@
 import { ListView, ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
-import { Label, Muted, Heading, Icon, Dot, Pressable, Check, TextButton, Section, AgentSign } from "controls.slint";
+import { Label, Muted, Heading, Icon, Dot, Pressable, Check, TextButton, Section, AgentSign, IconButton, Prose, Placeholder } from "controls.slint";
 import { Dialog, Tab } from "dialog.slint";
 import { Field } from "field.slint";
 import { Menu, MenuItem, AreaItem, MenuSeparator } from "menu.slint";
 import { Select } from "select.slint";
-import { State, Actions, PickRow, ProgramRow, RunRow } from "state.slint";
+import { Markdown } from "markdown.slint";
+import { State, Actions, PickRow, ProgramRow, RunRow, PartRow, PartKind } from "state.slint";
 
 component Divider inherits Rectangle {
     width: Theme.line;
@@ -202,6 +203,33 @@ component Order inherits HorizontalLayout {
     }
 }
 
+component RunState inherits VerticalLayout {
+    in property <RunRow> run;
+    alignment: center;
+    if root.run.state == 0: AgentSign { }
+    if root.run.state != 0: Icon {
+        source: root.run.state == 1 ? @image-url("icons/check.svg") : root.run.state == 2 ? @image-url("icons/error.svg") : @image-url("icons/close.svg");
+        colorize: root.run.state == 2 ? Theme.error : Theme.muted;
+    }
+}
+
+component RunHead inherits HorizontalLayout {
+    in property <RunRow> run;
+    spacing: 8px;
+    alignment: start;
+    Heading { text: root.run.name; }
+    Muted { text: root.run.model + (root.run.effort != "" ? " · " + root.run.effort : ""); }
+    if root.run.state != 0: Muted {
+        text: root.run.state == 1 ? @tr("Finished") : root.run.state == 2 ? @tr("Failed") : @tr("Stopped");
+    }
+}
+
+component StopRun inherits TextButton {
+    in property <RunRow> run;
+    label: @tr("Stop");
+    clicked => { Actions.stop-run(root.run.id); }
+}
+
 component RunLine inherits Rectangle {
     in property <RunRow> run;
     property <bool> working: root.run.state == 0;
@@ -209,30 +237,23 @@ component RunLine inherits Rectangle {
     background: Theme.card;
     border-width: Theme.line;
     border-color: Theme.border;
+    // Shive knows only the conversations that it has begun itself.
+    if root.run.id != 0: Pressable {
+        label: @tr("Conversation: {}", root.run.tasks != "" ? root.run.tasks : root.run.name);
+        clicked => { Actions.read-run(root.run.id); }
+    }
     HorizontalLayout {
         padding: 12px;
         spacing: 10px;
         VerticalLayout {
             alignment: start;
             padding-top: 2px;
-            if root.working: AgentSign { }
-            if !root.working: Icon {
-                source: root.run.state == 1 ? @image-url("icons/check.svg") : root.run.state == 2 ? @image-url("icons/error.svg") : @image-url("icons/close.svg");
-                colorize: root.run.state == 2 ? Theme.error : Theme.muted;
-            }
+            RunState { run: root.run; }
         }
         VerticalLayout {
             horizontal-stretch: 1;
             spacing: 4px;
-            HorizontalLayout {
-                spacing: 8px;
-                alignment: start;
-                Heading { text: root.run.name; }
-                Muted { text: root.run.model + (root.run.effort != "" ? " · " + root.run.effort : ""); }
-                if !root.working: Muted {
-                    text: root.run.state == 1 ? @tr("Finished") : root.run.state == 2 ? @tr("Failed") : @tr("Stopped");
-                }
-            }
+            RunHead { run: root.run; }
             if root.run.tasks != "": Label {
                 text: root.run.tasks;
                 wrap: word-wrap;
@@ -248,11 +269,105 @@ component RunLine inherits Rectangle {
         }
         if root.working && root.run.id != 0: VerticalLayout {
             alignment: start;
-            TextButton {
-                label: @tr("Stop");
-                clicked => { Actions.stop-run(root.run.id); }
+            StopRun { run: root.run; }
+        }
+        if root.run.id != 0: VerticalLayout {
+            alignment: center;
+            Icon { source: @image-url("icons/forward.svg"); }
+        }
+    }
+}
+
+component PartLine inherits VerticalLayout {
+    in property <PartRow> part;
+    padding-right: 14px;
+    padding-top: root.part.kind == PartKind.tool ? 2px : 8px;
+    padding-bottom: self.padding-top;
+    if root.part.kind == PartKind.words: Markdown { text: root.part.text; }
+    if root.part.kind == PartKind.tool: Muted {
+        text: root.part.text;
+        overflow: elide;
+    }
+    if root.part.kind == PartKind.failure: HorizontalLayout {
+        spacing: 8px;
+        VerticalLayout {
+            alignment: start;
+            padding-top: 2px;
+            Icon {
+                source: @image-url("icons/error.svg");
+                colorize: Theme.error;
             }
         }
+        Prose {
+            horizontal-stretch: 1;
+            accessible-label: root.part.text;
+            text: root.part.text;
+        }
+    }
+}
+
+// Everything that an agent has said and done, the latest at the bottom. Only the lines on the screen exist.
+component Conversation inherits VerticalLayout {
+    property <RunRow> run: State.reading;
+    property <int> count: State.conversation.length;
+    // The view stays at the end while the agent goes on, until the owner scrolls away from it.
+    property <bool> follows: true;
+    function follow() {
+        if root.follows && root.count > 0 {
+            list.ensure-row-visible(root.count - 1, ScrollBehavior.instant);
+        }
+    }
+    init => { root.follow(); }
+    changed count => { root.follow(); }
+    // A new line gets its true height only after it was scrolled to.
+    property <length> extent: list.content-height;
+    changed extent => { root.follow(); }
+    spacing: 10px;
+
+    HorizontalLayout {
+        height: Theme.control;
+        // The arrow lines up with the texts below.
+        padding-left: -8px;
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            IconButton {
+                label: @tr("All agents");
+                icon: @image-url("icons/back.svg");
+                clicked => { Actions.read-run(0); }
+            }
+        }
+        RunState { run: root.run; }
+        RunHead {
+            horizontal-stretch: 1;
+            run: root.run;
+        }
+        if root.run.state == 0: StopRun { run: root.run; }
+    }
+    if root.run.tasks != "": Label {
+        text: root.run.tasks;
+        overflow: elide;
+    }
+    Rectangle {
+        height: Theme.line;
+        background: Theme.border;
+    }
+    if !State.conversation-read: VerticalLayout {
+        accessible-role: text;
+        accessible-label: @tr("Loading…");
+        alignment: start;
+        spacing: 8px;
+        for _ in 3: Placeholder { height: 40px; }
+    }
+    if State.conversation-read && root.count == 0: Muted {
+        text: root.run.state == 0 ? @tr("The agent has not said anything yet.") : @tr("Nothing was kept of this conversation.");
+        wrap: word-wrap;
+    }
+    list := ListView {
+        vertical-stretch: 1;
+        accessible-label: @tr("Conversation");
+        scrolled => { root.follows = self.content-y + self.content-height - self.visible-height < 8px; }
+        for part in State.conversation: PartLine { part: part; }
     }
 }
 
@@ -325,7 +440,20 @@ export component DelegateDialog inherits Dialog {
     property <int> tab;
     property <int> delegated: State.delegated;
     // The agent is there, so this is where the owner sees it.
-    changed delegated => { root.tab = 1; }
+    changed delegated => { root.show-agents(); }
+    function show-agents() {
+        Actions.read-run(0);
+        root.tab = 1;
+    }
+    property <bool> reading: root.tab == 1 && State.reading.id != 0;
+    // Leads back the way the owner came.
+    shortcut(event) => {
+        if root.reading && event.text == Key.Escape {
+            Actions.read-run(0);
+            return accept;
+        }
+        reject
+    }
 
     HorizontalLayout {
         vertical-stretch: 1;
@@ -345,7 +473,7 @@ export component DelegateDialog inherits Dialog {
                 icon: @image-url("icons/agent.svg");
                 count: State.agents-at-work;
                 selected: root.tab == 1;
-                clicked => { root.tab = 1; }
+                clicked => { root.show-agents(); }
             }
             Tab {
                 label: @tr("Models");
@@ -356,7 +484,8 @@ export component DelegateDialog inherits Dialog {
         }
         Divider { }
         if root.tab == 0: Order { horizontal-stretch: 1; }
-        if root.tab == 1: Agents { horizontal-stretch: 1; }
+        if root.tab == 1 && !root.reading: Agents { horizontal-stretch: 1; }
+        if root.reading: Conversation { horizontal-stretch: 1; }
         if root.tab == 2: Models { horizontal-stretch: 1; }
     }
 }

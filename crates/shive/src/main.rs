@@ -168,6 +168,7 @@ fn connect(app: &App) {
     actions.on_stress_note(|id| with_board(|b| b.stress_note(id.into())));
     actions.on_delegate(|words| with_board(|b| b.delegate(words.into())));
     actions.on_stop_run(|id| with_board(|b| b.stop_run(id.into())));
+    actions.on_read_run(|id| with_board(|b| b.read_run(id.into())));
 
     actions.on_restart({
         let app = app.as_weak();
