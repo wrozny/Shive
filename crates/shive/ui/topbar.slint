@@ -432,6 +432,16 @@ export component TopBar inherits Rectangle {
                 edited(text) => { Actions.search(text); }
             }
         }
+        if State.outdated: VerticalLayout {
+            alignment: center;
+            padding-right: 12px;
+            IconButton {
+                label: @tr("Restart Shive for the newer version");
+                icon: @image-url("icons/update.svg");
+                tint: Theme.info;
+                clicked => { Actions.restart(); }
+            }
+        }
         WindowButton {
             label: @tr("Minimize");
             icon: @image-url("icons/minimize.svg");

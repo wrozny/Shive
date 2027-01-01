@@ -141,7 +141,7 @@ The text of an error never stands next to an element or in a field, a message ne
 
 - One stack in the bottom right corner of the window, newest at the bottom, 360 px wide, above everything else, open dialogs included. It never takes the focus.
 - The title names the event, the text gives the cause, at most one button offers the next step.
-- Events disappear after 10 seconds; pointing at them or their button pauses that. A failed write stays until it is repeated or closed.
+- Events disappear after 10 seconds; pointing at them or their button pauses that. A failed write and the news of a newer version stay until the owner answers or closes them.
 - The same message is not repeated but counted (×N).
 
 ## Questions to the owner

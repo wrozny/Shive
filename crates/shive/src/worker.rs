@@ -2,6 +2,7 @@
 
 use crate::agents::{self, Followed, Model, Order, Program};
 use crate::language;
+use crate::update::Origin;
 use shive_core::{
     Card, Digest, Error, Folder, News, Note, Process, Project, Result, Run, RunState, Store, Synced, Task, Unreadable,
     board_path,
@@ -95,6 +96,8 @@ pub enum Event {
     NotStopped(String),
     /// An agent has ended by itself, with these last words.
     Ended(Run, RunState, String),
+    /// A newer Shive was installed. Comes once.
+    Outdated,
 }
 
 enum Message {
@@ -186,6 +189,7 @@ fn run(inbox: mpsc::Receiver<Message>, report: impl Fn(Event)) {
     let mut followed = Followed::default();
     // The agents that were there when the window was drawn.
     let mut agents: Vec<Process> = Vec::new();
+    let mut origin = Some(Origin::new());
     loop {
         let message = match inbox.recv_timeout(POLL) {
             Ok(message) => Some(message),
@@ -196,6 +200,9 @@ fn run(inbox: mpsc::Receiver<Message>, report: impl Fn(Event)) {
             }
         };
         let idle = message.is_none();
+        if origin.take_if(|origin| origin.replaced()).is_some() {
+            report(Event::Outdated);
+        }
         let board = match open(&mut store) {
             Ok(board) => board,
             Err(error) => {

@@ -60,7 +60,7 @@ The prompts `plan`, `next` and `digest` cover the recurring steps. The API is in
 
 ## Delegate from Shive
 
-With Claude Code or Codex installed and signed in, *Delegate tasks…* in the project menu starts an agent for you. Choose tasks, an area or the whole project, a model and an effort, and add what matters this time. Shive asks the programs for their models, which uses no tokens. What every such agent should know, for example how to hand in results, belongs in *Instructions for delegated agents* in *This project's settings*.
+With Claude Code or Codex installed and signed in, *Delegate tasks…* in the project menu starts an agent for you. Choose tasks, an area or the whole project, a model and an effort, and add what matters this time. Shive asks the programs for their models, which uses no tokens. If the Codex app has brought a newer Codex than the one on your PATH, Shive uses that one. The agent is told to follow the instructions and skills in the project, also those made for the other program. What every such agent should know, for example how to hand in results, belongs in *Instructions for delegated agents* in *This project's settings*.
 
 The agent runs without a window, also after Shive is closed. Nobody can answer its prompts, so it works in the mode in which a second model checks risky steps: `--permission-mode auto` of Claude Code and `--approve-for-me` of Codex. It asks through questions on the board. Its conversation is archived when it ends.
 

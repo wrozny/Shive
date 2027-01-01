@@ -22,7 +22,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 
 | Part | File | Content |
 | --- | --- | --- |
-| Top bar, 52 px | `topbar.slint` | Logo, project menu, area chips with the number of open tasks, *+* for a new area, a list of all areas when they do not fit, search, window buttons |
+| Top bar, 52 px | `topbar.slint` | Logo, project menu, area chips with the number of open tasks, *+* for a new area, a list of all areas when they do not fit, search, a blue sign while a newer version waits for a restart, window buttons |
 | Start screen | `start.slint` | Takes the place of board and panel while no project is open |
 | Board | `board.slint` | Columns *To do*, *In progress*, *To review*, *Done*; the button *New task* above the first |
 | Panel, 380 px | `panel.slint` | The selected task, or a line that says how to see one |
@@ -56,7 +56,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 - **Archived tasks** – dialog with the archived tasks of the project, the latest first. A click opens one in the panel, the arrow brings it back.
 - **Card menu** – *Move to* with the four columns, *Priority*, *Area* with all areas, *Archive* and *Archive all* in *Done*, *Delete task*.
 - **Column menu** – *Sort*, and in *Done* also *Archive all*. A click on the name of a column opens it, as long as the column has cards.
-- **Delegate tasks** – dialog with three tabs. *Tasks*: on the left the tasks that are ready or were left by their agent, each with a check mark, and *Choose several* for the whole project, an area or none, and below them *Delegate*, where messages do not cover it; on the right *Agent*, *Model*, *Effort*, *What matters this time*, and the standing notes of the owner to stress. It begins with the open task. Without tasks the words alone are enough, and the agent adds them to the board. *Agents*: who works, with model and effort, tasks, folder, the last words and *Stop*; below them those that have finished, failed or were stopped in the last week. Agents from other conversations are listed while they have a task, without *Stop*. *Models*: what the installed programs offer, and *Check available models*. A program that is not installed is named with its command.
+- **Delegate tasks** – dialog with three tabs. *Tasks*: on the left the tasks that are ready or were left by their agent, each with a check mark, and *Choose several* for the whole project, an area or none, and below them *Delegate*, where messages do not cover it; on the right *Agent*, *Model*, *Effort*, *What matters this time*, and the standing notes of the owner to stress. It begins with the open task. Without tasks the words alone are enough, and the agent adds them to the board. *Agents*: who works, with model and effort, tasks, folder, the last words and *Stop*; below them those that have finished, failed or were stopped in the last week. Agents from other conversations are listed while they have a task, without *Stop*. *Models*: what the installed programs offer, and *Check available models*. Each window asks once by itself. Of several copies of Codex the newest counts, also that of its desktop app. A program that is not installed is named with its command.
 - **This project's settings** – dialog with the name and the folder, *Tasks in the project folder*, standing notes for agents, *Instructions for delegated agents*, the overview and one digest per area.
 - **No task selected** – the panel keeps its place and says *Choose a task to see it here.*
 - **Task panel** – area, number, large view, delete, close; title; *Accept* and *Send back* for finished tasks, which in *To review* open the task below, or the topmost one after the last, here and in the large view; *Archive* or *Bring back* for accepted ones; priority (*Urgent*, *Normal*, *Whenever*) and the marks *I'm not sure about this* and *Remember this*, each with an explanation; questions with their answers; outcome, *Worktree* and files written by the agent; description; notes. *Agent* names the program that has a task in progress, whether its conversation is open, and when it called Shive last. *Worktree* tells in which checkout an agent took the task up last: relative to the folder of the project, in full outside of it, or *Main project folder*. It appears as soon as the agent tells it, and is missing while Shive does not know.
@@ -109,6 +109,7 @@ Describes `main`. No plans, no mock-ups. The rules behind it are in [`DESIGN.md`
 | Delegate tasks | Project menu → *Delegate tasks…*, choose tasks and a model → *Delegate*. The agent goes on when Shive is closed. A toast tells how it ended, and its conversation is archived |
 | See who works | The pulse line on a card, or *Delegate tasks…* → *Agents* |
 | Stop a delegated agent | *Delegate tasks…* → *Agents* → *Stop* |
+| Change to a newer version | After an update a toast offers *Restart Shive* and stays until it is closed; the sign in the top bar does the same. What was typed is kept, and the same project opens |
 | Connect an agent | *Copy agent command* in the project menu or on the start screen |
 
 A task is ready for agents as soon as it has a title. Every project numbers its tasks from #1.
@@ -139,6 +140,7 @@ An area takes one of twelve hues, derived from its name. If an alphabetically ea
 | Delegate tasks / Delegate / Stop | Deleguj zadania / Deleguj / Zatrzymaj |
 | Tasks / Agents / Models | Zadania / Agenci / Modele |
 | Its agent is on it / Its agent has left | Agent jest przy zadaniu / Agent odszedł od zadania |
+| There is a newer version / Restart Shive | Jest nowsza wersja / Uruchom ponownie |
 | Check available models | Sprawdź dostępne modele |
 | Instructions for delegated agents | Instrukcje dla delegowanych agentów |
 | Priority: Urgent / Normal / Whenever | Priorytet: Pilne / Zwykłe / Przy okazji |

@@ -58,7 +58,7 @@ export struct ProgramRow { name: string, command: string, missing: bool, models:
 // `state` is 0 while it works, then 1 finished, 2 failed, 3 stopped.
 export struct RunRow { id: int, name: string, model: string, effort: string, tasks: string, place: string, words: string, state: int }
 
-export enum ToastKind { not-saved, task-deleted, task-archived, tasks-archived, column-sorted, note-deleted, project-removed, project-hidden, area-removed, area-exists, command-copied, outcome-copied, not-a-project, folder-existed, bad-name, bad-place, place-taken, folder-not-made, files-removed, files-gone, files-not-written, file-in-conflict, file-unreadable, files-taken, moved-on, agent-not-started, agent-not-stopped, agent-finished, agent-failed, models-unknown }
+export enum ToastKind { not-saved, task-deleted, task-archived, tasks-archived, column-sorted, note-deleted, project-removed, project-hidden, area-removed, area-exists, command-copied, outcome-copied, not-a-project, folder-existed, bad-name, bad-place, place-taken, folder-not-made, files-removed, files-gone, files-not-written, file-in-conflict, file-unreadable, files-taken, moved-on, agent-not-started, agent-not-stopped, agent-finished, agent-failed, models-unknown, newer-version }
 // The last three are numbers of tasks and belong to `files-taken`.
 export struct ToastRow { id: int, kind: ToastKind, detail: string, count: int, review: int, added: int, changed: int }
 
@@ -161,6 +161,8 @@ export global State {
     in property <int> agents-at-work;
 
     in property <[ToastRow]> toasts;
+    // A newer Shive was installed, and this window is still the old one.
+    in property <bool> outdated;
 }
 
 // The keys that work in dialogs too. A dialog is a window of its own for the toolkit, so what is
@@ -287,6 +289,8 @@ export global Actions {
     callback delegate(string);
     callback stop-run(int);
 
+    // Ends this window and starts the Shive that is installed now.
+    callback restart();
     callback toast-action(int);
     callback dismiss-toast(int);
 }
